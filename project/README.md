@@ -115,18 +115,18 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ### 测试结果
 
-2026-11-24，Windows 11 64 位，一台开发电脑。测试在本项目的一份副本中运行，Rust 测试和检查脚本使用隔离的用户文件夹。
+2026-11-24，Windows 11 64 位，一台开发电脑。
 
 | 项目 | 结果 |
 | --- | --- |
 | `npm run check:types` | 通过 |
 | 界面构建（`vite build`） | 通过 |
-| `cargo check` | 通过，34 个警告 |
+| `cargo check` | 通过 |
 | `npm run build:desktop`（release） | 完成；构建结果启动过，界面已加载 |
 
 ## 第三方组件
 
-直接依赖的名称、版本和许可证见提交包中的 `readme\说明.md`，全部依赖的许可证统计见 `readme\开源组件.md`。npm 组件的版权声明见 `THIRD-PARTY-NOTICES.md`。部分代码改编自 T3 Code（MIT），文件列表见 `THIRD-PARTY-NOTICES.md`。
+直接依赖的名称、版本和许可证见提交包中的 `readme\SpaleStudio-说明.md`，全部依赖的许可证统计见 `readme\开源组件.md`。npm 组件的版权声明见 `THIRD-PARTY-NOTICES.md`。部分代码改编自 T3 Code（MIT），文件列表见 `THIRD-PARTY-NOTICES.md`。
 
 ## 数据位置
 

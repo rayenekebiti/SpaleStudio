@@ -1,3 +1,5 @@
+import { object } from './sanitize-helpers';
+
 export const LIFECYCLE_SCHEMA = {"entities":["observer","project","workspace","window","terminal","surface"],"actions":["mounted","unmounted","added","removed","selected","state","closing","observed"],"kinds":["unknown","space","swarm","board","memory","terminal","agent","editor","browser","emulator","chat","dashboard","routines","plugins","addons"],"phases":["unknown","none","setup","pending","queued","starting","conversation","history","ready","failed","closing","closed","detached","active","inactive","parked","docked","floating","agent","shell","ended"]} as const;
 export type LifecycleEntity = typeof LIFECYCLE_SCHEMA.entities[number];
 export type LifecycleAction = typeof LIFECYCLE_SCHEMA.actions[number];
@@ -5,7 +7,7 @@ export type LifecycleKind = typeof LIFECYCLE_SCHEMA.kinds[number];
 export type LifecyclePhase = typeof LIFECYCLE_SCHEMA.phases[number];
 export interface LifecycleEvent { seq:number; atMs:number; entity:LifecycleEntity; action:LifecycleAction; ref:number; owner?:number; kind?:LifecycleKind; phase?:LifecyclePhase }
 export interface LifecycleTimeline { schema:1; elapsedMs:number; total:number; omitted:number; events:LifecycleEvent[] }
-const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
+
 const integer=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1e12?v:undefined;
 export function sanitizeLifecycleTimeline(raw:unknown,limit=64):LifecycleTimeline|undefined {
  const v=object(raw),elapsedMs=integer(v.elapsedMs),total=integer(v.total);

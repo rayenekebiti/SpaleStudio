@@ -118,6 +118,7 @@
     "check:presence": "tsx scripts/check-presence.ts",
     "check:pair": "tsx scripts/check-pair.ts",
     "check:review-model": "tsx scripts/check-review-model.ts",
+    "check:sanitize-helpers": "tsx scripts/check-sanitize-helpers.ts",
     "check:skills-shelves": "tsx scripts/check-skills-shelves.ts",
     "check:dashboard": "tsx scripts/check-dashboard.ts",
     "check:plugins": "tsx scripts/check-plugins.ts && tsx scripts/check-plugin-configuration.ts",

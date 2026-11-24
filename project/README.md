@@ -111,6 +111,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 `package.json` 的 `scripts` 中以 `check:` 开头的命令都可以单独运行。名称以 `-browser` 结尾的检查需要浏览器。
 
+`src/shared/sanitize-helpers.ts` 提供 `object()` 函数：入参是普通对象时原样返回，否则返回空对象。该函数由 `src/shared/lifecycle-journal.ts` 和 `src/shared/diagnostic-details.ts` 两个文件共用。运行检查的命令是 `npm run check:sanitize-helpers`。
+
 ### 测试结果
 
 2026-11-24，Windows 11 64 位，一台开发电脑。测试在本项目的一份副本中运行，Rust 测试和检查脚本使用隔离的用户文件夹。
@@ -162,7 +164,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 华为云码道（CodeArts）使用情况
 
-没有。（待参赛者填写）
+2026-11-24 使用 CodeArts Agent 26.11.200（GLM-5.3-Flash）：提取 `src/shared/sanitize-helpers.ts`，新增 `scripts/check-sanitize-helpers.ts`，更新本文件。记录在 `codearts_proof\SpaleStudio`。
 
 ## 许可证
 

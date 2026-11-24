@@ -1,0 +1,52 @@
+.limit-chip, .chat-surface .limit-chip { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 18px; padding: 1px 4px; border: 0; border-radius: 5px; background: transparent; color: var(--text-tertiary); font-size: 10.5px; font-variant-numeric: tabular-nums; line-height: 14px; white-space: nowrap; cursor: pointer; }
+.limit-chip:hover, .limit-chip[aria-expanded="true"] { background: var(--bg-tertiary); color: var(--text-secondary); }
+.limit-chip:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+.limit-pair { display: inline-flex; align-items: center; gap: 5px; }
+.limit-pair b { font-weight: 500; color: var(--text-secondary); }
+
+.limit-meter { position: relative; display: block; overflow: hidden; height: 4px; border-radius: 2px; background: var(--border-primary, #ffffff1a); }
+.limit-pair .limit-meter { flex: none; width: 20px; }
+.limit-meter-fill { position: absolute; inset: 0 auto 0 0; min-width: 1px; border-radius: 2px; background: var(--accent); }
+.limit-meter[data-tone="near"] .limit-meter-fill { background: var(--warning); }
+.limit-meter[data-tone="out"] .limit-meter-fill { background: var(--error, #ef4444); }
+.limit-meter-pace { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--text-primary); opacity: .55; }
+.limit-pair .limit-meter-pace { display: none; }
+
+.asg-menu.limit-menu { width: 268px; padding: 12px; }
+.limit-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.limit-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.limit-head-text strong { color: var(--text-primary); font-size: 12px; font-weight: 600; }
+.limit-head-text span { overflow: hidden; color: var(--text-tertiary); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.limit-used { display: flex; gap: 6px; margin: -4px 0 12px; color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
+.limit-used span { flex: none; color: var(--text-tertiary); }
+.limit-rows { display: flex; flex-direction: column; gap: 12px; }
+.limit-row { display: flex; flex-direction: column; gap: 5px; }
+.limit-row .limit-meter { height: 6px; border-radius: 3px; }
+.limit-row-top, .limit-row-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.limit-row-top { color: var(--text-secondary); font-size: 11.5px; }
+.limit-row-top b { color: var(--text-primary); font-weight: 500; }
+.limit-row-foot { color: var(--text-tertiary); font-size: 10.5px; }
+.limit-row-foot [data-pace="ahead"] { color: var(--warning); }
+.limit-note { margin: 12px 0 0; color: var(--text-tertiary); font-size: 10.5px; line-height: 1.45; }
+.limit-spin { animation: limit-spin .9s linear infinite; }
+@keyframes limit-spin { to { transform: rotate(360deg); } }
+
+.limit-line { display: flex; align-items: center; gap: 9px; min-height: 14px; color: var(--text-tertiary); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.limit-plan { color: var(--text-secondary); }
+.limit-line .limit-pair .limit-meter { width: 16px; }
+
+@media (prefers-reduced-motion: reduce) { .limit-spin { animation: none; } }
+
+.limit-chip > span, .limit-chip b { font-size: inherit; }
+.limit-pair b[data-tone="near"], .limit-row-top b[data-tone="near"] { color: var(--warning); }
+.limit-pair b[data-tone="out"], .limit-row-top b[data-tone="out"] { color: var(--error, #ef4444); }
+
+.chat-meta .limit-chip { gap: 6px; min-height: 16px; margin-left: -3px; padding: 0 3px; color: var(--text-quaternary, #6e6e6e); line-height: 16px; }
+.chat-meta .limit-chip:hover, .chat-meta .limit-chip[aria-expanded="true"] { background: var(--bg-hover, #ffffff0d); color: var(--text-tertiary, #7c7c7c); }
+.chat-meta .limit-pair { gap: 4px; }
+.chat-meta .limit-pair .limit-meter { width: 16px; height: 3px; }
+.chat-meta .limit-pair b { color: var(--text-tertiary, #7c7c7c); font-weight: 400; }
+.chat-meta .limit-meter[data-tone="calm"] .limit-meter-fill { background: var(--text-tertiary, #7c7c7c); }
+.chat-meta .limit-pair b[data-tone="near"] { color: color-mix(in srgb, var(--warning) 80%, var(--text-tertiary, #7c7c7c)); }
+.chat-meta .limit-pair b[data-tone="out"] { color: color-mix(in srgb, var(--error, #ef4444) 80%, var(--text-tertiary, #7c7c7c)); }

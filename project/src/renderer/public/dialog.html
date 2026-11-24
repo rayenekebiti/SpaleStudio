@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SpaleStudio</title>
+<!--
+  The shell every native dialog is built on. Deliberately EMPTY and without a
+  Content-Security-Policy: dialogs::show_labeled() replaces this document with
+  the dialog's own markup (document.write from an initialization script), and
+  that markup carries its own CSP and its own inline script.
+
+  It must exist as a real file. Without it Tauri answers "dialog.html" with the
+  app's index.html, whose script-src 'self' policy then applies to the written
+  document as well and silently blocks the dialog's script — every button dead,
+  Escape dead, the caller waiting on an answer that can never come.
+
+  build.rs copies this into dist/ before the assets are embedded, so a fresh
+  copy of the renderer build can never lose it again.
+-->
+</head>
+<body></body>
+</html>

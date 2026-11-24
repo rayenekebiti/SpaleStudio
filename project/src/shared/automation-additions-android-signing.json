@@ -1,0 +1,47 @@
+[
+  {
+    "name": "android_apk_sign_plan",
+    "handler": "android_apk_sign_plan",
+    "domain": "android",
+    "effect": "read",
+    "confirmation": "always",
+    "native": true,
+    "description": "Review local post-build APK signing without entering a password or starting a signer. Binds the existing project APK (at most 512 MiB), compiled package namespace, nonsignature payload, a selected in-project JKS/PKCS12 keystore (at most 16 MiB), alias, new output path, exact installed Build Tools signer JAR and JDK 17+ runtime. Returns a revision and opaque private keystore witness, never key bytes or a raw secret-file hash. Requires full saved project/output/staging trust. Only stable installed Build Tools 30+ selection is accepted; compatibility is verified by the fixed helper at execution and unsupported JAR APIs fail without publication. No tool installation, credential setup, signing, upload or device action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "x-project-path": true },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 4096, "x-project-path": true },
+        "keystorePath": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "keyAlias": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "storeType": { "type": "string", "enum": ["JKS", "PKCS12"] },
+        "buildToolsVersion": { "type": "string", "minLength": 5, "maxLength": 17 }
+      },
+      "required": ["path", "destination", "keystorePath", "keyAlias", "storeType", "buildToolsVersion"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_apk_sign",
+    "handler": "android_apk_sign",
+    "domain": "android",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "description": "After exact native review of an unchanged APK signing plan, collect store/key passwords through two one-use native masked prompts and pass them only by private stdin to the pinned installed JDK/apksig receiver. No MCP/renderer/PTY/argv/config/log password fields exist. Sign one non-debuggable APK, verify its signature and selected alias certificate with a second verifier invocation, and require unchanged compiled namespace and nonsignature payload before create-only publication. Recheck session/account/project and most-specific full output/staging trust at secret handoff and publication. Holds no-follow input/runtime/ancestor guards; refuses overwrites, links and external keystores. Each process is limited to 180 seconds/1 GiB JVM heap; APK ZIP has 20,000 entries/1 GiB expanded payload bounds. Retains a named protected project recovery folder containing only helper/config and staged signed APK, never password/keystore copies. Cancellation sends no secret. Build separately; this does not run Gradle password overrides, sign AAB, make keys, timestamp, install, upload or emit .idsig files. JDK/runtime internal ephemeral copies cannot be guaranteed erased; private diagnostics are suppressed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "x-project-path": true },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 4096, "x-project-path": true },
+        "keystorePath": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "keyAlias": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "storeType": { "type": "string", "enum": ["JKS", "PKCS12"] },
+        "buildToolsVersion": { "type": "string", "minLength": 5, "maxLength": 17 },
+        "expectedRevision": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["path", "destination", "keystorePath", "keyAlias", "storeType", "buildToolsVersion", "expectedRevision"],
+      "additionalProperties": false
+    }
+  }
+]

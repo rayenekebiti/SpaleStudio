@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dialogs",
+  "description": "A modal this process owns. It may report the answer back and nothing else: no filesystem, no shell, no bridge. A dialog that could reach the app's commands would be a dialog the page could answer for itself.",
+  "permissions": [
+    "core:event:allow-emit",
+    "core:window:allow-close"
+  ],
+  "webviews": [
+    "dlg*"
+  ]
+}

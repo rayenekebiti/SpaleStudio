@@ -1,0 +1,498 @@
+{
+  "operations": [
+    {
+      "name": "lifecycle_read",
+      "domain": "layout",
+      "effect": "read",
+      "description": "Read scoped panels, retained owners and exact workspace task/file manifests with close/transfer blockers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "lifecycle_read"
+    },
+    {
+      "name": "panel_open",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Open one finite existing app panel. Does not launch tasks or accept arbitrary components/config.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "problems",
+              "playlist",
+              "queue",
+              "source-control",
+              "git-diff",
+              "git-history",
+              "git-branches",
+              "notes-browser",
+              "journal",
+              "study-timer"
+            ]
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "component"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "panel_open",
+      "confirmation": "always"
+    },
+    {
+      "name": "panel_close",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Close one reviewed mounted panel; acknowledges exact terminal shutdown. Swarm hides its view and retains its row and running tasks. Dirty/private/retained owners are preserved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "expectedSessionId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedFilePaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "x-project-path": true
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "id",
+          "expectedSessionId",
+          "expectedFilePaths"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "panel_close",
+      "confirmation": "always"
+    },
+    {
+      "name": "panel_float",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Detach a supported panel after native creation succeeds. Dirty editors/private owners require app save/transfer first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "panel_float",
+      "confirmation": "always"
+    },
+    {
+      "name": "panel_dock",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Ask one floating owner to transfer back using app draft guards and native adoption/closure acknowledgement. Notes and Memory require a clean saved draft and expectedDraftRevision from their detached editor read; source closes only after destination controller adoption.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "expectedDraftRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "panel_dock",
+      "confirmation": "always"
+    },
+    {
+      "name": "panel_pin",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Set one existing detached window always-on-top and await native acknowledgement.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "id",
+          "pinned"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "panel_pin",
+      "confirmation": "always"
+    },
+    {
+      "name": "workspace_row_close",
+      "domain": "layout",
+      "effect": "mutate",
+      "description": "Stop exactly reviewed Space terminals, preserve failed/changed owners, close clean panels and land without restoring other rows. Saved Space remains.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "rowKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "expectedSessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 256
+          },
+          "expectedPanelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 256
+          },
+          "expectedFilePaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "x-project-path": true
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "rowKey",
+          "expectedSessionIds",
+          "expectedPanelIds",
+          "expectedFilePaths"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "workspace_row_close",
+      "confirmation": "always"
+    },
+    {
+      "name": "space_resize_plan",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "Validate explicit removal IDs and bounded normal-permission additions for the selected live Space. Returns capability revision; starts/stops nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rowKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "removeSessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 12
+          },
+          "additions": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "shell"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "agent"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "cli": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "model": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    },
+                    "effort": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 96
+                    },
+                    "serviceTier": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name",
+                    "cli",
+                    "model",
+                    "effort",
+                    "serviceTier"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "rowKey",
+          "path",
+          "removeSessionIds",
+          "additions"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_resize_plan"
+    },
+    {
+      "name": "space_resize",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Resize the selected live Space with exact removals and named normal-permission provider/shell additions. Retained sessions are not restarted; partial progress is reported.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedCapabilitiesRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "rowKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "removeSessionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 12
+          },
+          "additions": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "shell"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "agent"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "cli": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "model": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 96
+                    },
+                    "effort": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 96
+                    },
+                    "serviceTier": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 96
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name",
+                    "cli",
+                    "model",
+                    "effort",
+                    "serviceTier"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "expectedCapabilitiesRevision",
+          "rowKey",
+          "path",
+          "removeSessionIds",
+          "additions"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_resize",
+      "confirmation": "always"
+    }
+  ]
+}

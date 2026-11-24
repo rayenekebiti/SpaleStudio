@@ -1,0 +1,38 @@
+[
+  {
+    "name":"agent_hooks_plan",
+    "domain":"settings",
+    "effect":"read",
+    "native":true,
+    "handler":"agent_hooks_plan",
+    "description":"Inspect one fixed provider's persistent OS-profile hook setup without changing files, creating tokens, executing providers or opening a listener. Actions: install, update, uninstall, or enable_listener for an already current bundle. Returns exact fixed target paths, file identities and process-keyed opaque witnesses, never raw configuration, tokens or existing command arguments. Existing Studio shared profile required; linked paths and unreadable files are refused.",
+    "inputSchema":{
+      "type":"object",
+      "properties":{
+        "provider":{"type":"string","enum":["claude","codex","opencode","kimi","cursor","droid","copilot","antigravity"]},
+        "action":{"type":"string","enum":["install","update","uninstall","enable_listener"]}
+      },
+      "required":["provider","action"],
+      "additionalProperties":false
+    }
+  },
+  {
+    "name":"agent_hooks_apply",
+    "domain":"settings",
+    "effect":"mutate",
+    "native":true,
+    "handler":"agent_hooks_apply",
+    "confirmation":"always",
+    "description":"After separate native Allow for the unchanged provider/action plan, use the existing Addons installer to install/update/uninstall its exact owned hook entries, or enable the already configured listener. Install/update can create a persistent authentication token, bundled Node.js scripts, profile directories and provider settings, and enable authenticated HTTP at 127.0.0.1:47655/spale-notify/v1. Future provider lifecycle events run these hooks; unrelated provider settings and existing Codex notify composition are preserved. Uninstall keeps shared scripts/token/listener for other tasks. Held identities, closed fixed paths and native account checks guard each effect; unique sibling recovery files and partial outcomes are returned. OS-profile effects survive grant expiry/revocation. No provider/session is launched, stopped or restarted. Restart existing provider sessions manually when appropriate.",
+    "inputSchema":{
+      "type":"object",
+      "properties":{
+        "provider":{"type":"string","enum":["claude","codex","opencode","kimi","cursor","droid","copilot","antigravity"]},
+        "action":{"type":"string","enum":["install","update","uninstall","enable_listener"]},
+        "expectedRevision":{"type":"string","minLength":64,"maxLength":64}
+      },
+      "required":["provider","action","expectedRevision"],
+      "additionalProperties":false
+    }
+  }
+]

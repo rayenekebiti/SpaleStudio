@@ -1,0 +1,22 @@
+.setup-addons { color:var(--text-primary); font-size:13px; line-height:1.5; }
+.setup-addons p { margin:8px 0 18px; color:var(--text-secondary); }
+.setup-addons-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.setup-addons-heading h3 { margin:0; font-size:20px; font-weight:600; letter-spacing:-.35px; }
+.setup-addons-heading h4 { margin:0; font-size:13px; font-weight:600; }
+.setup-addons-heading > span { display:flex; align-items:center; gap:5px; color:var(--text-secondary); font-size:11px; }
+.setup-addons-row { display:flex; align-items:flex-start; gap:12px; padding:15px 0; border-top:1px solid var(--border-secondary); cursor:pointer; }
+.setup-addons-row input { margin:4px 0 0; accent-color:var(--accent); flex-shrink:0; }
+.setup-addons-body { display:flex; flex-direction:column; gap:4px; flex:1; min-width:0; color:var(--text-secondary); font-size:12px; }
+.setup-addons-name { display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--text-primary); font-size:13px; font-weight:600; }
+.setup-addons-name small { display:flex; align-items:center; gap:4px; font-size:11px; font-weight:400; color:var(--text-secondary); }
+.setup-addons-body .setup-addons-consequence { color:var(--text-secondary); }
+.setup-addons .setup-addons-footnote, .setup-addons .setup-addons-later { font-size:12px; margin:14px 0 0; }
+.setup-addons-included { margin-top:24px; padding-top:18px; border-top:1px solid var(--border-secondary); }
+.setup-addons-included p { margin-bottom:0; font-size:12px; }
+.setup-addons-notice { padding:14px 16px; border:1px solid var(--border-secondary); border-radius:6px; color:var(--text-secondary); }
+.setup-addons-notice button { margin-top:10px; display:flex; align-items:center; gap:6px; }
+@media(max-width:640px) { .setup-addons-name { align-items:flex-start; flex-direction:column; gap:3px; } }
+.addons-gate { position:relative; width:min(1080px,94vw); height:min(780px,90vh); overflow:hidden; background:var(--bg-primary); border:1px solid var(--border-secondary); border-radius:10px; padding-top:36px; }
+.addons-gate-close { position:absolute; right:12px; top:9px; z-index:1; display:flex; padding:4px; background:transparent; border:0; border-radius:4px; color:var(--text-secondary); cursor:pointer; }
+.addons-gate-close:hover { background:var(--bg-hover); color:var(--text-primary); }
+.modal-overlay:has(> .addons-gate) { z-index:9050; }

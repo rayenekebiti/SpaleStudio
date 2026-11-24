@@ -1,0 +1,12 @@
+[
+  {
+    "name":"mcp_connection_plan","handler":"mcp_connection_plan","domain":"settings","effect":"read",
+    "description":"Review one named existing canonical MCP server's bounded connection check without contacting it. Only credential-free HTTP on literal loopback or localhost is supported, matching the existing local Check-it-answers workflow; no HTTPS, stdio launch, credentials or client-supplied endpoint. Binds held source bytes/account/root with opaque keyed witnesses; the exact endpoint is shown privately in native action review, not returned in the client plan. An open source editor blocks planning.",
+    "inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._-]+$"}},"required":["name"],"additionalProperties":false}
+  },
+  {
+    "name":"mcp_connection_check","handler":"mcp_connection_check","domain":"settings","effect":"mutate","confirmation":"always",
+    "description":"After exact native network review, send one fixed MCP initialize HTTP POST to the unchanged selected credential-free loopback endpoint, with no credentials, DNS lookup, proxy, redirects, server process, tool calls or retry. Total five-second deadline and 512-byte status-line cap. The server can log the request or allocate initialization state; only HTTP response status is verified, not MCP capabilities/readiness. Partial writes/timeouts are reported as uncertain. Holds source identity through the attempt and checks account/grant before connecting and writing. Does not enable or change configuration; the source editor must be closed.",
+    "inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._-]+$"},"expectedRevision":{"type":"string","minLength":64,"maxLength":64,"pattern":"^[a-f0-9]{64}$"}},"required":["name","expectedRevision"],"additionalProperties":false}
+  }
+]

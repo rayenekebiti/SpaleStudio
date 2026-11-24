@@ -1,0 +1,8 @@
+{"role":"meta","type":"system.version","version":"0.29.0"}
+{"role":"assistant","content":"Let me look at the file first.","tool_calls":[{"type":"function","id":"call_01HX8K","function":{"name":"ReadFile","arguments":"{\"path\":\"README.md\"}"}}]}
+{"role":"tool","tool_call_id":"call_01HX8K","content":"# SpaleStudio\n\nAn agent terminal.\n"}
+{"role":"meta","type":"turn.step.retrying","failed_attempt":1,"next_attempt":2,"max_attempts":3,"delay_ms":800,"error_name":"RateLimitError","error_message":"429 Too Many Requests","status_code":429}
+{"role":"assistant","tool_calls":[{"type":"function","id":"call_02SH","function":{"name":"Shell","arguments":"{\"command\":\"git status --short\"}"}}]}
+{"role":"tool","tool_call_id":"call_02SH","content":" M README.md\n"}
+{"role":"assistant","content":"OK"}
+{"role":"meta","type":"session.resume_hint","session_id":"session_5c1f4c1e-2b0e-4b58-9d6e-1f0a7c2d3e4f","command":"kimi -r session_5c1f4c1e-2b0e-4b58-9d6e-1f0a7c2d3e4f","content":"To resume this session: kimi -r session_5c1f4c1e-2b0e-4b58-9d6e-1f0a7c2d3e4f"}

@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { copyLabel, copyStatus, hashText, replaceBody, skillRevisions, skillText } from '../src/renderer/components/skills/skill-status';
+import { groupInstalledSkills } from '../src/renderer/components/skills/skills-library';
+import { BUILTIN_SKILLS } from '../src/renderer/components/right-panel/skills-data';
+let count=0;
+const check=(name:string,run:()=>void)=>{run();count++;console.log('PASS '+name);};
+async function main(){
+const memory=BUILTIN_SKILLS.find(s=>s.id==='spalecontest-memory')!;
+const bundled=await skillRevisions([memory]),expected=bundled[memory.id];
+check('bundled memory matches the native project instruction',()=>assert.equal(skillText(memory),readFileSync('.agents/skills/spalecontest-memory/SKILL.md','utf8').replace(/\r\n/g,'\n')));
+check('memory setup tool is included in the instruction',()=>assert.ok(memory.content.includes('memory_init')));
+check('old installed memory copy offers an update',()=>assert.equal(copyStatus({program:'codex',sha256:'56aa6ba23ac808e0e3bbe257e38cdd8d26c38afe918619b3a2334b3d8403860b'},expected),'differs'));
+check('fresh exact project is current',()=>assert.equal(copyStatus({program:'claude',sha256:expected.sha256},expected),'current'));
+check('modified same-name project is different',()=>assert.equal(copyStatus({program:'claude',sha256:'a'.repeat(64)},expected),'differs'));
+check('unknown content does not claim old or current',()=>assert.equal(copyStatus({program:'claude'},expected),'unknown'));
+check('own metadata wrapper uses actual body fingerprint',()=>assert.equal(copyStatus({program:'spalestudio',sha256:'b'.repeat(64),bodySha256:expected.bodySha256},expected),'current'));
+check('external CLI frontmatter difference remains visible',()=>assert.equal(copyStatus({program:'claude',sha256:'b'.repeat(64),bodySha256:expected.bodySha256},expected),'differs'));
+check('a difference is not asserted to be an older version',()=>assert.doesNotMatch(copyLabel('differs'),/older|outdated/));
+check('a matching copy says which instruction it matches',()=>assert.match(copyLabel('current'),/bundled/));
+const original='---\ntitle: My notes\nauthor: Me\n---\n\ncustom text\n';
+const replacement=replaceBody(original,skillText(memory));
+check('reviewed own-file replacement preserves author metadata',()=>assert.ok(replacement.startsWith('---\ntitle: My notes\nauthor: Me\n---\n')));
+check('replacement uses selected instruction body',()=>assert.ok(replacement.includes(memory.content.trim())));
+const rows=[{scope:'user' as const,program:'claude',name:memory.id,path:'global/SKILL.md',root:'global',title:'',modifiedMs:1,sha256:expected.sha256},{scope:'project' as const,program:'claude',name:memory.id,path:'project/SKILL.md',root:'project',title:'',modifiedMs:1,sha256:'a'.repeat(64)}];
+const groups=groupInstalledSkills(rows);
+check('current global never hides different project copy',()=>assert.equal(groups.length,2));
+check('separate locations retain distinct actual fingerprints',()=>assert.notEqual(groups[0].rows[0].sha256,groups[1].rows[0].sha256));
+check('hash includes exact newlines',()=>assert.notEqual(skillText(memory),skillText(memory).replace(/\n/g,'\r\n')));
+console.log(`${count} skill copy status checks passed.`);
+}
+void main();

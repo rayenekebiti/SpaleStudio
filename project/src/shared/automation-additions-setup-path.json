@@ -1,0 +1,38 @@
+[
+  {
+    "name": "setup_path_plan",
+    "handler": "setup_path_plan",
+    "adapter": "setup-path",
+    "domain": "system",
+    "effect": "read",
+    "native": true,
+    "description": "Review adding one named Setup wizard executable folder to the current Windows user's persistent PATH. Resolves existing file evidence without launching tools, requires an actual inherited-PATH problem, and binds the held local folder/executable identity plus exact private registry value through a process-keyed opaque revision. Returns only the selected target, bounded file evidence and effect disclosure; never returns raw PATH or other environment/configuration values. Does not change settings, broadcast, install, restart or run a process.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": { "type": "string", "enum": ["node", "git", "cli:claude", "cli:codex", "cli:opencode", "cli:kimi", "cli:grok-build", "cli:antigravity", "cli:gemini", "cli:aider", "cli:cline", "cli:qwen-coder", "cli:cursor", "cli:droid", "cli:copilot", "jdk", "adb", "emulator", "gradle"] }
+      },
+      "required": ["tool"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "setup_path_apply",
+    "handler": "setup_path_apply",
+    "adapter": "setup-path",
+    "domain": "system",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "description": "After exact native approval, append only the unchanged named Setup executable folder to USER PATH through a fixed Windows registry transaction. Holds runtime/folder evidence, rechecks current account/project permission immediately before commit, preserves unrelated PATH bytes/string type, refuses conflicting writes, and verifies exact readback. Adding a folder affects future lookup of every executable in it. No arbitrary directory/environment/registry value, machine PATH, shell, installation, elevation, credential, broadcast or automatic restart. Returns committed/already-present/uncertain readback; never retries or rolls back another writer's changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": { "type": "string", "enum": ["node", "git", "cli:claude", "cli:codex", "cli:opencode", "cli:kimi", "cli:grok-build", "cli:antigravity", "cli:gemini", "cli:aider", "cli:cline", "cli:qwen-coder", "cli:cursor", "cli:droid", "cli:copilot", "jdk", "adb", "emulator", "gradle"] },
+        "expectedRevision": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["tool", "expectedRevision"],
+      "additionalProperties": false
+    }
+  }
+]

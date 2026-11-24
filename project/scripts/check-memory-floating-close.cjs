@@ -1,0 +1,30 @@
+﻿const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'src/renderer/FloatingApp.tsx'),'utf8');
+const ast=ts.createSourceFile('FloatingApp.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let initializer;
+function visit(node){if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='saveBeforeLeaving')initializer=node.initializer;ts.forEachChild(node,visit)}visit(ast);assert(initializer);
+const expression=ts.transpileModule(`const guarded=${initializer.getText(ast)};`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+let count=0;async function check(name,test){await test();count++;console.log('PASS '+name)}
+function productionSet(file,name){const tree=ts.createSourceFile(file,fs.readFileSync(path.join(root,file),'utf8'),ts.ScriptTarget.Latest,true,file.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS);let found;
+ (function walk(node){if(!found&&ts.isVariableDeclaration(node)&&node.name.getText(tree)===name)found=node.initializer.getText(tree);ts.forEachChild(node,walk)})(tree);assert(found,name+' exists in '+file);
+ return new Function('return '+ts.transpileModule(found,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)();}
+const OWNER_VIEWS=productionSet('src/renderer/lib/automation-owner-views.tsx','OWNER_VIEW_COMPONENTS'),GIT_WINDOWS=productionSet('src/renderer/lib/automation-git-transfer.ts','FLOATING_GIT_COMPONENTS');
+for(const component of ['spalecontest-memory','terminal'])assert(!OWNER_VIEWS.has(component)&&!GIT_WINDOWS.has(component),component+' has no owner-view or Git leave guard');
+function fixture(component='spalecontest-memory'){
+ const config={toolInstanceId:'dock_spale_memory_one',ownerRowKey:'row-one'},panelId=config.toolInstanceId,leaving={current:false},mounted={current:true};
+ const f={calls:[],errors:[],projectId:'project',accepted:true,consume:true,frozen:false,info:{panelId,component,config},wait:null,agentWait:null};
+ const env={leaving,mounted,panelId,component,config,window:{spalestudio:{getFloatingPanelInfo:()=>f.info}},document:{getElementById:()=>({})},useProjectStore:{getState:()=>({currentProject:{metadata:{id:f.projectId}}})},freezeAgentWindowInput:()=>{f.frozen=true;return()=>{f.frozen=false}},confirmRightPanelClose:async scope=>{f.calls.push(['confirm',scope]);if(f.wait)await f.wait;return f.accepted},consumeRightPanelCloseApproval:scope=>{f.calls.push(['consume',scope]);return f.consume},flushAllAgentDrafts:async()=>{f.calls.push(['agentFlush']);if(f.agentWait)await f.agentWait},hasUnsavedAgentDrafts:()=>false,OWNER_VIEW_COMPONENTS:OWNER_VIEWS,FLOATING_GIT_COMPONENTS:GIT_WINDOWS,ownerViewLeave:()=>f.calls.push(['ownerViewLeave']),guardFloatingGitLeave:()=>f.calls.push(['gitLeaveGuard']),hasAutomationNote:()=>{f.calls.push(['noteOwner']);return false},holdAutomationNote:()=>{f.calls.push(['holdNote']);return()=>{}},noteEditorRead:()=>{f.calls.push(['readNote']);return{dirty:false,saving:false}},useToastStore:{getState:()=>({addToast:(_kind,text)=>f.errors.push(text)})}};
+ f.run=new Function(...Object.keys(env),expression+';return guarded;')(...Object.values(env));f.leave=async()=>{f.calls.push(['leave']);};f.mounted=mounted;return f;
+}
+(async()=>{
+ await check('failed Memory save keeps floating window open and releases input freeze',async()=>{const f=fixture();f.accepted=false;await f.run(f.leave);assert(!f.calls.some(c=>c[0]==='leave'));assert.equal(f.frozen,false);assert.equal(f.calls[0][1],'tool:dock_spale_memory_one');});
+ await check('floating close or dock-back waits for exact Memory save acknowledgement',async()=>{const f=fixture();let release;f.wait=new Promise(r=>release=r);const pending=f.run(f.leave);assert(f.frozen);assert(!f.calls.some(c=>c[0]==='leave'));release();await pending;assert.deepEqual(f.calls.map(c=>c[0]),['confirm','agentFlush','consume','leave']);assert.equal(f.frozen,false);});
+ await check('changed panel identity cannot close or dock a replacement after save',async()=>{const f=fixture();let release;f.wait=new Promise(r=>release=r);const pending=f.run(f.leave);f.info={...f.info,panelId:'replacement'};release();await pending;assert(!f.calls.some(c=>c[0]==='leave'));});
+ await check('changed project during final draft flush preserves the floating window',async()=>{const f=fixture();let release;f.agentWait=new Promise(r=>release=r);const pending=f.run(f.leave);await Promise.resolve();await Promise.resolve();f.projectId='replacement';release();await pending;assert(!f.calls.some(c=>c[0]==='leave'));});
+ await check('late approval invalidation cannot close a newly changed Memory draft',async()=>{const f=fixture();let release;f.agentWait=new Promise(r=>release=r);const pending=f.run(f.leave);await Promise.resolve();await Promise.resolve();f.consume=false;release();await pending;assert(!f.calls.some(c=>c[0]==='leave'));});
+ await check('unmounted floating renderer and repeated clicks cannot issue late teardown',async()=>{const f=fixture();let release;f.wait=new Promise(r=>release=r);const pending=f.run(f.leave);await f.run(f.leave);f.mounted.current=false;release();await pending;assert.equal(f.calls.filter(c=>c[0]==='confirm').length,1);assert(!f.calls.some(c=>c[0]==='leave'));});
+ await check('non-Memory floating close preserves its existing draft-save path',async()=>{const f=fixture('terminal');await f.run(f.leave);assert.deepEqual(f.calls.map(c=>c[0]),['agentFlush','leave']);});
+ assert(source.includes('const handleDockBack = (replacement?: TerminalSession) => { void saveBeforeLeaving(async () => {'));
+ assert(source.includes('const handleClose = () => { void saveBeforeLeaving(closeThisWindow); };'));
+ assert(source.includes('onAgentDraftRequestClose')&&source.includes('void saveBeforeLeaving(async () => {'));
+ console.log(`${count} actual FloatingApp guarded-leave checks passed; no native windows or providers launched.`);
+})().catch(error=>{console.error(error);process.exitCode=1});

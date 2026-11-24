@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { notificationRoute, notificationRouteId, notificationTarget, resolveOpenTarget, routedNotification, type TargetState } from '../src/renderer/lib/notify/route';
+import type { OpenEntry } from '../src/renderer/stores/open-workspaces-store';
+import type { TerminalSession } from '../src/shared/types';
+
+let passed = 0;
+function check(name: string, action: () => void) { action(); passed++; console.log(`PASS ${name}`); }
+const session = (id: string, workspaceId?: string, patch = {}) => ({ id, workspaceId, type: 'agent', agentId: 9, ...patch }) as TerminalSession;
+const row = (key: string, workspaceId?: string, patch = {}) => ({ key, workspaceId, name: key, kind: 'terminals', contents: ['terminals'], renamed: false, ...patch }) as OpenEntry;
+const a = session('terminal-a', 'alpha'), b = session('terminal-b', 'beta', { background: true, workspaceParked: true, minimized: true });
+const rows = [row('alpha-grid', 'alpha'), row('beta-grid', 'beta'), row('swarm-beta', undefined, { kind: 'swarm', contents: ['swarm'], swarmWorkspaceId: 'beta' }), row('board-beta', 'beta', { kind: 'board', contents: ['board'], toolWindows: [{ id: 'board-window', kind: 'board' }] })];
+const state: TargetState = { sessions: [a, b], rows, currentWorkspaceId: 'alpha', openedSwarmWorkspaceId: 'alpha', swarms: { beta: { agents: [{ id: 'builder', sessionId: 'worker-b' }] } } };
+const native = { id: 'notif_123_abc', target: { surface: 'space' as const, sessionId: a.id, workspaceId: 'alpha' } };
+check('Native payload references only the local notification ID', () => assert.deepEqual(notificationRoute(native), { kind: 'notification', id: native.id }));
+check('Legacy session and zero-valued agent IDs retain navigation', () => { assert.equal(notificationRoute({ id: native.id, sessionId: a.id })?.kind, 'notification'); assert.equal(notificationRoute({ id: native.id, agentId: 0 })?.kind, 'notification'); });
+check('Plain notifications have no false navigation target', () => assert.equal(notificationRoute({ id: native.id }), undefined));
+check('Exact valid native route resolves its existing history entry', () => assert.equal(routedNotification({ kind: 'notification', id: native.id }, [native]), native));
+check('Unknown or expired notification IDs cannot substitute a target', () => assert.equal(routedNotification({ kind: 'notification', id: 'notif_missing', sessionId: a.id }, [native]), undefined));
+check('Malformed, oversized and other route kinds are rejected', () => { for (const value of [null, true, {}, { kind: 'news', id: native.id }, { kind: 'notification', id: '../terminal' }, { kind: 'notification', id: 'notif_' }, { kind: 'notification', id: 'notif_' + 'x'.repeat(123) }]) assert.equal(notificationRouteId(value), undefined); });
+check('Native route ID length agrees with the 128 character native limit', () => assert.equal(notificationRouteId({ kind: 'notification', id: 'notif_' + 'x'.repeat(122) })?.length, 128));
+check('Explicit target is never replaced with an unrelated active terminal', () => assert.equal(notificationTarget(native, [b]), native.target));
+check('Legacy session resolves its actual workspace', () => assert.deepEqual(notificationTarget({ sessionId: b.id }, [a,b]), { surface: 'space', sessionId: b.id, workspaceId: 'beta' }));
+check('Closed legacy session does not fall back to a reused agent ID', () => assert.equal(notificationTarget({ sessionId: 'closed', agentId: 9 }, [a,b]), undefined));
+check('An existing current-grid session has its exact row owner', () => assert.equal(resolveOpenTarget(native.target, state)?.row.key, 'alpha-grid'));
+check('Parked/minimized session in another workspace resolves that existing row', () => assert.deepEqual(resolveOpenTarget({ surface: 'space', sessionId: b.id, workspaceId: 'beta' }, state), { surface: 'space', row: rows[1], sessionId: b.id }));
+check('A closed session is never restored by a toast', () => assert.equal(resolveOpenTarget(native.target, { ...state, sessions: [b] }), undefined));
+check('A closed row is never recreated by a toast', () => assert.equal(resolveOpenTarget(native.target, { ...state, rows: [] }), undefined));
+check('A mismatched workspace or chat-owned terminal is rejected', () => { assert.equal(resolveOpenTarget({ ...native.target, workspaceId: 'beta' }, state), undefined); assert.equal(resolveOpenTarget(native.target, { ...state, sessions: [session(a.id, 'alpha', { chatOwned: true })] }), undefined); });
+check('Unowned legacy terminal belongs only to the current grid', () => { const legacy = { ...state, sessions: [session('legacy')], rows: [row('unsaved')], currentWorkspaceId: null }; assert.equal(resolveOpenTarget({ surface: 'space', sessionId: 'legacy' }, legacy)?.row.key, 'unsaved'); assert.equal(resolveOpenTarget({ surface: 'space', sessionId: 'legacy', workspaceId: 'beta' }, legacy), undefined); });
+const swarm = { surface: 'swarm' as const, workspaceId: 'beta', entityId: 'builder', sessionId: 'worker-b' };
+check('Swarm target selects the exact agent in its own existing row', () => assert.deepEqual(resolveOpenTarget(swarm, state), { surface: 'swarm', row: rows[2], workspaceId: 'beta', agentId: 'builder' }));
+check('A completed swarm agent opens matching saved history', () => assert.equal(resolveOpenTarget(swarm, { ...state, swarms: { beta: { agents: [{ id: 'builder', lastSessionId: 'worker-b' }] } } })?.surface, 'swarm'));
+check('Saved history can resolve by original session when entity ID is absent', () => assert.equal(resolveOpenTarget({ ...swarm, entityId: undefined }, { ...state, swarms: { beta: { agents: [{ id: 'builder', lastSessionId: 'worker-b' }] } } })?.surface, 'swarm'));
+check('Old toast cannot select the newer replacement session', () => assert.equal(resolveOpenTarget(swarm, { ...state, swarms: { beta: { agents: [{ id: 'builder', sessionId: 'replacement', lastSessionId: 'worker-b' }] } } }), undefined));
+check('Missing agent and closed swarm row are harmless no-ops', () => { assert.equal(resolveOpenTarget({ ...swarm, entityId: 'missing' }, state), undefined); assert.equal(resolveOpenTarget(swarm, { ...state, rows: rows.filter(r=>r.key!=='swarm-beta') }), undefined); });
+check('Board resolves the existing workspace and exact tool window', () => assert.deepEqual(resolveOpenTarget({ surface: 'board', workspaceId: 'beta' }, state), { surface: 'board', row: rows[3], tabId: 'board-window' }));
+console.log(`${passed} notification routing checks passed`);

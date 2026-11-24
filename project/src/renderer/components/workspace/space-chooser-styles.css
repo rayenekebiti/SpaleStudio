@@ -1,0 +1,47 @@
+.spc-in .ssw-col,
+.spc-in .ssw-page { animation: none; }
+
+.spc-in .ssw-steps,
+.spc-in .ssw-hero-mark,
+.spc-in .ssw-hero h2,
+.spc-in .ssw-hero p,
+.spc-in .ssp-cards > *,
+.spc-in .ssp-quick-row,
+.spc-in .ssw-block {
+  will-change: transform, opacity;
+  animation: spc-rise 260ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) var(--spc-delay, 0ms) both;
+}
+
+.spc-in .ssw-hero-mark {
+  animation-name: spc-mark;
+  animation-duration: 320ms;
+}
+
+.spc-in .ssw-steps      { --spc-delay: 0ms; }
+.spc-in .ssw-hero-mark  { --spc-delay: 40ms; }
+.spc-in .ssw-hero h2    { --spc-delay: 90ms; }
+.spc-in .ssw-hero p     { --spc-delay: 125ms; }
+.spc-in .ssp-cards > *  { --spc-delay: 160ms; }
+.spc-in .ssp-cards > * + * { --spc-delay: 215ms; }
+.spc-in .ssp-quick-row  { --spc-delay: 265ms; }
+.spc-in .ssw-block      { --spc-delay: 40ms; }
+
+@keyframes spc-rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spc-mark {
+  from { opacity: 0; transform: scale3d(0.82, 0.82, 1); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spc-in .ssw-steps,
+  .spc-in .ssw-hero-mark,
+  .spc-in .ssw-hero h2,
+  .spc-in .ssw-hero p,
+  .spc-in .ssp-cards > *,
+  .spc-in .ssp-quick-row,
+  .spc-in .ssw-block { animation: none; will-change: auto; }
+}

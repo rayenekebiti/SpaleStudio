@@ -1,0 +1,661 @@
+{
+  "schemaVersion": 1,
+  "_comment": "Reviewed, repository-bundled MCP recipes. Version pins, primary sources and verification limits are recorded in docs/plugin-integration-sources.md. Installing writes only the selected coding tools; account authorization and editor prerequisites are separate.",
+  "plugins": [
+    {
+      "id": "linear",
+      "name": "Linear",
+      "vendor": "Linear",
+      "server": "linear",
+      "mark": "tasks",
+      "logo": "linear",
+      "summary": "Issues, projects and cycles from your Linear workspace.",
+      "docs": "https://linear.app/docs/mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.linear.app/mcp"
+      }
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "vendor": "GitHub",
+      "server": "github",
+      "mark": "repo",
+      "logo": "github",
+      "summary": "Issues, pull requests and search across your repositories.",
+      "docs": "https://github.com/github/github-mcp-server",
+      "connect": "key",
+      "note": "This setup uses a personal access token for CLI and editor compatibility. Existing OAuth connections are detected and kept. Grant only the repositories and permissions your work needs.",
+      "key": {
+        "name": "pluginKey:github",
+        "label": "GitHub personal access token",
+        "where": "header",
+        "field": "Authorization",
+        "prefix": "Bearer ",
+        "help": "Create a token in GitHub Settings, Developer settings, Personal access tokens. SpaleStudio encrypts its saved copy; selected tools receive the token in their own local configuration."
+      },
+      "transport": {
+        "kind": "http",
+        "url": "https://api.githubcopilot.com/mcp/"
+      }
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "vendor": "Sentry",
+      "server": "sentry",
+      "mark": "monitor",
+      "logo": "sentry",
+      "summary": "The error behind a release, with the stack trace under it.",
+      "docs": "https://docs.sentry.io/product/sentry-mcp/",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.sentry.dev/mcp"
+      }
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "vendor": "Notion",
+      "server": "notion",
+      "mark": "notes",
+      "logo": "notion",
+      "summary": "Searches your pages, and writes into the ones you share.",
+      "docs": "https://developers.notion.com/docs/mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.notion.com/mcp"
+      }
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "vendor": "Stripe",
+      "server": "stripe",
+      "mark": "payments",
+      "logo": "stripe",
+      "summary": "Customers, subscriptions and payments from your account.",
+      "docs": "https://docs.stripe.com/mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.stripe.com"
+      }
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "vendor": "Vercel",
+      "server": "vercel",
+      "mark": "monitor",
+      "logo": "vercel",
+      "summary": "Projects, deployments, and the logs under them.",
+      "docs": "https://vercel.com/docs/mcp/vercel-mcp",
+      "connect": "oauth",
+      "note": "Vercel documents sign-in support for Claude Code, Cursor and Codex. Other tools depend on Vercel's approved-client support; adding the configuration does not verify sign-in.",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.vercel.com"
+      }
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "vendor": "Supabase",
+      "server": "supabase",
+      "mark": "database",
+      "logo": "supabase",
+      "summary": "Reads the projects, tables and logs your account can see.",
+      "docs": "https://supabase.com/docs/guides/getting-started/mcp",
+      "connect": "key",
+      "note": "Runs on this computer, and is pinned to read-only: it is given no way to change your database. The tool that starts it fetches @supabase/mcp-server-supabase at the version pinned here.",
+      "key": {
+        "name": "pluginKey:supabase",
+        "label": "Supabase personal access token",
+        "where": "env",
+        "field": "SUPABASE_ACCESS_TOKEN",
+        "help": "Made under Account settings, Access tokens. It is stored encrypted on this computer and written only into each tool's own config."
+      },
+      "transport": {
+        "kind": "stdio",
+        "launcher": "npx",
+        "package": "@supabase/mcp-server-supabase",
+        "version": "0.11.0",
+        "args": [
+          "-y",
+          "@supabase/mcp-server-supabase@0.11.0",
+          "--read-only"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-workers",
+      "name": "Cloudflare Workers",
+      "vendor": "Cloudflare",
+      "server": "cloudflare-workers",
+      "mark": "database",
+      "logo": "cloudflare",
+      "summary": "Your Workers, KV namespaces, R2 buckets and D1 databases.",
+      "docs": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://bindings.mcp.cloudflare.com/mcp"
+      }
+    },
+    {
+      "id": "cloudflare-docs",
+      "name": "Cloudflare documentation",
+      "vendor": "Cloudflare",
+      "server": "cloudflare-docs",
+      "mark": "docs",
+      "logo": "cloudflare",
+      "summary": "Cloudflare's own docs, so an agent quotes the current API.",
+      "docs": "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/",
+      "connect": "none",
+      "transport": {
+        "kind": "http",
+        "url": "https://docs.mcp.cloudflare.com/mcp"
+      }
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "vendor": "Slack",
+      "server": "slack",
+      "mark": "notes",
+      "logo": "slack",
+      "summary": "Search Slack, read a thread, and post as you.",
+      "docs": "https://docs.slack.dev/ai/slack-mcp-server/",
+      "connect": "oauth",
+      "note": "Slack hands out no client registrations automatically, so the sign-in completes only from a tool your workspace has approved as a Slack app. Anywhere else the browser step stops halfway and the server sits there unauthorised.",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.slack.com/mcp"
+      }
+    },
+    {
+      "id": "atlassian",
+      "name": "Jira and Confluence",
+      "vendor": "Atlassian",
+      "server": "atlassian",
+      "mark": "tasks",
+      "summary": "Jira issues and Confluence pages from your site.",
+      "docs": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/setting-up-ides/",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.atlassian.com/v1/mcp/authv2"
+      }
+    },
+    {
+      "id": "asana",
+      "name": "Asana",
+      "vendor": "Asana",
+      "server": "asana",
+      "mark": "tasks",
+      "summary": "Tasks, projects and portfolios from your Asana workspace.",
+      "docs": "https://developers.asana.com/docs/using-asanas-mcp-server",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.asana.com/v2/mcp"
+      }
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "vendor": "Upstash",
+      "server": "context7",
+      "mark": "docs",
+      "summary": "Current documentation and samples for a library, by name.",
+      "docs": "https://github.com/upstash/context7",
+      "connect": "none",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.context7.com/mcp"
+      }
+    },
+    {
+      "id": "deepwiki",
+      "name": "DeepWiki",
+      "vendor": "Cognition",
+      "server": "deepwiki",
+      "mark": "docs",
+      "summary": "Answers questions about a public GitHub repository.",
+      "docs": "https://docs.devin.ai/work-with-devin/deepwiki-mcp",
+      "connect": "none",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.deepwiki.com/mcp"
+      }
+    },
+    {
+      "id": "shopify",
+      "name": "Shopify",
+      "vendor": "Shopify",
+      "server": "shopify",
+      "mark": "docs",
+      "logo": "shopify",
+      "summary": "Shopify's docs and Admin schema, and it checks your code.",
+      "docs": "https://shopify.dev/docs/apps/build/devmcp",
+      "connect": "none",
+      "note": "Runs on this computer. The tool that starts it fetches @shopify/dev-mcp at the version pinned here. It reads documentation: it is not connected to a store and cannot see your orders.",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "npx",
+        "package": "@shopify/dev-mcp",
+        "version": "1.14.7",
+        "args": [
+          "-y",
+          "@shopify/dev-mcp@1.14.7"
+        ]
+      }
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "vendor": "Microsoft",
+      "server": "playwright",
+      "mark": "browser",
+      "summary": "Drives a real browser: opens a page, clicks and types.",
+      "docs": "https://github.com/microsoft/playwright-mcp",
+      "connect": "none",
+      "note": "Runs on this computer. The tool that starts it fetches @playwright/mcp at the version pinned here, and Playwright downloads a browser the first time it runs.",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "npx",
+        "package": "@playwright/mcp",
+        "version": "0.0.79",
+        "args": [
+          "-y",
+          "@playwright/mcp@0.0.79",
+          "--isolated"
+        ]
+      }
+    },
+    {
+      "id": "x",
+      "name": "X",
+      "vendor": "X Corp",
+      "server": "x",
+      "mark": "notes",
+      "logo": "x",
+      "summary": "Search posts and work with your X account through XMCP.",
+      "docs": "https://docs.x.com/tools/mcp",
+      "connect": "none",
+      "transport": {
+        "kind": "http",
+        "url": "http://127.0.0.1:8001/mcp",
+        "loopback": true
+      },
+      "note": "Uses the official local XMCP server. Port 8001 keeps it separate from Unreal’s default port.",
+      "setup": [
+        "Install xdevplatform/xmcp using the linked documentation and configure your X developer app in its .env file.",
+        "Set MCP_HOST=127.0.0.1 and MCP_PORT=8001 in that file, then start server.py.",
+        "Keep XMCP running when using this plugin. Its browser consent controls access to your X account."
+      ]
+    },
+    {
+      "id": "apollo",
+      "name": "Apollo",
+      "vendor": "Apollo.io",
+      "server": "apollo",
+      "mark": "tasks",
+      "logo": "apollo",
+      "summary": "Find leads and enrich your sales contacts.",
+      "docs": "https://docs.apollo.io/docs/apollo-mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.apollo.io/mcp"
+      },
+      "note": "Sign in from your coding tool after installation. Apollo requires model training to be disabled in that client."
+    },
+    {
+      "id": "vidiq",
+      "name": "vidIQ",
+      "vendor": "vidIQ",
+      "server": "vidiq",
+      "mark": "monitor",
+      "logo": "vidiq",
+      "summary": "Research channels, keywords, trends and creator analytics.",
+      "docs": "https://support.vidiq.com/en/articles/15082430-vidiq-mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.vidiq.com/mcp"
+      }
+    },
+    {
+      "id": "higgsfield",
+      "name": "Higgsfield",
+      "vendor": "Higgsfield AI",
+      "server": "higgsfield",
+      "mark": "browser",
+      "logo": "higgsfield",
+      "summary": "Generate images and videos using your Higgsfield account.",
+      "docs": "https://higgsfield.ai/mcp",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.higgsfield.ai/mcp"
+      }
+    },
+    {
+      "id": "fal",
+      "name": "fal",
+      "vendor": "fal.ai",
+      "server": "fal",
+      "mark": "browser",
+      "logo": "fal",
+      "summary": "Generate images, video, audio and 3D assets.",
+      "docs": "https://blog.fal.ai/connect-your-ai-to-1-000-models-with-the-fal-mcp-server/",
+      "connect": "key",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.fal.ai/mcp"
+      },
+      "key": {
+        "name": "pluginKey:fal",
+        "label": "fal API key",
+        "where": "header",
+        "field": "Authorization",
+        "help": "Create a key in your fal dashboard. Model runs use your fal credits.",
+        "prefix": "Bearer "
+      }
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "vendor": "htekdev · community",
+      "server": "youtube",
+      "mark": "browser",
+      "logo": "youtube",
+      "summary": "Search YouTube videos, channels and public data.",
+      "docs": "https://www.npmjs.com/package/@htekdev/youtube-mcp-server",
+      "connect": "key",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "npx",
+        "package": "@htekdev/youtube-mcp-server",
+        "version": "1.1.2",
+        "args": [
+          "-y",
+          "@htekdev/youtube-mcp-server@1.1.2"
+        ]
+      },
+      "key": {
+        "name": "pluginKey:youtube",
+        "label": "YouTube Data API key",
+        "where": "env",
+        "field": "YOUTUBE_API_KEY",
+        "help": "Enable YouTube Data API v3 in your Google Cloud project and restrict this key to that API."
+      },
+      "note": "Community MCP server. This API-key setup reads public YouTube data; it does not sign in to or publish to your channel."
+    },
+    {
+      "id": "revenuecat",
+      "name": "RevenueCat",
+      "vendor": "RevenueCat",
+      "server": "revenuecat",
+      "mark": "payments",
+      "logo": "revenuecat",
+      "summary": "Subscriptions, offerings and revenue from your projects.",
+      "docs": "https://www.revenuecat.com/docs/tools/mcp/setup",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.revenuecat.ai/mcp"
+      }
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "vendor": "Google",
+      "server": "gmail",
+      "mark": "notes",
+      "logo": "gmail",
+      "summary": "Read Gmail, prepare drafts and organize messages.",
+      "docs": "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://gmailmcp.googleapis.com/mcp/v1"
+      },
+      "note": "Google Developer Preview. Requires enrollment and a registered OAuth client; installing the endpoint alone does not complete sign-in. Client support varies.",
+      "setup": [
+        "Enroll your Cloud project in the Google Workspace Developer Preview and enable the Gmail API and Gmail MCP API.",
+        "Register a Google OAuth client with the redirect URI required by your coding tool, then configure its client credentials there using Google's guide.",
+        "For Claude Code, configure the installed entry with your client ID and a fixed callback port, enter the secret through its masked credential prompt, then authenticate with /mcp."
+      ]
+    },
+    {
+      "id": "resend",
+      "name": "Resend",
+      "vendor": "Resend",
+      "server": "resend",
+      "mark": "notes",
+      "logo": "resend",
+      "summary": "Email, contacts, templates and delivery logs.",
+      "docs": "https://resend.com/changelog/remote-mcp-server",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.resend.com/mcp"
+      }
+    },
+    {
+      "id": "metaads",
+      "name": "Meta Ads",
+      "vendor": "Meta",
+      "server": "metaads",
+      "mark": "monitor",
+      "logo": "metaads",
+      "summary": "Inspect and manage Facebook and Instagram campaigns.",
+      "docs": "https://developers.facebook.com/documentation/ads-commerce/ads-ai-connectors/ads-mcp-server/ads-mcp-server-overview",
+      "connect": "oauth",
+      "transport": {
+        "kind": "http",
+        "url": "https://mcp.facebook.com/ads"
+      },
+      "note": "Meta controls account and client eligibility. Complete its browser sign-in from your coding tool after installation."
+    },
+    {
+      "id": "googleads",
+      "name": "Google Ads",
+      "vendor": "Google",
+      "server": "googleads",
+      "mark": "monitor",
+      "logo": "googleads",
+      "summary": "Query accounts and read advertising performance.",
+      "docs": "https://developers.google.com/google-ads/api/docs/developer-toolkit/mcp-server",
+      "connect": "key",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "uvx",
+        "package": "google-ads-mcp",
+        "version": "0.0.3",
+        "args": [
+          "google-ads-mcp@0.0.3"
+        ]
+      },
+      "key": {
+        "name": "pluginKey:googleads",
+        "label": "Google Ads developer token",
+        "where": "env",
+        "field": "GOOGLE_ADS_DEVELOPER_TOKEN",
+        "help": "Use a developer token for a Google Ads account you can access."
+      },
+      "setup": [
+        "Prepare Google Application Default Credentials with the Google Ads scope using Google’s setup guide.",
+        "Select the credentials JSON file and enter your Google Cloud project ID below."
+      ],
+      "inputs": [
+        {
+          "id": "project",
+          "label": "Google Cloud project ID",
+          "help": "The Cloud project with Google Ads API access.",
+          "kind": "identifier",
+          "target": "env",
+          "field": "GOOGLE_PROJECT_ID"
+        },
+        {
+          "id": "credentials",
+          "label": "Google credentials file",
+          "help": "Select your Application Default Credentials JSON file. Its contents are never read by this form.",
+          "kind": "file",
+          "target": "env",
+          "field": "GOOGLE_APPLICATION_CREDENTIALS"
+        }
+      ]
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "vendor": "Blender Foundation",
+      "server": "blender",
+      "mark": "browser",
+      "logo": "blender",
+      "summary": "Inspect the open scene, render and run Python in Blender.",
+      "docs": "https://www.blender.org/lab/mcp-server/",
+      "connect": "none",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "uvx",
+        "package": "blender-mcp",
+        "version": "1.0.0",
+        "source": "git+https://projects.blender.org/lab/blender_mcp.git@03004fd0216bfe5e0a3d9ac9b47d5efadc3d78c4#subdirectory=mcp",
+        "args": [
+          "--with",
+          "mcp==1.30.0",
+          "--from",
+          "git+https://projects.blender.org/lab/blender_mcp.git@03004fd0216bfe5e0a3d9ac9b47d5efadc3d78c4#subdirectory=mcp",
+          "blender-mcp"
+        ]
+      },
+      "note": "Uses Blender’s official experimental server. Requires Blender 5.1 or later and uv. Your coding tool fetches the pinned server when it starts.",
+      "setup": [
+        "In Blender Preferences → Get Extensions, add https://lab.blender.org/ as a repository.",
+        "Install and enable the MCP extension, then leave Blender open while your agent works."
+      ]
+    },
+    {
+      "id": "unreal",
+      "name": "Unreal Engine",
+      "vendor": "Epic Games",
+      "server": "unreal",
+      "mark": "browser",
+      "logo": "unreal",
+      "summary": "Inspect and edit the running Unreal project.",
+      "docs": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
+      "connect": "none",
+      "transport": {
+        "kind": "http",
+        "url": "http://127.0.0.1:8000/mcp",
+        "loopback": true
+      },
+      "note": "Requires Unreal Engine 5.8 or later. This connects to the editor on this computer.",
+      "setup": [
+        "In Unreal, enable Unreal MCP and All Toolsets in Edit → Plugins, then restart the editor.",
+        "Start the server from Editor Preferences → General → Model Context Protocol, or run ModelContextProtocol.StartServer in the editor console.",
+        "Keep the default port 8000 and /mcp path. Leave the editor open while your agent works."
+      ]
+    },
+    {
+      "id": "unity",
+      "name": "Unity",
+      "vendor": "Unity Technologies",
+      "server": "unity",
+      "mark": "browser",
+      "logo": "unity",
+      "summary": "Scenes, console output and scripts in your Unity project.",
+      "docs": "https://unity.com/blog/unity-ai-mcp-how-to-get-started",
+      "connect": "none",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "configured-host",
+        "package": "unity-relay",
+        "version": "host",
+        "args": [
+          "--mcp"
+        ]
+      },
+      "note": "Uses Unity’s official relay. Requires Unity 6, the AI Assistant package, a project connected to Unity Cloud and an active Unity AI trial or subscription.",
+      "setup": [
+        "Open your project and check that Unity Bridge is running in Edit → Project Settings → AI → Unity MCP.",
+        "Select the relay executable below. Unity installs it in your home folder under .unity/relay.",
+        "Accept the pending client connection in Unity when your coding tool first connects."
+      ],
+      "inputs": [
+        {
+          "id": "relay",
+          "label": "Unity relay",
+          "help": "The relay installed by Unity. Select the executable, not the Unity Editor.",
+          "kind": "file",
+          "target": "command",
+          "fileNames": [
+            "relay_win.exe",
+            "relay_mac_arm64",
+            "relay_mac_x64",
+            "relay_linux"
+          ],
+          "homePath": {
+            "windows": ".unity/relay/relay_win.exe",
+            "mac": ".unity/relay/relay_mac_arm64.app/Contents/MacOS/relay_mac_arm64",
+            "linux": ".unity/relay/relay_linux"
+          }
+        }
+      ]
+    },
+    {
+      "id": "quickbooks",
+      "name": "QuickBooks",
+      "vendor": "Intuit",
+      "server": "quickbooks",
+      "mark": "payments",
+      "logo": "quickbooks",
+      "summary": "Read company records and financial reports.",
+      "docs": "https://github.com/intuit/quickbooks-online-mcp-server",
+      "connect": "none",
+      "transport": {
+        "kind": "stdio",
+        "launcher": "npx",
+        "package": "@qboapi/qbo-mcp-server",
+        "version": "0.0.1",
+        "source": "git+https://github.com/intuit/quickbooks-online-mcp-server.git#c351dc011d9cb14b211857457085f7994d8b1e15",
+        "args": [
+          "-y",
+          "--package",
+          "git+https://github.com/intuit/quickbooks-online-mcp-server.git#c351dc011d9cb14b211857457085f7994d8b1e15",
+          "qbo-mcp-server"
+        ],
+        "env": {
+          "QUICKBOOKS_DISABLE_WRITE": "true",
+          "QUICKBOOKS_DISABLE_UPDATE": "true",
+          "QUICKBOOKS_DISABLE_DELETE": "true"
+        }
+      },
+      "note": "Requests read-only defaults. Settings in the selected token file take precedence; review them before connecting. Intuit requires an OAuth app and an authorized company.",
+      "setup": [
+        "Follow Intuit’s authentication guide to authorize your QuickBooks company and create a writable token .env file.",
+        "Select that file below. The server reads and refreshes its credentials there; SpaleStudio stores only its path.",
+        "For read-only access, set QUICKBOOKS_DISABLE_WRITE, QUICKBOOKS_DISABLE_UPDATE and QUICKBOOKS_DISABLE_DELETE to true in that file. Its settings control the final permissions."
+      ],
+      "inputs": [
+        {
+          "id": "tokens",
+          "label": "QuickBooks token file",
+          "help": "An absolute path to the writable .env file created during Intuit OAuth setup.",
+          "kind": "file",
+          "target": "env",
+          "field": "QUICKBOOKS_TOKEN_STORE_PATH"
+        }
+      ]
+    }
+  ]
+}

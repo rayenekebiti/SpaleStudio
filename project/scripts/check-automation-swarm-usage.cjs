@@ -1,0 +1,15 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),ts=require('typescript');
+const root=path.resolve(__dirname,'..'),file='src/renderer/lib/automation-contract.ts',exportsObject={};
+const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+vm.runInNewContext('(function(exports){'+code+'\n})',{Error,Number,Array,Set})(exportsObject);
+const view=usage=>exportsObject.safeSwarm({workspaceId:'fixture',name:'Fixture',rootPath:'D:/fixture',agents:[{id:'agent',usage,mailToken:'private-token',nativeSessionId:'private-native-id'}],goals:[],tasks:[]}).agents[0].usage;
+const usage={input:10,output:20,cacheRead:30,cacheWrite:40,total:100,turns:2,model:'claude-fixture',source:'claude-transcript',at:42,token:'private-secret',path:'private-path'};
+const expected={input:10,output:20,cacheRead:30,cacheWrite:40,total:100,turns:2,model:'claude-fixture',source:'claude-transcript',at:42,cached:true,refreshed:false};
+assert.deepEqual(JSON.parse(JSON.stringify(view(usage))),expected);
+assert.equal(view(undefined),null);assert.equal(view(null),null);assert.equal(view([]),null);
+for(const key of ['input','output','cacheRead','cacheWrite','total','at'])for(const bad of [-1,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'10',null])assert.equal(view({...usage,[key]:bad}),null);
+assert.equal(view({...usage,turns:-1}).turns,null);
+for(const model of ['private-token\n','x'.repeat(129),'--permission'])assert.equal(view({...usage,model}).model,null);
+assert.equal(view({...usage,source:'private-path'}).source,'unknown');
+const before=JSON.stringify(usage),projected=view(usage);projected.total=0;assert.equal(JSON.stringify(usage),before);assert(!JSON.stringify(projected).includes('private-'));
+console.log('PASS cached Swarm usage: 8 cases (fixed numeric projection, absent/malformed, invalid counters, optional turns/model, finite source, immutable/no secret projection).');

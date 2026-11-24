@@ -1,0 +1,1649 @@
+{
+  "operations": [
+    {
+      "name": "agent_profiles",
+      "domain": "agents",
+      "effect": "read",
+      "description": "Read saved legacy profiles belonging only to the current project, including system prompts and optimistic revisions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "agent_profiles"
+    },
+    {
+      "name": "agent_profile_read",
+      "domain": "agents",
+      "effect": "read",
+      "description": "Read a project-owned profile and its exact revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_read"
+    },
+    {
+      "name": "agent_profile_create",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Save a profile in the current project. Does not launch a provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "description": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 2000
+              },
+              "systemPrompt": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 16000
+              },
+              "avatar": {
+                "type": "string",
+                "enum": [
+                  "prism",
+                  "core",
+                  "spark",
+                  "orbit",
+                  "stack",
+                  "mesh",
+                  "shield",
+                  "wave",
+                  "bolt",
+                  "lens",
+                  "root",
+                  "quill"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_create",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_profile_update",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Update explicitly supplied profile fields only after checking its current revision. Prompt changes affect future launches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "description": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 2000
+              },
+              "systemPrompt": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 16000
+              },
+              "avatar": {
+                "type": "string",
+                "enum": [
+                  "prism",
+                  "core",
+                  "spark",
+                  "orbit",
+                  "stack",
+                  "mesh",
+                  "shield",
+                  "wave",
+                  "bolt",
+                  "lens",
+                  "root",
+                  "quill"
+                ]
+              },
+              "lastCwd": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "x-project-path": true
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "agentId",
+          "expectedRevision",
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_update",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_profile_pin",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Set the project-owned saved profile pin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agentId",
+          "expectedRevision",
+          "pinned"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_pin",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "agent_profile_duplicate",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Duplicate one current project profile without launching it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "agentId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_duplicate",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "agent_profile_delete",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Delete this project profile and its saved conversations, messages and memory. Refuses profiles with live sessions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "agentId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_profile_delete",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_conversations",
+      "domain": "agents",
+      "effect": "read",
+      "description": "Read a page of legacy conversations owned by this project and profile.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "agentId",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_conversations"
+    },
+    {
+      "name": "agent_conversation_read",
+      "domain": "agents",
+      "effect": "read",
+      "description": "Read a bounded page of saved legacy messages. Does not send or resume work.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "conversationId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "agentId",
+          "conversationId",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_conversation_read"
+    },
+    {
+      "name": "agent_conversation_create",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Create an empty legacy conversation in this project. Does not launch a provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "agentId",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_conversation_create",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "agent_conversation_delete",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Delete this project-owned conversation and its messages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "conversationId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "agentId",
+          "conversationId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_conversation_delete",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_memories",
+      "domain": "agents",
+      "effect": "read",
+      "description": "Read a bounded page of legacy profile memory for this project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "agentId",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_memories"
+    },
+    {
+      "name": "agent_memory_create",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Save explicit legacy profile memory in this project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "memoryType": {
+            "type": "string",
+            "enum": [
+              "fact",
+              "preference",
+              "context",
+              "note"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16000
+          }
+        },
+        "required": [
+          "agentId",
+          "memoryType",
+          "key",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_memory_create",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_memory_update",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Replace exact legacy project memory after checking its revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "memoryId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16000
+          }
+        },
+        "required": [
+          "agentId",
+          "memoryId",
+          "expectedRevision",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_memory_update",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_memory_delete",
+      "domain": "agents",
+      "effect": "mutate",
+      "description": "Delete an exact legacy project memory record.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "memoryId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "agentId",
+          "memoryId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_memory_delete",
+      "confirmation": "always"
+    },
+    {
+      "name": "history_list",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read recent command text across ALL projects. May contain user-entered private text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_list"
+    },
+    {
+      "name": "history_entry",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read one account-wide history entry and revision from the latest 10000 records.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_entry"
+    },
+    {
+      "name": "history_pin",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Set a pin on an exact account-wide command-history entry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision",
+          "pinned"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_pin",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "history_delete",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Delete one exact account-wide command-history entry after checking its revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_delete",
+      "confirmation": "always"
+    },
+    {
+      "name": "history_clear",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Permanently clear ALL command history, across every project, including pinned entries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all-projects-signed-in-account"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_clear",
+      "confirmation": "always"
+    },
+    {
+      "name": "provider_history_list",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read provider-owned history metadata, returning only entries whose folder is under the approved root. Pagination is over the provider list.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "provider",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "provider_history_list"
+    },
+    {
+      "name": "provider_history_read",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read a bounded provider-owned history preview only when its recorded folder is under this root. No resume or import.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "provider",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "provider_history_read"
+    },
+    {
+      "name": "chat_list_page",
+      "domain": "chat",
+      "effect": "read",
+      "description": "Read a page of chats for the approved project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "before": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_list_page"
+    },
+    {
+      "name": "chat_read_page",
+      "domain": "chat",
+      "effect": "read",
+      "description": "Read a bounded page of a project chat, including saved content and draft attachments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_read_page"
+    },
+    {
+      "name": "chat_configuration",
+      "domain": "chat",
+      "effect": "read",
+      "description": "Read chat provider, model, effort, plan, status and revision.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_configuration"
+    },
+    {
+      "name": "chat_configure",
+      "domain": "chat",
+      "effect": "mutate",
+      "description": "Change an idle chat provider/model/effort/plan using current advertised capabilities. Preserves permission mode and project folder; remembers explicit model choices.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "effort": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision",
+          "provider",
+          "model",
+          "effort",
+          "plan"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_configure",
+      "confirmation": "always"
+    },
+    {
+      "name": "chat_draft_read",
+      "domain": "chat",
+      "effect": "read",
+      "description": "Read current saved chat draft and attachment metadata; does not send.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_draft_read"
+    },
+    {
+      "name": "chat_draft_write",
+      "domain": "chat",
+      "effect": "mutate",
+      "description": "Replace a saved idle chat draft only at the expected draft revision; does not send.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedDraftRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "text": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 16000
+          }
+        },
+        "required": [
+          "id",
+          "expectedDraftRevision",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_draft_write",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "chat_attachment_add",
+      "domain": "chat",
+      "effect": "mutate",
+      "description": "Copy a regular approved project file (maximum 20 MiB) into an idle chat draft. Native attachment count is limited to 10. Does not send.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "x-project-path": true
+          }
+        },
+        "required": [
+          "id",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_attachment_add",
+      "confirmation": "always"
+    },
+    {
+      "name": "chat_attachment_remove",
+      "domain": "chat",
+      "effect": "mutate",
+      "description": "Detach a current idle draft attachment. Sent copies remain available.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "attachmentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id",
+          "attachmentId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_attachment_remove",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "settings_preferences",
+      "domain": "settings",
+      "effect": "read",
+      "description": "Read named local preferences and their revision, excluding shell commands, provider endpoints and credentials. Settings apply app-wide.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "settings_preferences"
+    },
+    {
+      "name": "settings_preferences_update",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change explicit app-wide startup, autosave and navigation preferences. Does not modify trust or access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "browserTarget": {
+                "type": "string",
+                "enum": [
+                  "app",
+                  "system"
+                ]
+              },
+              "sidebarRevealMode": {
+                "type": "string",
+                "enum": [
+                  "hover",
+                  "manual"
+                ]
+              },
+              "startupBehavior": {
+                "type": "string",
+                "enum": [
+                  "restore-session",
+                  "empty"
+                ]
+              },
+              "autosaveEnabled": {
+                "type": "boolean"
+              },
+              "autosaveIntervalMs": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 3600000
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "preferences"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_preferences_update",
+      "confirmation": "always"
+    },
+    {
+      "name": "settings_terminal_display",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change app-wide terminal display preferences; shell and working directory are not accepted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "fontFamily": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fontSize": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 40
+              },
+              "cursorStyle": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "underline",
+                  "bar"
+                ]
+              },
+              "cursorBlink": {
+                "type": "boolean"
+              },
+              "scrollback": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 100000
+              },
+              "terminalTheme": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_terminal_display",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "settings_notifications",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change named app-wide notification preferences. soundVolume is an integer percentage from 0 to 100.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "soundEnabled": {
+                "type": "boolean"
+              },
+              "soundVolume": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "position": {
+                "type": "string",
+                "enum": [
+                  "top-right",
+                  "bottom-right"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_notifications",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "settings_code_assist",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change named app-wide code assistance preferences. Enabling AI suggestions can send editor context to the configured provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "aiSuggestions": {
+                "type": "boolean"
+              },
+              "inlineSuggestions": {
+                "type": "boolean"
+              },
+              "autocomplete": {
+                "type": "boolean"
+              },
+              "automatic": {
+                "type": "boolean"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "conservative",
+                  "balanced",
+                  "aggressive"
+                ]
+              },
+              "assistFontSize": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 30
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_code_assist",
+      "confirmation": "always"
+    },
+    {
+      "name": "settings_tray",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change explicit app-wide tray and OS startup behavior.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "minimizeToTrayOnClose": {
+                "type": "boolean"
+              },
+              "startOnStartup": {
+                "type": "boolean"
+              },
+              "startMinimized": {
+                "type": "boolean"
+              },
+              "detailedNotifications": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_tray",
+      "confirmation": "always"
+    },
+    {
+      "name": "settings_overlay",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Enable or disable the app overlay over other applications.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_overlay",
+      "confirmation": "always"
+    },
+    {
+      "name": "settings_shortcut",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Rebind an existing nonfixed in-app shortcut. Refuses conflicts and unsupported chords; does not register a global shortcut.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "keys": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "id",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "settings_shortcut",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "resource_settings",
+      "domain": "settings",
+      "effect": "read",
+      "description": "Read app-wide resource governor settings and their revision. Does not expose process arguments or environment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "resource_settings"
+    },
+    {
+      "name": "resource_settings_update",
+      "domain": "settings",
+      "effect": "mutate",
+      "description": "Change app-wide resource governor policy after native review. Auto-start and concurrency changes can admit already queued work; existing native safety reserves still apply.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "lowCpu": {
+                "type": "boolean"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "low-memory",
+                  "balanced",
+                  "performance",
+                  "custom"
+                ]
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "responsive",
+                  "balanced",
+                  "swarm-speed"
+                ]
+              },
+              "concurrentAgents": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxLogicalAgents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "queueAgents": {
+                "type": "boolean"
+              },
+              "autoStartQueued": {
+                "type": "boolean"
+              },
+              "reduceUnderPressure": {
+                "type": "boolean"
+              },
+              "systemReserveMb": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 512,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "indexCacheMb": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 256
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "releaseInactive": {
+                "type": "boolean"
+              },
+              "reduceCaches": {
+                "type": "boolean"
+              },
+              "pauseIndexing": {
+                "type": "boolean"
+              },
+              "hiddenTerminalAfterSec": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 3600
+              },
+              "completedTerminalRetention": {
+                "type": "string",
+                "enum": [
+                  "disk",
+                  "recent",
+                  "full"
+                ]
+              },
+              "completedTerminalMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440
+              },
+              "backgroundScrollback": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "browserInactive": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "active",
+                  "suspend"
+                ]
+              },
+              "browserSuspendAfterSec": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 3600
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "resource_settings_update",
+      "confirmation": "always"
+    },
+    {
+      "name": "chat_send_attachments",
+      "domain": "chat",
+      "effect": "mutate",
+      "description": "Send explicit text and selected current draft attachment IDs through the existing provider runtime after native confirmation. Existing provider permissions and tool approvals remain in force.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "text": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 16000
+          },
+          "attachmentIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "attachmentIds"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "chat_send_attachments",
+      "confirmation": "always"
+    },
+    {
+      "name": "study_configuration",
+      "domain": "study",
+      "effect": "read",
+      "description": "Read the shared persistent Study configuration and revision used by both the panel and automation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "study_configuration"
+    },
+    {
+      "name": "study_configure",
+      "domain": "study",
+      "effect": "mutate",
+      "description": "Update bounded Study durations, auto-start, sound, label, daily goal or setup visibility. Changes affect subsequent segments; the current segment retains its duration.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "focus": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              },
+              "shortBreak": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "longBreak": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              },
+              "interval": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "goal": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 24
+              },
+              "autoStart": {
+                "type": "boolean"
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "setupOpen": {
+                "type": "boolean"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 60
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "study_configure",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "study_stopwatch_read",
+      "domain": "study",
+      "effect": "read",
+      "description": "Read stopwatch elapsed time, running state and shared elapsed-time laps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "study_stopwatch_read"
+    },
+    {
+      "name": "study_stopwatch_lap",
+      "domain": "study",
+      "effect": "mutate",
+      "description": "Record one elapsed-time lap in the running stopwatch, retained in the shared controller. Maximum 1000 laps until reset.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "study_stopwatch_lap",
+      "confirmation": "session-grant"
+    }
+  ]
+}

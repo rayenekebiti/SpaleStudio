@@ -1,0 +1,203 @@
+[
+  {
+    "name": "document_external_plan",
+    "domain": "files",
+    "effect": "read",
+    "native": true,
+    "handler": "document_external_plan",
+    "description": "Review an approved HTML/HTM, SVG, Office/OpenDocument or RTF file up to 512 MiB, exact read-only snapshot path, SHA-256/size and existing registered executable identity/hash and finite arguments. Does not launch. Supports direct templates plus exact common Word /n %1 /o %u or /n /dde and Excel /dde templates adapted to documented single-file opening; no DDE/private placeholder is forwarded. Unknown, packaged and indirect templates fail closed. Existing viewer runtime/plugins remain its normal user authority.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "document_open_external",
+    "domain": "files",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "handler": "document_open_external",
+    "description": "After exact native review, open the unchanged active-document snapshot with the unchanged registered executable and arguments. Scripts, macros, links, formulas and embedded objects may request network/local-file access or execute actions under that app's existing user permissions and prompts. The snapshot is read-only and marked Internet zone; no macros/trust/credentials are enabled. Shares the two-snapshot/512 MiB/15-minute limits with passive viewing. Relative assets resolve from the disclosed snapshot folder. Never edits the source or accepts a caller program/command. Returns launch accepted, not opening or completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "expectedSize": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 536870912
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedSha256",
+        "expectedSize",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "url_external_plan",
+    "domain": "browser",
+    "effect": "read",
+    "native": true,
+    "handler": "url_external_plan",
+    "description": "Review a canonical HTTP(S) URL and existing registered browser executable identity/hash and finite arguments without fetching/opening. Requires nonsecret navigation text; rejects userinfo, recognizable credentials, opaque payloads, controls and nested encoding. Supports unique bounded q/query/search, numeric page/limit/offset, lang/hl/locale, finite sort/order, and readable section-name fragments; not arbitrary query keys, OAuth, redirects, text directives or routed fragments. Validation cannot identify every semantic secret. No history/cookies/credentials are read or returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "url_open_external",
+    "domain": "browser",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "handler": "url_open_external",
+    "description": "After exact native confirmation, launch the unchanged registered application with the exact reviewed canonical HTTP(S) navigation URL, supported query values and section anchor. Browser may reuse signed-in accounts/cookies and trigger network/site actions under existing authority. Input must be nonsecret; recognizable credentials and unsupported payloads are refused. Studio does not fetch, grant trust/credentials, select arbitrary programs or persist access. Returns launch accepted, not page-load/site-action completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "url",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "file_external_plan",
+    "domain": "files",
+    "effect": "read",
+    "handler": "file_external_plan",
+    "description": "Inspect one approved regular PDF/TXT or raster/audio/video file up to512MiB, returning exact SHA-256/size and a disclosed temporary snapshot path. External viewing is read-only; Office, SVG/HTML, scripts, executables, shortcuts and URLs are excluded.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "file_open_external",
+    "domain": "files",
+    "effect": "mutate",
+    "handler": "file_open_external",
+    "description": "Ask the OS default application to open a read-only snapshot of the exact reviewed file. Always confirms source and snapshot path; does not edit the source or select a command/program. At most2 snapshots totaling512MiB, retained up to15minutes or session end. Exact-identity cleanup may leave a snapshot if another app keeps it locked. Returns OS launch accepted, not successful opening or completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "expectedSize": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 536870912
+        }
+      },
+      "required": [
+        "path",
+        "expectedSha256",
+        "expectedSize"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "agent_log_folder_reveal",
+    "domain": "history",
+    "effect": "mutate",
+    "confirmation": "always",
+    "handler": "agent_log_folder_reveal",
+    "description": "Request Windows Explorer to display only the fixed app-selected agent-input log folder, after native approval of its exact path and identity. Profile-wide: may show filenames from other projects. Creates only that named folder if reviewed missing. No caller path, file reads/exports, deletion, trust grant or arbitrary program selection. Returns display request accepted, not completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reports_folder_reveal",
+    "domain": "reports",
+    "effect": "mutate",
+    "confirmation": "always",
+    "handler": "reports_folder_reveal",
+    "description": "Request Windows Explorer to display only the fixed OS-profile crash Reports folder, after native approval of its exact path and identity. Profile-wide: may show filenames from other projects. Creates only that named folder if reviewed missing. No caller path, file reads/exports, deletion, trust grant or arbitrary program selection. Returns display request accepted, not completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+]

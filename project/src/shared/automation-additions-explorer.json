@@ -1,0 +1,112 @@
+[
+  {
+    "name": "file_search",
+    "handler": "file_search",
+    "domain": "files",
+    "effect": "read",
+    "description": "Search filenames under one approved project directory without changing Explorer search text or editor drafts. Case-insensitive substring; metadata only. At most 300 results, 10,000 entries and depth 12 with a 1.5-second cooperative scan budget. Reports truncation. Omits protected paths, links and standard build folders; independent of display flags and .gitignore.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "explorer_view",
+    "handler": "explorer_view",
+    "domain": "files",
+    "effect": "read",
+    "description": "Read the current Explorer root and hidden/ignored-file display preferences with a revision. Requires the exact selected root within the approved project; does not disclose or change search text or editor drafts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "explorer_display",
+    "handler": "explorer_display",
+    "domain": "files",
+    "effect": "mutate",
+    "confirmation": "session-grant",
+    "description": "Set both hidden and ignored-file display preferences for the current Explorer through its existing actions. Preferences persist for future Explorer roots. Requires an unchanged explorer_view revision and exact approved selected root. Requests directory refresh while preserving search text and editor drafts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "showHidden": {
+          "type": "boolean"
+        },
+        "showIgnored": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "showHidden",
+        "showIgnored"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "git_repository_candidates",
+    "domain": "git",
+    "effect": "read",
+    "native": true,
+    "handler": "git_repository_candidates",
+    "description": "Find local .git-marker candidates beneath one approved folder, without executing Git or reading metadata/configuration. Stops at each candidate. Omits protected/hidden/build/link directories. Bounds: 100 results, 400 directories, 2,000 entries, depth 3, 1.5 seconds; reports truncation. Use git_snapshot on a selected candidate to validate repository scope and inspect branch/status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

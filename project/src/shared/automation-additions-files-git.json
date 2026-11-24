@@ -1,0 +1,879 @@
+[
+  {
+    "name": "archive_inspect",
+    "domain": "files",
+    "effect": "read",
+    "description": "Inspect a ZIP before extraction: SHA-256 and bounded member metadata. Refuses links, protected/ambiguous names, collisions, more than 2000 members, 32 MiB compressed, 16 MiB per member, 64 MiB expanded or compression ratio over 200:1 for members over 1 MiB.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "archive_inspect"
+  },
+  {
+    "name": "archive_extract",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Extract all ZIP members, or one exact member, into a NEW directory whose parent exists. Never overwrites; verifies archive SHA-256. Failed extraction leaves a named partial directory for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "member": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "destination",
+        "expectedSha256",
+        "member"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "archive_extract"
+  },
+  {
+    "name": "file_import_binary",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Create one NEW binary file from standard base64, at most 48 KiB, whose parent exists. SHA-256 must match. No overwrite or incremental upload session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "base64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "base64",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "file_import_binary"
+  },
+  {
+    "name": "git_clone",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Clone one default-branch commit from the exact HTTPS URL to a NEW directory (depth 1, no tags, checkout or submodules). No URL credentials/query/fragment, user/global Git config, hooks or credential helpers. Refuses existing netrc credentials. Then review git_log/git_snapshot and approve git_clone_checkout separately.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "path",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_clone"
+  },
+  {
+    "name": "git_remote_add",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Add one named HTTPS remote to this repository configuration; does not fetch or authenticate. No URL credentials/query/fragment. Requires current git_snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "name",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_remote_add"
+  },
+  {
+    "name": "git_remote_remove",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Remove this exact named remote and its remote tracking refs from the repository configuration; no network access. Requires current git_snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_remote_remove"
+  },
+  {
+    "name": "git_worktrees",
+    "domain": "git",
+    "effect": "read",
+    "description": "List worktrees inside the approved root; worktrees outside the grant are withheld.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "git_worktrees"
+  },
+  {
+    "name": "git_worktree_create",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Create a NEW worktree and NEW branch from an immutable commit hash within the same approved project. Hooks are disabled. Refuses filters, symlinks, submodules, protected paths, more than 5000 entries, 64 MiB per file or 256 MiB total. Requires current git_snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-git-ref": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "destination",
+        "branch",
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_worktree_create"
+  },
+  {
+    "name": "git_commit_details",
+    "domain": "git",
+    "effect": "read",
+    "description": "Read one immutable commit with author, parents and changed-file metadata (512 KiB result cap). No file contents.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "git_commit_details"
+  },
+  {
+    "name": "git_clone_checkout",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Populate an otherwise EMPTY cloned working directory at this exact immutable commit, with detached HEAD. Requires current git_snapshot. Hooks disabled; filters, protected paths, symlinks, submodules, more than 5000 files, 64 MiB per file or 256 MiB total refused. Existing working files are never replaced.",
+    "confirmation": "always",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "git_clone_checkout"
+  },
+  {
+    "name": "git_history_comparison",
+    "domain": "git",
+    "effect": "read",
+    "description": "Read bounded local/upstream history comparison from the existing Git review service. Does not fetch. Result cap 512 KiB.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "path",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "git_history_comparison"
+  },
+  {
+    "name": "file_import_begin",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Begin a session-owned binary import to one NEW project file, at most 256 MiB. Approves exact path, length and complete SHA-256; stages temporary bytes only. Two transfers totaling 256 MiB maximum; 15-minute idle expiry and automatic deletion when access ends. Publish separately with file_import_finish.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 268435456
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "length",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "file_import_begin",
+    "confirmation": "always"
+  },
+  {
+    "name": "file_import_chunk",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Append one exact 64 KiB standard-base64 block to an already approved session-owned import, except the final block which must match the remaining declared length. Requires exact offset and chunk SHA-256; duplicate same offset/hash is a no-op. Cannot choose or change a destination. Up to 4096 chunk receipts per session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 268435455
+        },
+        "dataBase64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 87384
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "transferId",
+        "offset",
+        "dataBase64",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "file_import_chunk",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "file_import_status",
+    "domain": "files",
+    "effect": "read",
+    "description": "Read received byte count, next offset, readiness and idle expiry for this session-owned import; returns no staged bytes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "transferId"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "file_import_status"
+  },
+  {
+    "name": "file_import_finish",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Verify the complete declared length/SHA-256 and publish the approved session-owned import to its exact NEW project file. Never overwrites. Failure retains any named new partial file for inspection; staging expires or can be cancelled.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "transferId"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "file_import_finish",
+    "confirmation": "always"
+  },
+  {
+    "name": "file_import_cancel",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Cancel only this session-owned import and close/delete its temporary staging. Does not delete a published or partial destination file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "transferId"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "file_import_cancel",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "git_transport_plan",
+    "domain": "git",
+    "effect": "read",
+    "description": "Review one NEW shallow clone without checkout. HTTPS can use anonymous access or one existing exact host/repository-scoped Windows generic Git credential; SSH uses existing id_ed25519/id_rsa, fixed Windows OpenSSH and strict existing known_hosts. No helpers, redirects, prompts, agent, credential creation or recursive fetch. Pins the standard Git for Windows runtime and selected authority; no credential contents returned. Existing netrc files are refused. Returns a revision for git_clone_reviewed. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "authentication": {
+          "type": "string",
+          "enum": [
+            "anonymous",
+            "windows_credential",
+            "ssh_ed25519",
+            "ssh_rsa"
+          ]
+        },
+        "credentialScope": {
+          "type": "string",
+          "enum": [
+            "host",
+            "repository"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "url",
+        "authentication"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_transport_plan"
+  },
+  {
+    "name": "git_clone_reviewed",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Review one NEW shallow clone without checkout. HTTPS can use anonymous access or one existing exact host/repository-scoped Windows generic Git credential; SSH uses existing id_ed25519/id_rsa, fixed Windows OpenSSH and strict existing known_hosts. No helpers, redirects, prompts, agent, credential creation or recursive fetch. Pins the standard Git for Windows runtime and selected authority; no credential contents returned. Existing netrc files are refused. Requires expectedRevision from git_transport_plan. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "authentication": {
+          "type": "string",
+          "enum": [
+            "anonymous",
+            "windows_credential",
+            "ssh_ed25519",
+            "ssh_rsa"
+          ]
+        },
+        "credentialScope": {
+          "type": "string",
+          "enum": [
+            "host",
+            "repository"
+          ]
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "url",
+        "authentication",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_clone_reviewed"
+  },
+  {
+    "name": "git_checkout_plan",
+    "domain": "git",
+    "effect": "read",
+    "description": "Review/populate one otherwise EMPTY existing clone or linked worktree at the exact commit, detached HEAD. All Git metadata must stay inside the approved project. Inert configuration only; hooks disabled. Refuses symbolic links, executable filters and byte conversions; 5000 entries, 64 MiB per file, 256 MiB total. Gitlinks remain uninitialized for separate submodule approval. Returns a revision for git_checkout_reviewed. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Requires no existing index. Native publication creates exact blob bytes and a v2 index, keeps a HEAD recovery copy and preserves partial files on failure.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_checkout_plan"
+  },
+  {
+    "name": "git_checkout_reviewed",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Review/populate one otherwise EMPTY existing clone or linked worktree at the exact commit, detached HEAD. All Git metadata must stay inside the approved project. Inert configuration only; hooks disabled. Refuses symbolic links, executable filters and byte conversions; 5000 entries, 64 MiB per file, 256 MiB total. Gitlinks remain uninitialized for separate submodule approval. Requires expectedRevision from git_checkout_plan. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Requires no existing index. Native publication creates exact blob bytes and a v2 index, keeps a HEAD recovery copy and preserves partial files on failure.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_checkout_reviewed"
+  },
+  {
+    "name": "git_worktree_plan",
+    "domain": "git",
+    "effect": "read",
+    "description": "Review/create a NEW linked worktree and NEW branch from the exact commit inside the approved project. Supports existing linked repositories when their common metadata is also scoped. Pins runtime/configuration, disables hooks and recursive fetch, refuses filters/links/conversions; same 5000-entry/256-MiB checkout bound. Failure can retain new directory/branch metadata for inspection. Returns a revision for git_worktree_create_reviewed. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Native publication creates exact blob bytes/index and retains a HEAD recovery copy; failures preserve new partial files for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-git-ref": true
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "destination",
+        "branch"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_worktree_plan"
+  },
+  {
+    "name": "git_worktree_create_reviewed",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Review/create a NEW linked worktree and NEW branch from the exact commit inside the approved project. Supports existing linked repositories when their common metadata is also scoped. Pins runtime/configuration, disables hooks and recursive fetch, refuses filters/links/conversions; same 5000-entry/256-MiB checkout bound. Failure can retain new directory/branch metadata for inspection. Requires expectedRevision from git_worktree_plan. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Native publication creates exact blob bytes/index and retains a HEAD recovery copy; failures preserve new partial files for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-git-ref": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "destination",
+        "branch",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_worktree_create_reviewed"
+  },
+  {
+    "name": "git_submodules_plan",
+    "domain": "git",
+    "effect": "read",
+    "description": "Review/materialize exactly one selected committed submodule at the current parent HEAD/index gitlink hash, to an absent or EMPTY scoped directory. Uses only its committed absolute HTTPS/SSH URL and explicitly selected transport. Pins parent/runtime/credential authority; clone/fetch exact commit, validate bounded tree, checkout detached. Preserves parent configuration and uses Git-supported embedded .git layout; nested submodules stay uninitialized. No custom update commands or filters. Failed fetch/validation retains a partial new submodule for inspection. Returns a revision for git_submodule_materialize. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Native publication creates exact blob bytes/index and retains a HEAD recovery copy; failures preserve new partial files for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "submodule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "authentication": {
+          "type": "string",
+          "enum": [
+            "anonymous",
+            "windows_credential",
+            "ssh_ed25519",
+            "ssh_rsa"
+          ]
+        },
+        "credentialScope": {
+          "type": "string",
+          "enum": [
+            "host",
+            "repository"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "submodule",
+        "authentication"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_submodules_plan"
+  },
+  {
+    "name": "git_submodule_materialize",
+    "domain": "git",
+    "effect": "mutate",
+    "description": "Review/materialize exactly one selected committed submodule at the current parent HEAD/index gitlink hash, to an absent or EMPTY scoped directory. Uses only its committed absolute HTTPS/SSH URL and explicitly selected transport. Pins parent/runtime/credential authority; clone/fetch exact commit, validate bounded tree, checkout detached. Preserves parent configuration and uses Git-supported embedded .git layout; nested submodules stay uninitialized. No custom update commands or filters. Failed fetch/validation retains a partial new submodule for inspection. Requires expectedRevision from git_submodules_plan. Requires standard Git for Windows >=2.49. Local object reads use a private delete-on-close snapshot (512 MiB/20000 entries/15 seconds). Each Git process has a 60-second owned-tree deadline; shallow network clones do not promise a byte transfer quota. Native publication creates exact blob bytes/index and retains a HEAD recovery copy; failures preserve new partial files for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        },
+        "submodule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "authentication": {
+          "type": "string",
+          "enum": [
+            "anonymous",
+            "windows_credential",
+            "ssh_ed25519",
+            "ssh_rsa"
+          ]
+        },
+        "credentialScope": {
+          "type": "string",
+          "enum": [
+            "host",
+            "repository"
+          ]
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "commit",
+        "submodule",
+        "authentication",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "handler": "git_submodule_materialize"
+  }
+]

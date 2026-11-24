@@ -1,0 +1,189 @@
+{
+  "operations": [
+    {
+      "name": "agent_logs_profile_plan",
+      "domain": "history",
+      "effect": "read",
+      "description": "Inspect the complete bounded current OS-profile Agent Log Viewer cleanup manifest across projects, including empty/malformed direct .jsonl files. Returns filenames/counts/sizes and opaque keyed content revisions, never log text or raw content hashes. Does not create folders or mutate logs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "agent_logs_profile_plan",
+      "native": true,
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_logs_profile_purge",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Clear only the exact reviewed OS-profile input logs from the log viewer by create-only same-folder recovery renames. Requires idle app-owned processes and no registered terminals; refuses busy writers, links, changed files or manifest. All bytes remain in named recovery files; partial outcomes are explicit. No recursive deletion or unrelated purge.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_logs_profile_purge",
+      "native": true,
+      "confirmation": "always"
+    },
+    {
+      "name": "browser_captures",
+      "domain": "browser",
+      "effect": "read",
+      "description": "List current account/project native Browser captures from this app during the last thirty minutes whose paths lie within the approved root. Native provenance identifiers and metadata only; no capture, navigation or image read.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "browser_captures",
+      "adapter": "terminal-insert"
+    },
+    {
+      "name": "browser_capture_insert_plan",
+      "domain": "browser",
+      "effect": "read",
+      "description": "Bind an exact previously captured Browser PNG path and current installed agent process/archive/panel into a two-minute paste plan. Rejects changed captured bytes, shell targets and paths outside the approved root. No PTY input.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "captureId": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "terminalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "captureId",
+          "terminalId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "browser_capture_insert_plan",
+      "adapter": "terminal-insert",
+      "confirmation": "always"
+    },
+    {
+      "name": "browser_capture_insert",
+      "domain": "browser",
+      "effect": "mutate",
+      "description": "Paste the reviewed captured path into the exact mounted agent composer without Enter. Always native confirmation; current parser, permission-menu, full folder trust, owner/process generation and resource admission are checked through native writer consumption. Preserves source bytes; no raw path/text, shell fallback or replay. Returns actual flush/refused/uncertain outcome.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "planId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "browser_capture_insert",
+      "adapter": "terminal-insert",
+      "confirmation": "always"
+    },
+    {
+      "name": "skill_paste_plan",
+      "domain": "skills",
+      "effect": "read",
+      "description": "Read the exact selected bundled Skill, private Yours file, or installed fixed-source SKILL.md and bind its body to a current agent process/archive/panel. Native review shows full exact source and body. Use private import first for community sources. No PTY input, Skill placement or permissions change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "terminalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "private",
+              "user_claude",
+              "user_codex",
+              "user_agents",
+              "project_claude",
+              "project_agents"
+            ]
+          },
+          "skillId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "expectedSourceRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "terminalId",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "skill_paste_plan",
+      "adapter": "terminal-insert",
+      "confirmation": "always"
+    },
+    {
+      "name": "skill_paste",
+      "domain": "skills",
+      "effect": "mutate",
+      "description": "Paste the exact reviewed selected Skill body into the mounted current agent composer without Enter. Native confirmation includes full source/body; refuses permission menus, existing composer drafts, stale owner/parser/process, changed files or resource pressure. One-use private writer with actual flush ACK; never generic PTY text, launch, permission override or uncertain retry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "planId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "skill_paste",
+      "adapter": "terminal-insert",
+      "confirmation": "always"
+    }
+  ]
+}

@@ -1,0 +1,493 @@
+{
+  "operations": [
+    {
+      "name": "studio_history_list",
+      "domain": "history",
+      "effect": "read",
+      "description": "List and search Studio-owned history metadata for one exact approved working folder. Search title, provider and cwd; cursor pages up to 60. Current OS profile only, no drafts, migration or provider launch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "search": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 256
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "studio_history_list"
+    },
+    {
+      "name": "studio_history_read",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read a bounded page of this project's recorded terminal archive and exact catalogue revision. No draft decryption, provider launch or live-terminal replay. Cursor/tail pages up to 128 KiB.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tail": {
+            "type": "boolean"
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxBytes": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 131072
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "studio_history_read"
+    },
+    {
+      "name": "studio_history_rename",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Rename one exact Studio history catalogue entry under a native SQLite transaction and whole-state revision check. Preserves draft, terminal archive and provider history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "studio_history_rename",
+      "confirmation": "always"
+    },
+    {
+      "name": "studio_history_forget",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Forget one closed Studio history catalogue entry and its saved input-request rows after exact revision review. Preserves raw archive and provider history; refuses active/unclosed archives.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "studio_history_forget",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_log_list",
+      "domain": "history",
+      "effect": "read",
+      "description": "List bounded input-log metadata for saved cwd inside the approved project, from the current OS profile. No arbitrary path input; returns opaque filenames and revisions. Skips unscoped, linked, busy or oversized files; follow cursor and skipped count.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 240
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "agent_log_list"
+    },
+    {
+      "name": "agent_log_read",
+      "domain": "history",
+      "effect": "read",
+      "description": "Read or literal-search one approved-project input log, up to 100 entries and 128 KiB per page, at most 8 MiB per file. Exact filename from agent_log_list; no drafts, arbitrary paths or unrelated profile history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.jsonl$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "search": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_log_read"
+    },
+    {
+      "name": "agent_log_delete",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Delete one exact approved-project input log under an exclusive file handle after SHA-256 revision review. Refuses links, hardlinks, busy or oversized files. This cannot be undone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.jsonl$"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_log_delete",
+      "confirmation": "always"
+    },
+    {
+      "name": "agent_log_clear",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Delete only this explicit reviewed batch of 1\u00e2\u20ac\u201c20 approved-project input logs. Holds and validates every file before deletion; reports partial failures. New/unlisted logs are preserved; profile-wide clear is unavailable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240,
+                  "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.jsonl$"
+                },
+                "expectedRevision": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "id",
+                "expectedRevision"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "agent_log_clear",
+      "confirmation": "always"
+    },
+    {
+      "name": "history_resume_plan",
+      "domain": "history",
+      "effect": "read",
+      "description": "Review an exact Studio/provider conversation, folder, full bounded transcript revision and installed CLI/capability launch revision. Claude, Codex and supported OpenCode only; no launch or binding recovery.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "provider"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "historyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9-]+$"
+          }
+        },
+        "required": [
+          "source",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_resume_plan"
+    },
+    {
+      "name": "history_resume",
+      "domain": "history",
+      "effect": "mutate",
+      "description": "Resume one exact reviewed Studio/provider conversation using normal permission argv, current execution trust and native transcript fingerprint checks at creation and deferred start. Preserves existing work, creates no persistent MCP registration and never types shell commands.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "provider"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "historyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expectedLaunchRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "source",
+          "id",
+          "expectedRevision",
+          "expectedLaunchRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "history_resume",
+      "confirmation": "always"
+    },
+    {
+      "name": "provider_history_sources",
+      "domain": "history",
+      "effect": "read",
+      "confirmation": "always",
+      "description": "Review a bounded metadata page of Claude/Codex/OpenCode histories across the OS profile, including outside the approved project. Titles may contain private user text. No transcript bodies, credentials, provider launch or trust change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "provider",
+          "offset",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "provider_history_sources"
+    },
+    {
+      "name": "provider_history_source_plan",
+      "domain": "history",
+      "effect": "read",
+      "confirmation": "always",
+      "description": "Review the identity, title, working folder and exact content revision of one selected OS-profile provider conversation, including outside the project. Does not return its body, resume it or broaden the project grant.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "provider",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "provider_history_source_plan"
+    },
+    {
+      "name": "provider_history_source_read",
+      "domain": "history",
+      "effect": "read",
+      "confirmation": "always",
+      "description": "Read one explicitly reviewed bounded page of one exact provider transcript revision, including outside the approved project. JSONL bytes are held against writes; OpenCode metadata/revision/page use one database snapshot. Stored commands are inert; does not resume, edit or widen scope.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "provider",
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "provider_history_source_read"
+    }
+  ]
+}

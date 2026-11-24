@@ -1,0 +1,14 @@
+{
+  "operations": [
+    {
+      "name": "pair_interjection_plan", "domain": "spaces", "effect": "read", "adapter": "pair-interjection", "handler": "pair_interjection_plan",
+      "description": "Inspect an existing Pair review and create a two-minute interjection witness bound to its exact round, membership, current project/account and both native provider process generations. No terminal text, input, provider launch or permission change.",
+      "inputSchema": { "type": "object", "properties": { "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128 } }, "required": ["workspaceId"], "additionalProperties": false }
+    },
+    {
+      "name": "pair_interject", "domain": "spaces", "effect": "mutate", "adapter": "pair-interjection", "handler": "pair_interject", "confirmation": "always",
+      "description": "After exact native confirmation, send bounded client-attributed text through the existing Pair review interjection action to main, reviewer or both. Requires a current plan and mounted current target screens without permission menus. Binds both process generations through native writer consumption; returns per-target flushed/refused/uncertain outcomes. Never changes provider permissions, starts processes, sends raw keys or retries uncertain input.",
+      "inputSchema": { "type": "object", "properties": { "planId": { "type": "string", "minLength": 36, "maxLength": 36 }, "target": { "type": "string", "enum": ["main", "reviewer", "both"] }, "text": { "type": "string", "minLength": 1, "maxLength": 4000 } }, "required": ["planId", "target", "text"], "additionalProperties": false }
+    }
+  ]
+}

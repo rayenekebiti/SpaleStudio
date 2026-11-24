@@ -1,0 +1,63 @@
+  .rvp {
+    display: flex; flex-direction: column;
+    height: 100%; min-height: 0;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+  }
+  .rvp * { box-sizing: border-box; }
+
+  .rvp-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 10px; }
+  .rvp-scroll::-webkit-scrollbar { width: 8px; }
+  .rvp-scroll::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+
+  .rvp-head { margin: 0 0 4px; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; color: var(--text-primary); }
+  .rvp-state { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+  .rvp-signal { margin: 2px 0 0; font-size: 11.5px; color: var(--text-tertiary); }
+
+  .rvp-controls { display: flex; gap: 14px; margin: 8px 0 2px; }
+  .rvp-link { border: none; background: transparent; padding: 4px 0; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--text-accent); cursor: pointer; }
+  .rvp-link:hover { text-decoration: underline; }
+  .rvp-link:disabled { color: var(--text-quaternary); cursor: default; text-decoration: none; }
+
+  .rvp-round { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-secondary); }
+  .rvp-round-line { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .rvp-verdict { font-style: normal; font-weight: 650; color: var(--text-secondary); }
+  .rvp-verdict[data-tone='success'] { color: var(--success); }
+  .rvp-verdict[data-tone='warning'] { color: var(--warning); }
+
+  .rvp-entry { display: flex; gap: 10px; margin-top: 9px; }
+  .rvp-label { flex: 0 0 58px; padding-top: 1px; font-size: 11px; font-weight: 650; letter-spacing: 0.02em; color: var(--text-tertiary); }
+  .rvp-entry-body { flex: 1; min-width: 0; }
+
+  .rvp-said { margin: 0 0 5px; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+
+  .rvp-file { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 2px 0; border: none; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+  .rvp-file .rvp-path { min-width: 0; overflow-wrap: break-word; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+  .rvp-file:hover .rvp-path { text-decoration: underline; text-underline-offset: 3px; }
+  .rvp-file em { flex-shrink: 0; font-style: normal; font-size: 11.5px; color: var(--text-tertiary); }
+  .rvp-more { margin: 3px 0 0; font-size: 11.5px; color: var(--text-tertiary); }
+
+  .rvp-note { font-size: 13px; line-height: 1.55; }
+  .rvp-note p { margin: 0; }
+  .rvp-note p + p, .rvp-note p + .ssc-code, .rvp-note .ssc-code + p { margin-top: 6px; }
+  .rvp-note .ssc-lede { margin: 0; font-size: 13.5px; font-weight: 660; line-height: 1.45; letter-spacing: -0.012em; color: var(--text-primary); }
+  .rvp-quiet { margin: 0; font-size: 12.5px; color: var(--text-tertiary); }
+
+  .rvp-you { display: flex; gap: 10px; margin-top: 9px; }
+  .rvp-you .rvp-label { color: var(--text-accent); }
+  .rvp-you p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-primary); }
+  .rvp-you p em { font-style: normal; font-size: 11.5px; color: var(--text-tertiary); }
+
+  .rvp-foot { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 16px 10px; border-top: 1px solid var(--border-secondary); }
+  .rvp-input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--border-primary); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 12.5px; }
+  .rvp-input:focus { outline: none; border-color: var(--accent); }
+  .rvp-input::placeholder { color: var(--text-quaternary); }
+  .rvp-to { flex-shrink: 0; padding: 6px 4px; border: none; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .rvp-to:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .rvp-foot-note { margin: 0; padding: 0 16px 8px; font-size: 11px; color: var(--text-tertiary); }
+
+  .rvp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; padding: 24px; text-align: center; }
+  .rvp-empty b { font-size: 13px; font-weight: 650; color: var(--text-primary); }
+  .rvp-empty span { max-width: 40ch; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }

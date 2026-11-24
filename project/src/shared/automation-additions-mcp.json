@@ -1,0 +1,408 @@
+[
+  {
+    "name": "mcp_source_create_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Create the absent canonical MCP source at its fixed Studio user path. Existing parent is required. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_create_plan"
+  },
+  {
+    "name": "mcp_source_create",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Create the absent canonical MCP source at its fixed Studio user path. Existing parent is required. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_create",
+    "confirmation": "always"
+  },
+  {
+    "name": "mcp_source_add_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Add one new canonical MCP entry disabled by default. Use a credential-free HTTP URL or a verified absolute native .exe command with bounded literal arguments. Shell, interpreter, package-runner and eval commands are refused. No existing entry is overwritten. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "transport": {
+          "type": "string",
+          "enum": [
+            "http",
+            "stdio"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "maxItems": 32
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "name",
+        "transport",
+        "command",
+        "args",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_add_plan"
+  },
+  {
+    "name": "mcp_source_add",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Add one new canonical MCP entry disabled by default. Use a credential-free HTTP URL or a verified absolute native .exe command with bounded literal arguments. Shell, interpreter, package-runner and eval commands are refused. No existing entry is overwritten. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "transport": {
+          "type": "string",
+          "enum": [
+            "http",
+            "stdio"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "maxItems": 32
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "name",
+        "transport",
+        "command",
+        "args",
+        "url",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_add",
+    "confirmation": "always"
+  },
+  {
+    "name": "mcp_source_toggle_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Change only the selected supported source entry's enabled flag. Enabling makes it eligible for a later sync; it does not change already-installed clients. A native executable is held and SHA-bound for enable. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_toggle_plan"
+  },
+  {
+    "name": "mcp_source_toggle",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Change only the selected supported source entry's enabled flag. Enabling makes it eligible for a later sync; it does not change already-installed clients. A native executable is held and SHA-bound for enable. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "name",
+        "enabled",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_toggle",
+    "confirmation": "always"
+  },
+  {
+    "name": "mcp_source_remove_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Remove only one supported entry from the canonical source. Already installed client copies remain in place. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_remove_plan"
+  },
+  {
+    "name": "mcp_source_remove",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Remove only one supported entry from the canonical source. Already installed client copies remain in place. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "name",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_remove",
+    "confirmation": "always"
+  },
+  {
+    "name": "mcp_source_import_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Import 1\u201320 selected user-scope entries from one fixed known installed client into the canonical source, disabled by default. Existing source names, project-local scopes, credential-bearing and unsupported entries are refused. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "client": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "cursor",
+            "codex",
+            "cline",
+            "opencode"
+          ]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "client",
+        "names"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_import_plan"
+  },
+  {
+    "name": "mcp_source_import",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Import 1\u201320 selected user-scope entries from one fixed known installed client into the canonical source, disabled by default. Existing source names, project-local scopes, credential-bearing and unsupported entries are refused. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "client": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "cursor",
+            "codex",
+            "cline",
+            "opencode"
+          ]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "client",
+        "names",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_source_import",
+    "confirmation": "always"
+  },
+  {
+    "name": "mcp_sync_plan",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Plan only; does not write files. Persist 1\u201320 explicitly selected enabled source entries into one fixed installed MCP client's user configuration. No other client is touched. Existing target entries require exact Studio ownership receipts. Native executable identity/SHA and exact target configuration plus receipt are review-bound. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "client": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "cursor",
+            "codex",
+            "cline",
+            "opencode"
+          ]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "client",
+        "names"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_sync_plan"
+  },
+  {
+    "name": "mcp_sync",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Requires separate native approval of this exact unchanged plan. Persist 1\u201320 explicitly selected enabled source entries into one fixed installed MCP client's user configuration. No other client is touched. Existing target entries require exact Studio ownership receipts. Native executable identity/SHA and exact target configuration plus receipt are review-bound. The native approval dialog privately shows the exact selected endpoint and argv. Returns only exact fixed paths, identities and opaque process-keyed old/new witnesses, never raw configuration, credentials, environment or existing argv. Persistent OS-user settings can affect future client sessions across projects and survive automation revocation. Uses bounded regular local files, preserves unrelated settings and retains original replacements under unique recovery names. Does not execute configured servers or contact endpoints. Partial sync results list completed files. Credential/interpreter setup and missing profile directories remain unsupported by this adapter. Executable SHA is verified at configuration time; third-party clients do not enforce it on future launches. A Studio restart requires a fresh review plan.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "client": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "cursor",
+            "codex",
+            "cline",
+            "opencode"
+          ]
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "client",
+        "names",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "mcp_sync",
+    "confirmation": "always"
+  }
+]

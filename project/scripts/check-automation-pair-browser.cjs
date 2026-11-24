@@ -1,0 +1,43 @@
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const repo=path.resolve(__dirname,'..'),artifact=fs.mkdtempSync(path.join(os.tmpdir(),'spale-pair-interjection-'));
+let server,browser,ws,seq=0;const pending=new Map(),errors=[],checks=[];
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function call(method,params={}){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>reject(Error('CDP timeout '+method)),15000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});}
+async function evaluate(expression){const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;}
+async function run(body){return evaluate('(async()=>{'+body+'})()');}
+async function until(expression){for(let i=0;i<150;i++){if(await evaluate(expression))return;await delay(100);}throw Error('Fixture timeout: '+expression);}
+async function check(name,body){assert.equal(await run(body),true,name);checks.push(name);console.log('PASS '+name);}
+async function fixture(){
+  const React=await import('react'),{createRoot}=await import('react-dom/client'),{flushSync}=await import('react-dom');
+  const f=window.f={calls:[],pending:null,results:[],errors:[]};
+  window.addEventListener('unhandledrejection',event=>{f.errors.push(String(event.reason));event.preventDefault();});
+  window.spalestudio=new Proxy({isFloatingWindow:()=>false,agentBusSend:async(...args)=>{f.calls.push(args);return f.pending?await f.pending:f.results.shift()??{ok:true};}}, {get:(target,key)=>target[key]??(String(key).startsWith('on')?()=>()=>{}:async()=>null)});
+  const [{ReviewPane},{usePairStore},{useTerminalStore},owner]=await Promise.all([import('/components/review/ReviewPane.tsx'),import('/stores/pair-store.ts'),import('/stores/terminal-store.ts'),import('/lib/pair/interjection-owner.ts')]);
+  f.owner=owner;f.store=usePairStore;
+  usePairStore.getState().setPair({id:'pair-fixture',workspaceId:'w',mainSessionId:'m',reviewerSessionId:'r',cwd:'D:/fixture',status:'reviewing',round:1,rounds:[],baseOid:null,maxRounds:3});
+  useTerminalStore.setState({sessions:[{id:'m',name:'Main fixture',cwd:'D:/fixture',type:'agent',cliId:'codex'},{id:'r',name:'Reviewer fixture',cwd:'D:/fixture',type:'agent',cliId:'claude'}]});
+  f.root=createRoot(document.getElementById('root'));flushSync(()=>f.root.render(React.createElement(ReviewPane,{workspaceId:'w'})));
+  f.type=text=>{const input=document.querySelector('.rvp-input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text);flushSync(()=>input.dispatchEvent(new Event('input',{bubbles:true})));};
+  f.target=value=>{const select=document.querySelector('select');select.value=value;flushSync(()=>select.dispatchEvent(new Event('change',{bubbles:true})));};
+  f.send=()=>{document.querySelector('.rvp-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));};
+  f.ready=true;
+}
+(async()=>{
+  const {createServer}=await import('vite'),{default:react}=await import('@vitejs/plugin-react');
+  const html='<!doctype html><html><body><div id="root"></div><script type="module">('+fixture.toString()+')().catch(error=>{window.fixtureError=String(error.stack||error);});</script></body></html>';
+  server=await createServer({configFile:false,root:path.join(repo,'src/renderer'),cacheDir:path.join(artifact,'vite-cache'),resolve:{alias:{'@shared':path.join(repo,'src/shared')}},define:{__SPALE_MOCK_AUTH__:'false',__SPALE_SWARM_DEBUG__:'false'},plugins:[react(),{name:'pair-fixture',configureServer(v){v.middlewares.use(async(req,res,next)=>{if(req.url!='/__fixture.html')return next();try{res.setHeader('Content-Type','text/html');res.end(await v.transformIndexHtml(req.url,html));}catch(error){next(error);}});}}],server:{host:'127.0.0.1',port:0,fs:{allow:[repo]}}});await server.listen();
+  const chrome=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);assert(chrome);const profile=path.join(artifact,'profile');
+  browser=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--disable-background-networking','--disable-extensions','about:blank'],{windowsHide:true,stdio:'ignore'});
+  let target;for(let i=0;i<150;i++){try{const port=Number(fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0]);target=(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page');if(target)break;}catch{}await delay(100);}assert(target);
+  ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});ws.onmessage=event=>{const result=JSON.parse(event.data);if(result.id){const p=pending.get(result.id);if(p){pending.delete(result.id);clearTimeout(p.timer);result.error?p.reject(Error(JSON.stringify(result.error))):p.resolve(result.result);}}else if(result.method==='Runtime.exceptionThrown')errors.push(result.params.exceptionDetails.exception?.description||result.params.exceptionDetails.text);};
+  await call('Runtime.enable');await call('Page.enable');await call('Page.navigate',{url:'http://127.0.0.1:'+server.httpServer.address().port+'/__fixture.html'});await until('window.fixtureError||window.f?.ready');assert.equal(await evaluate('window.fixtureError'),undefined);
+  await check('real Pair review pane preserves typed interjection while automation owns delivery','f.type("Keep this exact user draft");f.release=f.owner.holdPairInterjection("w");f.send();await new Promise(r=>setTimeout(r,20));return f.calls.length===0&&document.querySelector(".rvp-input").value==="Keep this exact user draft"&&document.body.textContent.includes("Your text is kept");');
+  await check('release restores existing reviewer send action without raw key fallback','f.release();f.send();await new Promise(r=>setTimeout(r,20));return f.calls.length===1&&f.calls[0][0]==="r"&&f.calls[0][1]==="Keep this exact user draft"&&f.calls[0].length===2&&document.querySelector(".rvp-input").value==="";');
+  await check('inflight human interjection prevents automation ownership until acknowledged','f.type("Pending person text");f.pending=new Promise(resolve=>{f.finish=resolve;});f.send();let refused=false;try{f.owner.holdPairInterjection("w");}catch(error){refused=String(error).includes("in flight");}const kept=document.querySelector(".rvp-input").value==="Pending person text";f.finish({ok:true});f.pending=null;await new Promise(r=>setTimeout(r,20));const release=f.owner.holdPairInterjection("w");release();return refused&&kept&&document.querySelector(".rvp-input").value==="";');
+  await check('both target retains existing reviewer-main order and partial-delivery disclosure','f.target("both");f.type("Both agents");f.results=[{ok:true},{ok:false,error:"fixture refusal"}];f.send();await new Promise(r=>setTimeout(r,20));const calls=f.calls.slice(-2);return calls[0][0]==="r"&&calls[1][0]==="m"&&document.body.textContent.includes("One of the two could not be reached");');
+  await check('complete bus refusal keeps the exact user draft and releases ownership','f.target("main");f.type("Keep after refusal");f.results=[{ok:false,error:"fixture refusal"}];f.send();await new Promise(r=>setTimeout(r,20));const release=f.owner.holdPairInterjection("w");release();return document.querySelector(".rvp-input").value==="Keep after refusal"&&document.body.textContent.includes("did not take the message");');
+  await check('real store defers Pair round while main owner lease is held','const release=f.owner.holdPairInterjection("w");f.store.getState().patchPair("w",{round:2,status:"paused"});const exact=f.store.getState().pairs.w.round===1;release();return exact&&f.store.getState().pairs.w.round===2&&f.store.getState().pairs.w.status==="paused";');
+  assert.deepEqual(errors,[]);assert.deepEqual(await evaluate('f.errors'),[]);console.log('PASS no fixture application errors');checks.push('no fixture application errors');
+  fs.writeFileSync(path.join(artifact,'results.json'),JSON.stringify({checks,errors},null,2));console.log('Artifact: '+artifact);
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{try{ws?.close();}catch{}if(browser)browser.kill();await server?.close();for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('Fixture closed'));}});

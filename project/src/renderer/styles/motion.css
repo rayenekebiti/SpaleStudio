@@ -1,0 +1,254 @@
+@keyframes spv-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes spv-rise {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-drop {
+  from { opacity: 0; transform: translate3d(0, -8px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-slide-left {
+  from { opacity: 0; transform: translate3d(12px, 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-slide-right {
+  from { opacity: 0; transform: translate3d(-12px, 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-pop {
+  from { opacity: 0; transform: scale(0.96) translate3d(0, -4px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-modal-in {
+  from { opacity: 0; transform: scale(0.97) translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes spv-modal-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: scale(0.98) translate3d(0, 6px, 0); }
+}
+
+@keyframes spv-pulse-ring {
+  0%   { opacity: 0.55; transform: scale(1); }
+  70%  { opacity: 0;    transform: scale(2.4); }
+  100% { opacity: 0;    transform: scale(2.4); }
+}
+
+@keyframes spv-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+@keyframes spv-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spv-shimmer {
+  from { transform: translate3d(-100%, 0, 0); }
+  to   { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes spv-indeterminate {
+  0%   { transform: translate3d(-100%, 0, 0) scaleX(0.35); }
+  50%  { transform: translate3d(20%, 0, 0) scaleX(0.6); }
+  100% { transform: translate3d(200%, 0, 0) scaleX(0.35); }
+}
+
+@keyframes spv-sheen {
+  from { transform: translate3d(-120%, 0, 0) skewX(-18deg); }
+  to   { transform: translate3d(320%, 0, 0) skewX(-18deg); }
+}
+
+@keyframes spv-caret {
+  0%, 45%   { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+
+@keyframes spv-drift {
+  0%   { transform: translate3d(-3%, -2%, 0) scale(1); }
+  50%  { transform: translate3d(3%, 2%, 0) scale(1.08); }
+  100% { transform: translate3d(-3%, -2%, 0) scale(1); }
+}
+
+@keyframes spv-nudge {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20%      { transform: translate3d(-5px, 0, 0); }
+  40%      { transform: translate3d(4px, 0, 0); }
+  60%      { transform: translate3d(-2px, 0, 0); }
+  80%      { transform: translate3d(1px, 0, 0); }
+}
+
+@keyframes spv-check-pop {
+  0%   { transform: scale(0.4); opacity: 0; }
+  60%  { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes fadeIn    { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut   { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slideUp   { from { opacity: 0; transform: translate3d(0, 8px, 0); }  to { opacity: 1; transform: none; } }
+@keyframes slideDown { from { opacity: 0; transform: translate3d(0, -8px, 0); } to { opacity: 1; transform: none; } }
+@keyframes scaleIn   { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pulse     { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes spin      { to { transform: rotate(360deg); } }
+@keyframes shimmer   { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+.anim-fade      { animation: spv-fade-in var(--dur-quick) var(--ease-out) both; }
+.anim-rise      { animation: spv-rise var(--dur-normal) var(--ease-out) both; }
+.anim-drop      { animation: spv-drop var(--dur-normal) var(--ease-out) both; }
+.anim-pop       { animation: spv-pop var(--dur-quick) var(--ease-out) both; }
+.anim-slide-l   { animation: spv-slide-left var(--dur-normal) var(--ease-out) both; }
+.anim-slide-r   { animation: spv-slide-right var(--dur-normal) var(--ease-out) both; }
+.anim-modal     { animation: spv-modal-in var(--dur-normal) var(--ease-out) both; }
+.anim-spin      { animation: spv-spin 900ms linear infinite; }
+.anim-breathe   { animation: spv-breathe 2s var(--ease-io) infinite; }
+.anim-nudge     { animation: spv-nudge 400ms var(--ease-io) both; }
+.anim-check     { animation: spv-check-pop var(--dur-normal) var(--ease-spring) both; }
+
+.animate-fade-in   { animation: spv-fade-in var(--dur-quick) var(--ease-out) both; }
+.animate-slide-up  { animation: spv-rise var(--dur-normal) var(--ease-out) both; }
+.animate-slide-down{ animation: spv-drop var(--dur-normal) var(--ease-out) both; }
+.animate-scale-in  { animation: spv-pop var(--dur-quick) var(--ease-out) both; }
+.animate-pulse     { animation: spv-breathe 2s var(--ease-io) infinite; }
+.spin              { animation: spv-spin 900ms linear infinite; }
+
+.stagger > * {
+  animation: spv-rise var(--dur-normal) var(--ease-out) both;
+}
+.stagger > *:nth-child(1)  { animation-delay: calc(var(--stagger) * 0); }
+.stagger > *:nth-child(2)  { animation-delay: calc(var(--stagger) * 1); }
+.stagger > *:nth-child(3)  { animation-delay: calc(var(--stagger) * 2); }
+.stagger > *:nth-child(4)  { animation-delay: calc(var(--stagger) * 3); }
+.stagger > *:nth-child(5)  { animation-delay: calc(var(--stagger) * 4); }
+.stagger > *:nth-child(6)  { animation-delay: calc(var(--stagger) * 5); }
+.stagger > *:nth-child(7)  { animation-delay: calc(var(--stagger) * 6); }
+.stagger > *:nth-child(8)  { animation-delay: calc(var(--stagger) * 7); }
+.stagger > *:nth-child(9)  { animation-delay: calc(var(--stagger) * 8); }
+.stagger > *:nth-child(10) { animation-delay: calc(var(--stagger) * 9); }
+.stagger > *:nth-child(11) { animation-delay: calc(var(--stagger) * 10); }
+.stagger > *:nth-child(12) { animation-delay: calc(var(--stagger) * 11); }
+.stagger > *:nth-child(13) { animation-delay: calc(var(--stagger) * 12); }
+.stagger > *:nth-child(n + 14) { animation-delay: calc(var(--stagger) * 13); }
+
+.lift {
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.lift:hover { transform: translate3d(0, -1px, 0); }
+.lift:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
+  transition-duration: var(--dur-instant);
+}
+
+.pressable {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.pressable:active {
+  transform: scale(0.96);
+  transition-duration: var(--dur-instant);
+}
+
+.live-dot {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--success);
+  flex-shrink: 0;
+}
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: spv-pulse-ring 2s var(--ease-out) infinite;
+}
+.live-dot.idle { background: var(--text-quaternary); }
+.live-dot.idle::after { display: none; }
+.live-dot.warn { background: var(--warning); }
+.live-dot.alert { background: var(--danger); }
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 253, 249, 0.07),
+    transparent
+  );
+  animation: spv-shimmer 1.4s var(--ease-io) infinite;
+}
+
+.progress-indeterminate {
+  position: relative;
+  overflow: hidden;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--bg-hover);
+}
+.progress-indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, transparent, var(--accent-primary), transparent);
+  animation: spv-indeterminate 1.25s var(--ease-io) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-spin,
+  .spin,
+  .anim-breathe,
+  .animate-pulse,
+  .live-dot::after,
+  .skeleton::after,
+  .progress-indeterminate::after {
+    animation: none !important;
+  }
+  .live-dot::after { display: none; }
+  .lift:hover,
+  .pressable:active,
+  .lift:active { transform: none; }
+}
+
+[data-low-cpu] *,
+[data-low-cpu] *::before,
+[data-low-cpu] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+
+[data-low-cpu] .modal-overlay,
+[data-low-cpu] .glass,
+[data-low-cpu] [class*='blur'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-low-cpu] .terminal-panel,
+[data-low-cpu] .modal-overlay > * {
+  box-shadow: none !important;
+}

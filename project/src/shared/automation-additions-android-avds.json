@@ -1,0 +1,106 @@
+[
+  {
+    "name": "android_avd_delete_plan",
+    "handler": "android_avd_delete_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Review exact registered stopped AVD identity, bounded file metadata and configuration hashes. Scope is the OS-profile AVD, potentially shared by projects. No process or file changes. Supports canonical local <AVD home>/<name>.avd registrations; linked, ambiguous or external custom locations require their owning management workflow. At most 4096 entries/256 GiB; opaque disk bytes are not returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_avd_delete",
+    "handler": "android_avd_delete",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Unregister the reviewed stopped AVD by moving its entire registered directory and INI to unique adjacent recovery names; deletes no bytes. Requires native project and emulator maintenance admission idle, no retained terminals, no emulator processes, no lock entries and exclusive files. Post-move validation may roll back; conflicts preserve recovery and concurrent work. No emulator start/stop. Supports canonical local <AVD home>/<name>.avd registrations; linked, ambiguous or external custom locations require their owning management workflow. At most 4096 entries/256 GiB; opaque disk bytes are not returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_avd_preferences_plan",
+    "handler": "android_avd_preferences_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Review applying saved emulator preferences to exactly one registered stopped AVD. Binds registration, files, config, saved preference identities and bytes. Only RAM, CPU cores and GPU enabled/mode fields change. Supports canonical local <AVD home>/<name>.avd registrations; linked, ambiguous or external custom locations require their owning management workflow. At most 4096 entries/256 GiB; opaque disk bytes are not returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_avd_preferences_apply",
+    "handler": "android_avd_preferences_apply",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Apply reviewed saved preferences to a stopped registered AVD, retaining an exact config backup. Rechecks both AVD and preferences under native idle admission and exclusive handles. Updates only hw.ramSize, hw.cpu.ncore, hw.gpu.enabled and hw.gpu.mode. GPU adapter remains a launch preference. No download, process start, stop or restart. Supports canonical local <AVD home>/<name>.avd registrations; linked, ambiguous or external custom locations require their owning management workflow. At most 4096 entries/256 GiB; opaque disk bytes are not returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  }
+]

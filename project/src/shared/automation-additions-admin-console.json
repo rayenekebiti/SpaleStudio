@@ -1,0 +1,40 @@
+{
+  "operations": [
+    {
+      "name": "terminal_admin_console_plan",
+      "handler": "terminal_admin_console_plan",
+      "domain": "terminals",
+      "effect": "read",
+      "adapter": "admin-console",
+      "description": "Review a separate visible administrator-console request for one fully trusted folder inside the approved project root. Supports only OS-resolved System32 cmd with /d, or WindowsPowerShell with -NoProfile -NoLogo -NoExit. Returns the exact pinned executable, folder identities, fixed arguments, authority-bound revision and Windows/UAC effects. Does not request elevation or open a process. Configured shells, PowerShell 7, commands, scripts, environment and credentials are not accepted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 2048, "x-project-path": true },
+          "shell": { "type": "string", "enum": ["cmd", "windows-powershell"] }
+        },
+        "required": ["path", "shell"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "terminal_admin_console_open",
+      "handler": "terminal_admin_console_open",
+      "domain": "terminals",
+      "effect": "mutate",
+      "adapter": "admin-console",
+      "confirmation": "always",
+      "description": "After exact native review, ask the normal Windows runas/UAC broker to open the reviewed fixed built-in administrator console. Windows may require human consent or credentials or deny the request. Only fixed startup flags and working-directory metadata are passed; no command, script, profile, secret, automation connection or elevated PTY/control channel is supplied. Existing Windows policy, libraries and user environment remain OS launch authority; PowerShell may still load interactive modules such as PSReadLine with profiles disabled. The response reports requested, cancelled or unconfirmed; it does not verify elevation, display, actual cwd or completed work. Once issued, the UAC request and console can outlive grant expiry, revocation, project closure and Studio exit; the human controls and closes them. No automatic retry or fallback shell.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 2048, "x-project-path": true },
+          "shell": { "type": "string", "enum": ["cmd", "windows-powershell"] },
+          "expectedRevision": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" }
+        },
+        "required": ["path", "shell", "expectedRevision"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

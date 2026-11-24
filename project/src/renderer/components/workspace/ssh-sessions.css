@@ -1,0 +1,53 @@
+.sshs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sshs-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sshs-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; color: var(--text-primary); }
+.sshs-title svg { color: var(--info); }
+.sshs-count { font-size: 12px; color: var(--text-tertiary); }
+.sshs-hd .sshs-btn { margin-left: auto; }
+.sshs-empty { margin: 0; font-size: 12.5px; color: var(--text-tertiary); }
+.sshs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sshs-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid var(--border-secondary); border-radius: var(--radius-md, 8px);
+  background: var(--bg-secondary);
+}
+.sshs-marks {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;
+  height: 22px; padding: 0 3px; border-radius: var(--radius-sm); background: var(--info-subtle);
+}
+.sshs-box { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; line-height: 0; }
+.sshs-box svg, .sshs-box img { width: 14px; height: 14px; display: block; }
+.sshs-box.is-far svg { color: var(--info); }
+.sshs-who { display: flex; flex-direction: column; gap: 2px; flex: 1 1 180px; min-width: 0; }
+.sshs-who b { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+.sshs-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: var(--text-secondary); }
+.sshs-meta code { font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); }
+.sshs-actions { display: inline-flex; gap: 6px; flex: none; flex-wrap: wrap; }
+.sshs-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  font-size: 12px; color: var(--text-primary); white-space: nowrap;
+  border: 1px solid var(--border-secondary); border-radius: var(--radius-sm); background: var(--bg-tertiary, transparent);
+  cursor: pointer;
+}
+.sshs-btn:hover:not(:disabled) { border-color: var(--border-primary, var(--border-secondary)); background: var(--bg-hover, var(--bg-secondary)); }
+.sshs-btn:disabled { opacity: 0.55; cursor: default; }
+.sshs-btn.is-ghost { background: transparent; }
+.sshs-error { margin: 0; font-size: 12px; color: var(--danger, #e5484d); }
+.sshs-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); cursor: pointer; }
+.sshs-check input { margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+
+.rmc { display: flex; flex-direction: column; gap: 8px; }
+.rmc-computer { display: flex; flex-direction: column; gap: 6px; }
+.rmc-port { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+.rmc-port input { width: 58px; height: 26px; padding: 0 6px; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);
+  background: var(--bg-primary); border: 1px solid var(--border-secondary); border-radius: var(--radius-sm); }
+.rmc-files { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px dashed var(--border-secondary); border-radius: var(--radius-md, 8px); }
+.rmc-files-hd { display: flex; align-items: center; gap: 6px; }
+.rmc-path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.rmc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
+.rmc-entry { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; font-size: 12.5px; color: var(--text-primary);
+  background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer; text-align: left; }
+.rmc-entry:hover:not(:disabled) { background: var(--bg-hover, var(--bg-secondary)); }
+.rmc-entry svg { flex: none; color: var(--text-tertiary); }
+.rmc-entry span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rmc-entry i { font-style: normal; font-size: 11px; color: var(--text-tertiary); flex: none; }

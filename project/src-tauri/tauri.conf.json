@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SpaleStudio Competition",
+  "mainBinaryName": "SpaleStudioCompetition",
+  "version": "1.8.65",
+  "identifier": "com.spalestudio.competition",
+  "build": {
+    "devUrl": "http://localhost:5180",
+    "beforeDevCommand": { "script": "npm run dev:renderer -- --port 5180 --strictPort", "cwd": "..", "wait": false },
+    "frontendDist": "../dist/renderer"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "spixyy7",
+    "copyright": "Copyright (c) 2026 spixyy7",
+    "license": "SEE LICENSE IN LICENSE",
+    "icon": ["icons/icon.ico"],
+    "licenseFile": "nsis/license.txt",
+    "resources": {
+      "../node_modules/agent-browser/bin/agent-browser-win32-x64.exe": "agent-browser/agent-browser.exe",
+      "../node_modules/agent-browser/LICENSE": "agent-browser/LICENSE"
+    },
+    "windows": {
+      "allowDowngrades": true,
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "nsis/installer-header.bmp",
+        "uninstallerHeaderImage": "nsis/installer-header.bmp",
+        "sidebarImage": "nsis/installer-sidebar.bmp",
+        "languages": ["SimpChinese", "English"],
+        "compression": "lzma"
+      }
+    }
+  }
+}

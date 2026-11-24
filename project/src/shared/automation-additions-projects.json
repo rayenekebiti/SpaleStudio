@@ -1,0 +1,805 @@
+{
+  "operations": [
+    {
+      "name": "project_details",
+      "domain": "projects",
+      "effect": "read",
+      "description": "Current project identity, saved path, dirty flag and revision for an exact rename.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "project_details"
+    },
+    {
+      "name": "project_recent_pin",
+      "domain": "projects",
+      "effect": "mutate",
+      "description": "Set the pin on one current recent-project entry within the grant; no project open/close or file change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "pinned"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_recent_pin",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "project_recent_remove",
+      "domain": "projects",
+      "effect": "mutate",
+      "description": "Remove one recent-project entry without deleting its file. Refuses the current project; close it explicitly first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_recent_remove",
+      "confirmation": "always"
+    },
+    {
+      "name": "project_rename",
+      "domain": "projects",
+      "effect": "mutate",
+      "description": "Rename only the clean current project metadata under an exclusive source-file lock and exact SHA-256. Preserve all other saved fields and an exact local recovery copy. The file rename never replaces another target; collision keeps its original path and reports fileRenamed=false.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-file-name": true
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedSha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "expectedRevision",
+          "expectedSha256"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_rename",
+      "confirmation": "always"
+    },
+    {
+      "name": "space_folder",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Set the selected Space explorer and Git folder. Existing terminals keep their cwd. Does not grant folder trust or save the Space.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "expectedWorkspaceId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "expectedWorkspaceId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_folder",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "space_presets",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "List the four built-in Space presets, supported provider profiles and strict portable-plan format.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "space_presets"
+    },
+    {
+      "name": "space_models",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "Probe exact currently installed provider model, effort, service-tier and normal-permission capabilities. No provider launch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cli": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode",
+              "kimi",
+              "grok-build",
+              "antigravity",
+              "gemini",
+              "aider",
+              "cline",
+              "qwen-coder",
+              "cursor",
+              "droid",
+              "copilot"
+            ]
+          }
+        },
+        "required": [
+          "cli"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_models"
+    },
+    {
+      "name": "space_plan",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "Validate/import a closed portable Space allocation and obtain its launch revision. Rejects raw snapshots, command/env input, unknown models and providers without explicit normal permissions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "x-project-path": true
+              },
+              "preset": {
+                "type": "string",
+                "enum": [
+                  "solo",
+                  "pair",
+                  "workbench",
+                  "swarm",
+                  "custom"
+                ]
+              },
+              "slots": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "agent"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "cli": {
+                          "type": "string",
+                          "enum": [
+                            "claude",
+                            "codex",
+                            "opencode",
+                            "kimi",
+                            "grok-build",
+                            "antigravity",
+                            "gemini",
+                            "aider",
+                            "cline",
+                            "qwen-coder",
+                            "cursor",
+                            "droid",
+                            "copilot"
+                          ]
+                        },
+                        "model": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 96
+                        },
+                        "effort": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 96
+                        },
+                        "serviceTier": {
+                          "type": "string",
+                          "enum": [
+                            "",
+                            "fast",
+                            "priority"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name",
+                        "cli",
+                        "model",
+                        "effort",
+                        "serviceTier"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "shell"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "version",
+              "name",
+              "path",
+              "preset",
+              "slots"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_plan"
+    },
+    {
+      "name": "space_launch",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Create and save a new Space from the exact reviewed portable plan. Parks existing work; does not shrink or close terminals. Launches named providers under normal permissions and current folder trust without persistent MCP setup or provider auto-update. Pair explicitly arms the existing ongoing review relay. New accepted terminals remain if a later launch fails; inspect before retrying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "x-project-path": true
+              },
+              "preset": {
+                "type": "string",
+                "enum": [
+                  "solo",
+                  "pair",
+                  "workbench",
+                  "swarm",
+                  "custom"
+                ]
+              },
+              "slots": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "agent"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "cli": {
+                          "type": "string",
+                          "enum": [
+                            "claude",
+                            "codex",
+                            "opencode",
+                            "kimi",
+                            "grok-build",
+                            "antigravity",
+                            "gemini",
+                            "aider",
+                            "cline",
+                            "qwen-coder",
+                            "cursor",
+                            "droid",
+                            "copilot"
+                          ]
+                        },
+                        "model": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 96
+                        },
+                        "effort": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 96
+                        },
+                        "serviceTier": {
+                          "type": "string",
+                          "enum": [
+                            "",
+                            "fast",
+                            "priority"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name",
+                        "cli",
+                        "model",
+                        "effort",
+                        "serviceTier"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "shell"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "version",
+              "name",
+              "path",
+              "preset",
+              "slots"
+            ],
+            "additionalProperties": false
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "plan",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_launch",
+      "confirmation": "always"
+    },
+    {
+      "name": "project_save_as",
+      "domain": "projects",
+      "effect": "mutate",
+      "description": "Save the clean current project as a new .spv file under the approved root, keeping its project ID and source file. Exact source SHA and exclusive read preserve concurrent work; an existing target is never replaced. Save current project/editor changes first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedSha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "targetPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          }
+        },
+        "required": [
+          "path",
+          "expectedRevision",
+          "expectedSha256",
+          "targetPath"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_save_as",
+      "confirmation": "always"
+    },
+    {
+      "name": "space_restore_plan",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "Review one named saved Space and its exact provider transcript/lineage content, installed CLI choices and terminal/editor composition. Existing retained live state must be focused separately; no launches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_restore_plan"
+    },
+    {
+      "name": "space_restore",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Restore the exact reviewed named saved Space snapshot, parking existing work. Only reviewed normal-permission provider continuations, detected shells, terminal/editor layouts and approved files; no deferred saved/recovery lookup or raw command/environment import. Browser and Swarm views use the plan’s immutable held snapshots; navigation and process resumption require separate reviewed actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expectedLaunchRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "viewsId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision",
+          "expectedLaunchRevision",
+          "viewsId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "space_restore",
+      "confirmation": "always"
+    },
+    {
+      "name": "project_restore_plan",
+      "domain": "projects",
+      "effect": "read",
+      "description": "Review the exact saved file or account/project recovery composition, scoped files and provider transcripts. No launches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "recovery"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_restore_plan"
+    },
+    {
+      "name": "project_restore",
+      "domain": "projects",
+      "effect": "mutate",
+      "description": "Switch an idle project to the exact reviewed immutable saved/recovery composition with normal provider permissions. Refuses live terminals, queued work, dirty buffers and native processes. Current grant disconnects; inspect the destination and approve a new grant for further actions. Inactive saved rows remain inert. Browser and Swarm views use the plan’s immutable held snapshots; navigation and process resumption require separate reviewed actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "x-project-path": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "recovery"
+            ]
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expectedLaunchRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "viewsId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "path",
+          "source",
+          "expectedRevision",
+          "expectedLaunchRevision",
+          "viewsId"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "project_restore",
+      "confirmation": "always"
+    },
+    {
+      "name": "browser_restored_open",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Open one exact restored Browser tab after native review of its frozen destinations. Only HTTP(S), no embedded credentials; queries/fragments remain private. Requires the current restored Space and opens the existing Browser controller.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "viewsId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "tabId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "viewsId",
+          "tabId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "browser_restored_open",
+      "confirmation": "always"
+    },
+    {
+      "name": "swarm_restored_resume_plan",
+      "domain": "spaces",
+      "effect": "read",
+      "description": "Review exact selected conversations in an immutable restored Swarm, current provider capabilities/model choices, native transcript hashes and existing app helper content. No process launch or integration changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "viewsId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "viewsId",
+          "workspaceId",
+          "agentIds"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "swarm_restored_resume_plan"
+    },
+    {
+      "name": "swarm_restored_resume",
+      "domain": "spaces",
+      "effect": "mutate",
+      "description": "Resume exactly the selected reviewed restored Swarm conversations with normal permissions and verified existing app helper scripts. Preserve live work. No automatic new processes, MCP/trust/hook installation, CLI update or raw saved environment/command import.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "viewsId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expectedLaunchRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "viewsId",
+          "workspaceId",
+          "agentIds",
+          "expectedRevision",
+          "expectedLaunchRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "swarm_restored_resume",
+      "confirmation": "always"
+    }
+  ]
+}

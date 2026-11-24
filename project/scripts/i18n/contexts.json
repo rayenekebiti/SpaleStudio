@@ -1,0 +1,78 @@
+{
+ "Block": {
+  "cursor": [
+   "SettingsModal.tsx"
+  ]
+ },
+ "Image": {
+  "device": [
+   "AndroidPreviewPanel.tsx"
+  ]
+ },
+ "Always": {
+  "permission": [
+   "BrowserDriver.tsx"
+  ]
+ },
+ "Previous": {
+  "track": [
+   "AudioPlayer.tsx",
+   "NowPlayingBar.tsx",
+   "VideoPlayer.tsx"
+  ]
+ },
+ "Next": {
+  "track": [
+   "AudioPlayer.tsx",
+   "NowPlayingBar.tsx",
+   "VideoPlayer.tsx"
+  ]
+ },
+ "Sessions": {
+  "count": [
+   "StudyTimerPanel.tsx"
+  ]
+ },
+ "Pair": {
+  "device": [
+   "DevicePickerModal.tsx"
+  ]
+ },
+ "Read": {
+  "done": [
+   "LegalGate.tsx"
+  ],
+  "view": [
+   "MemoryPanel.tsx",
+   "RoutineSheet.tsx"
+  ]
+ },
+ "Write": {
+  "feedback": [
+   "FeedbackApp.tsx"
+  ]
+ },
+ "Clean": {
+  "tree": [
+   "GitPanel.tsx"
+  ]
+ },
+ "Full": {
+  "limit": [
+   "DashboardPanels.tsx"
+  ]
+ },
+ "open": {
+  "verb": [
+   "BoardChooser.tsx"
+  ],
+  "port": [
+   "SshHostPanel.tsx"
+  ]
+ },
+ "Explorer": {
+  "files": [
+   "FileExplorerPanel.tsx"
+  ]
+ }
+}

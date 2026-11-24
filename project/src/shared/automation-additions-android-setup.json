@@ -1,0 +1,246 @@
+[
+  {
+    "name": "android_emulator_preferences",
+    "handler": "android_emulator_preferences",
+    "domain": "android",
+    "effect": "read",
+    "description": "Read bounded OS-profile emulator preferences with exact stored revision, current RAM/CPU capacity and available graphics adapter metadata. These are next-launch preferences; no AVD, SDK, trust or active process changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_emulator_preferences_save",
+    "handler": "android_emulator_preferences_save",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "After exact native review, save closed RAM/CPU/GPU/profile preferences for future emulator launches. Recheck stored bytes and available selected adapter; retain an original recovery copy. No live AVD change, restart, install, pairing or host feature changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "ramMb": {
+              "type": "integer",
+              "minimum": 512,
+              "maximum": 65536
+            },
+            "cpuCores": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "gpuMode": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "host",
+                "software",
+                "lavapipe",
+                "swiftshader",
+                "swangle",
+                "swiftshader_indirect",
+                "angle_indirect",
+                "off"
+              ]
+            },
+            "gpuAdapter": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "profile": {
+              "type": "string",
+              "enum": [
+                "low",
+                "balanced",
+                "high",
+                "custom"
+              ]
+            }
+          },
+          "required": [
+            "ramMb",
+            "cpuCores",
+            "gpuMode",
+            "gpuAdapter",
+            "profile"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_project_scaffold_plan",
+    "handler": "android_project_scaffold_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Review the exact built-in Android Java/Kotlin scaffold file paths, sizes and hashes under a NEW approved-project subfolder. No file writes, Gradle launch, wrapper generation or downloads.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "packageName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "java",
+            "kotlin"
+          ]
+        },
+        "minSdk": {
+          "type": "integer",
+          "minimum": 21,
+          "maximum": 34
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "packageName",
+        "language",
+        "minSdk"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_project_scaffold_create",
+    "handler": "android_project_scaffold_create",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Create exactly the reviewed built-in Android scaffold with create-only file handles and pinned parent directories. Never overwrite. Does not generate a Gradle wrapper, download dependencies, build, open a project or start a process. A failed partial scaffold is retained with a manifest for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "packageName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "java",
+            "kotlin"
+          ]
+        },
+        "minSdk": {
+          "type": "integer",
+          "minimum": 21,
+          "maximum": 34
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "packageName",
+        "language",
+        "minSdk",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_gradle_cache_plan",
+    "handler": "android_gradle_cache_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Review three fixed project caches: .gradle/caches, .gradle/configuration-cache and app/build/intermediates/incremental. At most 500 entries/64 MiB; names, identities and hashes only. No global Gradle home or cache bytes returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_gradle_cache_repair",
+    "handler": "android_gradle_cache_repair",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "With native project process admission held idle, temporarily move reviewed fixed project cache roots to unique recovery names, then recheck the full identity/content manifest. Requires released handles and no registered/queued Android or terminal work. Changed contents trigger non-replacing rollback; failures can retain named recovery directories and report partial moves. Deletes no bytes and starts/stops no process.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  }
+]

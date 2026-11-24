@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { resolveSavedTerminal, savedAgentContinuation, applySavedTerminalIdentity, savedAgentFallbackNeedsWarning, continuationFacts } from '../src/renderer/lib/saved-terminal-continuation';
+import type { SpvTerminalConfig, TerminalContinuation, TerminalSession } from '../src/shared/types';
+
+async function main() {
+  const config: SpvTerminalConfig = { name: 'My terminal', cwd: 'D:\\project', type: 'agent', cliId: 'claude', historyKey: 'logical', archiveId: 'first' };
+  const latest: TerminalContinuation = { historyKey: 'logical', archiveIds: ['first', 'second'], latestArchiveId: 'second', provider: 'claude', nativeSessionId: 'exact-session', cwd: 'D:\\project' };
+  const calls: unknown[] = [];
+  const resolve = async (key: string, archive?: string) => { calls.push([key, archive]); return latest; };
+  assert.equal(await resolveSavedTerminal(config, resolve), latest);
+  assert.deepEqual(calls, [['logical', 'first']]);
+  assert.equal((await resolveSavedTerminal({ ...config, historyKey: undefined }, resolve))?.latestArchiveId, 'second');
+  assert.deepEqual(calls[1], ['legacy-first', 'first']);
+  assert.equal(await resolveSavedTerminal({ name: 'New', cwd: 'D:\\project' }, resolve), undefined);
+  assert.equal(savedAgentContinuation(config, latest)?.nativeSessionId, 'exact-session');
+  assert.equal(savedAgentContinuation(config, { ...latest, provider: 'codex' }), undefined);
+  assert.equal(savedAgentContinuation(config, { ...latest, nativeSessionId: undefined }), undefined);
+  for (const resumeStatus of ['missing', 'ambiguous', 'unpersisted'] as const) {
+    assert.equal(savedAgentContinuation(config, { ...latest, resumeStatus }), undefined, 'Unverified IDs never reach a resume command');
+  }
+  assert.equal(savedAgentContinuation(config, { ...latest, resumeStatus: 'verified' })?.nativeSessionId, 'exact-session');
+  assert.equal(savedAgentContinuation(config, { ...latest, nativeSessionId: 'id & injected' }), undefined);
+  assert.equal(savedAgentContinuation({ ...config, cliId: 'antigravity' }, { ...latest, provider: 'antigravity' }), undefined);
+  assert.equal(savedAgentContinuation({ ...config, type: 'terminal' }, latest), undefined);
+  assert.equal(savedAgentContinuation(config, { ...latest, resumeStatus: 'verified', historyBindingValid: false }), undefined, 'A mixed runtime archive never resumes the former provider conversation');
+  const unbound: TerminalContinuation = { historyKey: 'finn', archiveIds: ['welcome'], provider: 'codex', resumeStatus: 'missing', conversationEvidence: 'unknown' };
+  assert.equal(savedAgentFallbackNeedsWarning('codex', unbound), false, 'Unbound welcome history opens quietly without claiming a lost conversation');
+  assert.equal(savedAgentContinuation({ ...config, cliId: 'codex' }, unbound), undefined, 'Quiet fallback never authorizes guessed continuation');
+  assert.equal(savedAgentFallbackNeedsWarning('codex', { ...unbound, conversationEvidence: 'recorded' }), true, 'Recorded missing conversation remains an error');
+  assert.equal(savedAgentFallbackNeedsWarning('codex', { ...unbound, conversationEvidence: undefined }), true, 'Older bridge or failed metadata read cannot silently suppress errors');
+  assert.equal(savedAgentFallbackNeedsWarning('codex', { ...unbound, resumeStatus: 'ambiguous' }), true, 'Ambiguity remains visible');
+  assert.equal(savedAgentFallbackNeedsWarning('claude', unbound), true, 'Wrong provider remains visible');
+  assert.equal(savedAgentFallbackNeedsWarning('claude', { ...latest, resumeStatus: 'unpersisted', conversationEvidence: 'none' }), false, 'Proven unused Claude conversation is quiet');
+  const gemini: TerminalContinuation = { historyKey: 'gem', archiveIds: ['one', 'two'], provider: 'gemini', resumeStatus: 'unsupported' };
+  assert.equal(savedAgentFallbackNeedsWarning('gemini', gemini), false, 'A CLI Studio cannot resume starts fresh quietly on every restart');
+  assert.equal(savedAgentFallbackNeedsWarning('gemini', { ...gemini, conversationEvidence: 'recorded' }), false, 'Unsupported stays quiet whatever the evidence');
+  assert.equal(savedAgentFallbackNeedsWarning('qwen-coder', gemini), true, 'Unsupported never hides a wrong provider');
+  assert.equal(savedAgentContinuation({ ...config, cliId: 'gemini' }, gemini), undefined, 'Quiet unsupported fallback never resumes');
+  assert.deepEqual(continuationFacts('gemini', gemini), { resumeStatus: 4, resumeEvidence: 0, resumeCli: 3 }, 'Report facts name the status and the CLI');
+  assert.deepEqual(continuationFacts('codex', { ...unbound, conversationEvidence: 'recorded' }), { resumeStatus: 2, resumeEvidence: 1, resumeCli: 2 });
+  assert.deepEqual(continuationFacts('claude', unbound), { resumeStatus: 2, resumeEvidence: 2, resumeCli: 0 }, 'A different saved provider is 0, never guessed');
+  assert.deepEqual(continuationFacts('some-new-cli', { ...gemini, provider: 'some-new-cli' }).resumeCli, 99);
+  const created = { id: 'new-process', name: 'Default', type: 'agent', archiveId: 'second', historyKey: 'temporary' } as TerminalSession;
+  applySavedTerminalIdentity(created, config, latest, 'workspace');
+  assert.deepEqual(created.historyArchiveIds, ['first']);
+  assert.equal(created.archiveId, 'second');
+  assert.equal(created.historyKey, 'logical');
+  assert.equal(created.workspaceId, 'workspace');
+  assert.equal(created.name, 'My terminal');
+  assert.equal(config.archiveId, 'first');
+  const paused = { ...created, type: 'terminal' } as TerminalSession;
+  applySavedTerminalIdentity(paused, config, latest);
+  assert.equal(paused.type, 'terminal', 'Fallback shell is not presented as a running agent');
+  assert.equal(paused.resumeCliId, 'claude', 'Next save retains the original agent resume identity');
+  applySavedTerminalIdentity(paused, { ...config, autoAccept: true }, { ...latest, historyBindingValid: false });
+  assert.equal(paused.name, 'Terminal');
+  assert.equal(paused.resumeCliId, undefined);
+  assert.equal(paused.autoAccept, false);
+  assert.deepEqual(paused.historyArchiveIds, ['first']);
+  console.log('PASS saved terminal continuation: latest head, legacy identity, exact provider session, unavailable-ID refusal, separate prior/live archives and workspace ownership');
+}
+void main().catch(error => { console.error(error); process.exitCode = 1; });

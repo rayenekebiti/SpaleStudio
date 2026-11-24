@@ -1,0 +1,228 @@
+/* ─── SpaleStudio Theme System ────────────────────────────────────────────── */
+/* CSS custom properties for zero-runtime-cost theming                        */
+
+:root {
+  /* Transition for smooth theme switching */
+  --theme-transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.15);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.2);
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-dropdown: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+  --z-command-palette: 400;
+}
+
+/* ─── Dark Theme (default) ─────────────────────────────────────────────────── */
+
+[data-theme="dark"] {
+  --bg-primary: #0d1117;
+  --bg-secondary: #161b22;
+  --bg-tertiary: #21262d;
+  --bg-hover: #30363d;
+  --bg-active: #388bfd26;
+  --bg-overlay: rgba(0, 0, 0, 0.6);
+  --bg-surface: #1c2128;
+  --bg-input: #0d1117;
+  --bg-terminal: #0d1117;
+
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-tertiary: #6e7681;
+  --text-inverse: #0d1117;
+  --text-link: #58a6ff;
+
+  --border-primary: #30363d;
+  --border-secondary: #21262d;
+  --border-focus: #58a6ff;
+  --border-danger: #f85149;
+
+  --accent-primary: #58a6ff;
+  --accent-secondary: #388bfd;
+  --accent-hover: #79c0ff;
+
+  --success: #3fb950;
+  --success-subtle: #23863633;
+  --warning: #d29922;
+  --warning-subtle: #bb800926;
+  --danger: #f85149;
+  --danger-subtle: #da363326;
+  --info: #58a6ff;
+  --info-subtle: #388bfd26;
+
+  --sidebar-bg: #010409;
+  --sidebar-border: #21262d;
+  --sidebar-hover: #161b22;
+  --sidebar-active: #0d1117;
+
+  --topbar-bg: #0d1117;
+  --topbar-border: #21262d;
+
+  --statusbar-bg: #0d1117;
+  --statusbar-border: #21262d;
+  --statusbar-text: #8b949e;
+
+  --terminal-header-bg: #161b22;
+  --terminal-header-border: #30363d;
+  --terminal-active-indicator: #58a6ff;
+
+  --btn-primary-bg: #238636;
+  --btn-primary-text: #ffffff;
+  --btn-primary-hover: #2ea043;
+  --btn-secondary-bg: #21262d;
+  --btn-secondary-text: #c9d1d9;
+  --btn-secondary-hover: #30363d;
+  --btn-danger-bg: #da3633;
+  --btn-danger-text: #ffffff;
+  --btn-danger-hover: #f85149;
+
+  --input-bg: #0d1117;
+  --input-border: #30363d;
+  --input-focus-border: #58a6ff;
+  --input-text: #e6edf3;
+  --input-placeholder: #484f58;
+
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #484f58;
+  --scrollbar-thumb-hover: #6e7681;
+
+  /* Shorthand aliases */
+  --border: #30363d;
+  --accent: #58a6ff;
+
+  /* Semantic colors */
+  --red: #ff7b72;
+  --green: #7ee787;
+  --yellow: #d29922;
+  --blue: #58a6ff;
+  --purple: #bc8cff;
+
+  --modal-bg: #161b22;
+  --modal-border: #30363d;
+
+  --toast-bg: #1c2128;
+  --toast-border: #30363d;
+
+  color-scheme: dark;
+}
+
+/* ─── Light Theme ──────────────────────────────────────────────────────────── */
+
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f6f8fa;
+  --bg-tertiary: #eaeef2;
+  --bg-hover: #eaeef2;
+  --bg-active: #0969da1a;
+  --bg-overlay: rgba(0, 0, 0, 0.4);
+  --bg-surface: #f6f8fa;
+  --bg-input: #ffffff;
+  --bg-terminal: #ffffff;
+
+  --text-primary: #1f2328;
+  --text-secondary: #656d76;
+  --text-tertiary: #8c959f;
+  --text-inverse: #ffffff;
+  --text-link: #0969da;
+
+  --border-primary: #d0d7de;
+  --border-secondary: #eaeef2;
+  --border-focus: #0969da;
+  --border-danger: #cf222e;
+
+  --accent-primary: #0969da;
+  --accent-secondary: #0550ae;
+  --accent-hover: #218bff;
+
+  --success: #1a7f37;
+  --success-subtle: #dafbe1;
+  --warning: #9a6700;
+  --warning-subtle: #fff8c5;
+  --danger: #cf222e;
+  --danger-subtle: #ffebe9;
+  --info: #0969da;
+  --info-subtle: #ddf4ff;
+
+  --sidebar-bg: #f6f8fa;
+  --sidebar-border: #d0d7de;
+  --sidebar-hover: #eaeef2;
+  --sidebar-active: #ffffff;
+
+  --topbar-bg: #ffffff;
+  --topbar-border: #d0d7de;
+
+  --statusbar-bg: #f6f8fa;
+  --statusbar-border: #d0d7de;
+  --statusbar-text: #656d76;
+
+  --terminal-header-bg: #f6f8fa;
+  --terminal-header-border: #d0d7de;
+  --terminal-active-indicator: #0969da;
+
+  --btn-primary-bg: #1f883d;
+  --btn-primary-text: #ffffff;
+  --btn-primary-hover: #2da44e;
+  --btn-secondary-bg: #f6f8fa;
+  --btn-secondary-text: #24292f;
+  --btn-secondary-hover: #eaeef2;
+  --btn-danger-bg: #cf222e;
+  --btn-danger-text: #ffffff;
+  --btn-danger-hover: #a40e26;
+
+  --input-bg: #ffffff;
+  --input-border: #d0d7de;
+  --input-focus-border: #0969da;
+  --input-text: #1f2328;
+  --input-placeholder: #8c959f;
+
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #c9d1d9;
+  --scrollbar-thumb-hover: #afb8c1;
+
+  /* Shorthand aliases */
+  --border: #d0d7de;
+  --accent: #0969da;
+
+  /* Semantic colors */
+  --red: #cf222e;
+  --green: #1a7f37;
+  --yellow: #9a6700;
+  --blue: #0969da;
+  --purple: #8250df;
+
+  --modal-bg: #ffffff;
+  --modal-border: #d0d7de;
+
+  --toast-bg: #ffffff;
+  --toast-border: #d0d7de;
+
+  color-scheme: light;
+}

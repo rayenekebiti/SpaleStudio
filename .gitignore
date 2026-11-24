@@ -1,0 +1,14 @@
+node_modules/
+/project/dist/
+/project/artifacts/
+/project/local-build/
+/project/.spale_build/
+/project/src-tauri/target/
+/project/src-tauri/dist/
+/project/src-tauri/gen/
+*.log
+*.db
+*.sqlite
+*.exe
+*.msi
+*.zip

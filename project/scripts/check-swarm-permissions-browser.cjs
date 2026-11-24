@@ -1,0 +1,107 @@
+const html="<!doctype html><html><head><style>\n:root{--bg-primary:#111111;--bg-secondary:#191919;--bg-tertiary:#242424;--border-primary:#2d2d2d;--text-primary:#ebebeb;--text-secondary:#acacac;--text-muted:#858585;--accent:#e8855a;--success:#68b895;--error:#cc746c}\n*{box-sizing:border-box}body{margin:0;background:var(--bg-primary);font:13px Inter,Segoe UI,sans-serif;color:var(--text-primary)}#root{max-width:800px;margin:auto;padding:24px 28px}button,select{font:inherit}\n</style></head><body><div id=\"root\"></div><script type=\"module\">\nimport React from 'react';import{createRoot}from'react-dom/client';\nimport catalogue from '/@fs/D:/SpaleStudio/src/shared/swarm-permissions.json';\nconst f=window.f={sets:[],decisions:[],trusted:[],revision:0,values:Object.fromEntries(catalogue.map(d=>[d.key,d.default])),requests:[],events:new Set(),fail:false,wait:null,trust:true,settingsOpened:false};\nf.snapshot=()=>structuredClone({revision:f.revision,values:f.values,requests:f.requests,connection:{available:f.available!==false},external:{available:true,helperPath:'C:/Users/Test/spalestudio/spale-connect.mjs',connections:f.connections||[]}});\nf.emit=()=>f.events.forEach(cb=>cb(f.snapshot()));\nwindow.spalestudio={\nswarmPermissionsGet:async()=>f.snapshot(),onSwarmPermissionsChanged:cb=>{f.events.add(cb);return()=>f.events.delete(cb)},\nswarmPermissionsSet:async(key,value,revision)=>{f.sets.push({key,value,revision});if(f.fail)return{ok:false,error:'The setting could not be saved.'};f.values[key]=value;f.revision++;return{ok:true,snapshot:f.snapshot()}},\nswarmPermissionsDecide:async(id,allow,remember)=>{f.decisions.push({id,allow,remember});if(f.wait)await f.wait;if(f.fail)return{ok:false,error:'The decision could not be saved.'};const r=f.requests.find(r=>r.id===id);if(!r||r.status!=='pending')return{ok:false,error:'Already answered'};r.status=allow?'approved':'denied';if(allow&&r.kind==='setting')f.values[r.key]=r.value;f.revision++;return{ok:true,snapshot:f.snapshot()}},\nexternalAgentRevoke:async id=>{f.revoked=id;f.connections=[];return{ok:true}},clipboardWriteText:text=>{f.copied=text},\ntrustSaveFolder:async path=>{f.trusted.push(path);return{ok:f.trust}},getSettings:async()=>({}),saveSettings:async()=>true};\nconst policy=await import('/lib/swarm/permission-policy.ts');f.policy=policy;\nconst{SwarmPermissionsSection,SwarmPermissionCenter}=await import('/components/settings/SwarmPermissionsSection.tsx');\nf.root=createRoot(document.getElementById('root'));f.root.render(React.createElement(React.Fragment,null,React.createElement(SwarmPermissionsSection),React.createElement(SwarmPermissionCenter)));\nlet n=0;f.request=(kind='setting',key='cli.mode',value='skip')=>{const r={id:'r'+(++n),kind,key,value,previous:f.values[key],from:'terminal-a',archive:'archive-a',status:'pending',createdAt:Date.now(),target:kind==='storage'?'D:\\\\Projects\\\\Allowed':'',reason:'SECRET_CODE()',payload:{command:'SECRET_CODE()'}};f.requests.unshift(r);f.emit();return r.id};\nf.externalRequest=()=>{f.request('external','external.connections','once');Object.assign(f.requests[0],{clientName:'Outside Codex',workspaceName:'Example workspace',agentName:'Coordinator 1'});f.emit()};\nf.ready=true;\n</script></body></html>";
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const{spawn}=require('node:child_process');
+const repo=path.resolve(__dirname,'..'),artifact=fs.mkdtempSync(path.join(os.tmpdir(),'spale-permissions-ui-'));
+const delay=ms=>new Promise(r=>setTimeout(r,ms));let server,browser,client;const checks=[],errors=[];
+const chrome=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
+async function connect(target){const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});let seq=0;const pending=new Map();
+ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)};
+const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
+return{call,close:()=>ws.close(),eval:async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result?.value}}}
+async function until(exp){for(let n=0;n<120;n++){if(await client.eval(exp))return;await delay(80)}throw Error('Timeout: '+exp+' '+errors.join('\n'))}
+async function check(name,exp){await delay(70);assert.equal(await client.eval(exp),true,name);checks.push(name);console.log('PASS '+name)}
+async function click(selector){await client.eval('document.querySelector('+JSON.stringify(selector)+').click()');await delay(90)}
+async function shot(name){await delay(250);const r=await client.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifact,name+'.png'),Buffer.from(r.data,'base64'))}
+(async()=>{
+ const{createServer}=await import('vite');server=await createServer({configFile:path.join(repo,'vite.renderer.config.ts'),cacheDir:path.join(artifact,'vite-cache'),server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'warn',optimizeDeps:{noDiscovery:true,include:['react','react-dom/client','lucide-react','zustand']},plugins:[{name:'permission-fixture',enforce:'pre',transform(code,id){const p=id.replaceAll('\\','/').split('?')[0];if(p.endsWith('/stores/swarm-store.ts'))return"import{create}from'zustand';export const useSwarmStore=create(()=>({swarms:{one:{agents:[{sessionId:'terminal-a',label:'Coordinator 1'}]}}}));";if(p.endsWith('/stores/settings-store.ts'))return"export const useSettingsStore={getState:()=>({openSettings:()=>{window.f.settingsOpened=true}})}";},configureServer(s){s.middlewares.use(async(req,res,next)=>{if(req.url!='/__permissions.html')return next();res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml(req.url,html.replaceAll('/@fs/D:/SpaleStudio/','/@fs/'+repo.split(path.sep).join('/')+'/')))})}}]});await server.listen();
+ const port=server.httpServer.address().port;const profile=path.join(artifact,'chromium');browser=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+ const portFile=path.join(profile,'DevToolsActivePort');for(let n=0;n<150&&!fs.existsSync(portFile);n++)await delay(100);
+ const debugPort=fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0];const targets=await(await fetch('http://127.0.0.1:'+debugPort+'/json')).json();client=await connect(targets.find(t=>t.type==='page'));
+ await client.call('Runtime.enable');await client.call('Page.enable');await client.call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await client.call('Page.navigate',{url:'http://127.0.0.1:'+port+'/__permissions.html'});await until('window.f?.ready && !!document.querySelector("select") && !document.querySelector("select").disabled');
+ await check('account boundary and mandatory operation review stay visible in Swarm settings',`!!document.querySelector('[data-protection="account-boundary"]')&&!!document.querySelector('[data-protection="operation-review"]')&&document.querySelector('select[id="permission-workspace.trust"]').disabled&&document.querySelector('select[id="permission-workspace.trust"]').value==='ask'`);
+ await check('all permissions appear as settings without code','document.querySelectorAll(".swperm-row").length >= 18 && !document.querySelector("pre")');
+
+ await check('diagnostics is reachable under Swarm permissions and starts off',`document.querySelector('#swarm-permissions select[id="permission-swarm.diagnostics"]').value==='false' && localStorage.getItem('spale.swarm.debug')==='0'`);
+ await client.eval(`f.request('setting','swarm.diagnostics','true')`);
+ await check('agent cannot turn diagnostics on without the Operator',`localStorage.getItem('spale.swarm.debug')==='0' && !!document.querySelector('.swperm-dialog')`);
+ await click('.swperm-deny');
+ await check('denied diagnostics request stays off',`localStorage.getItem('spale.swarm.debug')==='0'`);
+ await client.eval(`(()=>{const el=document.querySelector('select[id="permission-swarm.diagnostics"]');el.value='true';el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+ await check('Operator setting enables runtime diagnostics immediately',`f.values['swarm.diagnostics']==='true' && localStorage.getItem('spale.swarm.debug')==='1'`);
+ await client.eval(`f.fail=true;(()=>{const el=document.querySelector('select[id="permission-swarm.diagnostics"]');el.value='false';el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+ await check('failed save cannot change runtime diagnostics',`f.values['swarm.diagnostics']==='true' && localStorage.getItem('spale.swarm.debug')==='1'`);
+ await client.eval(`f.fail=false;(()=>{const el=document.querySelector('select[id="permission-swarm.diagnostics"]');el.value='false';el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+ await check('Operator can disable runtime diagnostics without restarting',`localStorage.getItem('spale.swarm.debug')==='0'`);
+ await client.eval('f.decisions=[]');
+ await check('incoming-work policy and reminders share Swarm permissions',`document.querySelector('#swarm-permissions select[id="permission-swarm.delivery"]').value==='messages-and-tasks' && document.querySelector('#swarm-permissions select[id="permission-swarm.progressNudges"]').value==='false'`);
+ await client.eval(`(()=>{const el=document.querySelector('select[id="permission-swarm.delivery"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'manual');el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+ await check('Operator can save manual delivery from the existing settings',`f.values['swarm.delivery']==='manual' && document.querySelector('select[id="permission-swarm.delivery"]').value==='manual'`);
+ await client.eval(`(()=>{const el=document.querySelector('select[id="permission-swarm.delivery"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'messages-and-tasks');el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+ await check('Operator can restore event-driven delivery',`f.values['swarm.delivery']==='messages-and-tasks'`);
+ await client.eval(`document.querySelector('select[id="permission-swarm.delivery"]').closest('.swperm-group').scrollIntoView({block:'start'})`);
+ await shot('delivery-settings');
+ await check('delivery choices fit their settings row',`(()=>{const r=document.querySelector('select[id="permission-swarm.delivery"]').getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && document.documentElement.scrollWidth<=innerWidth})()`);
+ await client.eval('window.scrollTo(0,0)');
+
+
+ await check('agent request status belongs to Swarm permissions','document.querySelector("#swarm-permissions .swperm-connection").textContent.includes("Agent requests are ready")');
+ await client.eval('f.available=false;f.emit()');
+ await check('unavailable connection is visible and cannot grant access','document.querySelector(".swperm-connection").textContent.includes("unavailable") && f.decisions.length===0');
+ await shot('settings-unavailable');
+ await client.eval('f.available=true;f.emit()');
+ await client.eval('f.getPermissions=window.spalestudio.swarmPermissionsGet;delete window.spalestudio.swarmPermissionsGet;f.policy.loadSwarmPermissions()');
+ await check('older native bridge shows an actionable error instead of loading forever','document.querySelector("[role=alert]").innerText.includes("Update Studio") && document.querySelector("select").disabled');
+ await client.eval('window.spalestudio.swarmPermissionsGet=f.getPermissions;f.policy.loadSwarmPermissions()');
+ await shot('settings');
+ await client.eval('f.request()');await until('!!document.querySelector(".swperm-dialog")');
+ await shot('dialog');
+ await check('agent request cannot grant itself permission','f.decisions.length===0 && f.values["cli.mode"]==="inherit" && !document.body.innerText.includes("SECRET_CODE")');
+ await client.eval('document.querySelector(".swperm-dialog").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');
+ await check('Enter on opening dialog does not approve','f.decisions.length===0');
+ await click('.swperm-close');
+ await check('Later leaves a pending request with a visible review action','!document.querySelector(".swperm-dialog") && !!document.querySelector(".swperm-review") && f.requests[0].status==="pending"');
+ await click('.swperm-review');await click('.swperm-approve');
+ await check('only explicit approval changes policy','f.decisions.length===1 && f.decisions[0].allow && f.values["cli.mode"]==="skip" && !document.querySelector(".swperm-dialog")');
+ await client.eval('f.request("setting","cli.mode","ask")');await until('!!document.querySelector(".swperm-dialog")');await delay(600);
+ await check('Skip mode never approves a permission change','f.decisions.length===1 && f.requests[0].status==="pending"');
+ await click('.swperm-deny');
+ await check('denial leaves the previous permission unchanged','f.values["cli.mode"]==="skip" && f.requests[0].status==="denied"');
+ await client.eval('f.request("setting","cli.mode","ask");f.wait=new Promise(r=>f.release=r);void 0');await until('!!document.querySelector(".swperm-dialog")');await client.eval('document.querySelector(".swperm-approve").click();document.querySelector(".swperm-approve").click()');
+ await check('double click produces one in-flight decision','f.decisions.length===3 && document.querySelector(".swperm-approve").disabled');
+ await client.eval('f.release();f.wait=null');await until('!document.querySelector(".swperm-dialog")');
+ await client.eval('f.fail=true;f.request("setting","cli.mode","skip")');await until('!!document.querySelector(".swperm-dialog")');await click('.swperm-approve');
+ await client.eval('f.policy.loadSwarmPermissions({background:true})');
+ await check('save failure remains visible through background refresh and grants nothing','f.values["cli.mode"]==="ask" && f.requests[0].status==="pending" && !!document.querySelector(".swperm-dialog [role=alert]")');
+ await client.eval('f.fail=false');await click('.swperm-deny');
+ await client.eval('f.trust=false;f.request("storage","workspace.trust","once")');await until('!!document.querySelector(".swperm-dialog")');await click('.swperm-approve');
+ await check('native storage denial is never turned into approval','f.trusted.length===1 && f.decisions.at(-1).allow===false');
+ await client.eval('f.request("setting","resources.moveToDisk","false")');await until('!!document.querySelector(".swperm-dialog")');
+ await client.call('Emulation.setDeviceMetricsOverride',{width:420,height:760,deviceScaleFactor:1,mobile:false});await shot('dialog-narrow');
+ await check('dialog fits a narrow window','document.querySelector(".swperm-dialog").getBoundingClientRect().right<=420 && document.documentElement.scrollWidth<=420');
+ await click('.swperm-settings-link');
+ await check('settings link preserves the waiting request','f.settingsOpened && f.requests[0].status==="pending" && !document.querySelector(".swperm-dialog")');
+ await client.eval('f.requests=[];f.emit();f.externalRequest()');await until('!!document.querySelector(".swperm-remember")');
+ await client.call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});
+ await shot('external-dialog');
+ await check('external popup identifies the terminal, target and workspace with Yes/No','document.querySelector(".swperm-dialog").innerText.includes("Outside Codex") && document.querySelector(".swperm-dialog").innerText.includes("Example workspace") && document.querySelector(".swperm-approve").textContent.trim()==="Yes" && document.querySelector(".swperm-deny").textContent.trim()==="No"');
+ await check('popup is centered on both axes','(()=>{const r=document.querySelector(".swperm-dialog").getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<2 && Math.abs(r.y+r.height/2-innerHeight/2)<2})()');
+ await check('remember is never preselected','!document.querySelector(".swperm-remember input").checked');
+ await click('.swperm-remember input');await click('.swperm-approve');
+ await check('checked Yes explicitly saves this session choice','f.decisions.at(-1).allow===true && f.decisions.at(-1).remember===true');
+ await client.eval('f.externalRequest()');await until('!!document.querySelector(".swperm-remember")');
+ await check('the next connection starts with an unchecked choice','!document.querySelector(".swperm-remember input").checked');
+ await click('.swperm-remember input');await click('.swperm-deny');
+ await check('checked No explicitly blocks this session connection','f.decisions.at(-1).allow===false && f.decisions.at(-1).remember===true');
+ await client.eval('f.externalRequest()');await until('!!document.querySelector(".swperm-remember")');
+ await client.call('Emulation.setDeviceMetricsOverride',{width:360,height:640,deviceScaleFactor:1,mobile:false});await shot('external-dialog-narrow');
+ await check('external popup and actions fit a 360px window','(()=>{const d=document.querySelector(".swperm-dialog"),r=d.getBoundingClientRect(),b=document.querySelector(".swperm-approve").getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && d.scrollWidth<=d.clientWidth && b.right<=innerWidth && b.bottom<=innerHeight})()');
+ await click('.swperm-close');
+ await client.eval('f.connections=[{id:"outside1",name:"Outside Codex",workspace:"Example workspace",agent:"Coordinator 1",remembered:true,canSend:true}];f.emit()');
+ await click('.swperm-external-tools button');
+ await check('discovery command contains no credentials','f.copied.includes("spale-connect.mjs") && f.copied.endsWith("list") && !/token|secret|key=/i.test(f.copied)');
+ await client.eval('f.connections[0].status="denied";f.emit()');
+ await check('remembered No remains visible and revocable','document.querySelector(".swperm-external-link").innerText.includes("Blocked for this session")');
+ await click('.swperm-external-link button');
+ await check('approved connections can be revoked in Swarm permissions','f.revoked==="outside1" && !document.querySelector(".swperm-external-link")');
+ assert.deepEqual(errors,[]);console.log('Evidence: '+artifact);
+})().catch(e=>{errors.push(e.stack);console.error(e);process.exitCode=1}).finally(async()=>{fs.writeFileSync(path.join(artifact,'results.json'),JSON.stringify({checks,errors},null,2));if(client){await client.call('Browser.close').catch(()=>{});client.close()}else browser?.kill();await server?.close()});

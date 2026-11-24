@@ -1,0 +1,142 @@
+[
+  {
+    "name": "reports_crash_pending",
+    "domain": "reports",
+    "effect": "read",
+    "description": "Read this app profile's pending crash report and exact revision (up to 256 KiB and 200 log lines). This app-wide report-content scope includes private diagnostic log text, across projects. No dump files, credentials or unknown report fields are returned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "reports_crash_pending"
+  },
+  {
+    "name": "reports_crash_save",
+    "domain": "reports",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Save the exact reviewed pending crash report and optional message to a new UUID-named JSON file in the app profile's Reports folder. Local-only; never sends or overwrites a report, and retains the pending report for a separate dismiss action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "reports_crash_save"
+  },
+  {
+    "name": "reports_crash_dismiss",
+    "domain": "reports",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Dismiss only the pending crash report matching the exact reviewed revision. Does not send anything or remove previously saved reports or dump files.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "reports_crash_dismiss"
+  },
+  {
+    "name": "reports_technical_history",
+    "domain": "reports",
+    "effect": "read",
+    "description": "Read a bounded page of the app profile's actual opt-in local technical history and its exact revision, across projects. This contains sanitized lifecycle/geometry metadata, not prompts or terminal contents. Does not enable recording, refresh, upload or export.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "offset",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "reports_technical_history"
+  },
+  {
+    "name": "reports_technical_clear",
+    "domain": "reports",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Clear the actual local technical-history collector and its persisted history only when its exact reviewed revision is unchanged. This is app-wide and irreversible. Preserves the recording preference; no upload or network action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "reports_technical_clear"
+  },
+  {
+    "name": "reports_technical_export",
+    "domain": "reports",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Export the exact reviewed snapshot of actual app-wide local technical history to a new project .json file (at most 4 MiB). Existing parent only, no overwrite, no upload; does not enable or clear recording.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "reports_technical_export"
+  }
+]

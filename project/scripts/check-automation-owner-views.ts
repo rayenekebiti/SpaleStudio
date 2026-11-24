@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {createOwnerController,type OwnerRequest,type OwnerComponent} from '../src/renderer/lib/automation-owner-controller';
+
+async function main(){
+  const storage=new Map<string,string>();
+  Object.assign(globalThis,{localStorage:{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>storage.set(key,value)},window:{spalestudio:{isFloatingWindow:()=>false}}});
+  const {useMediaStore:media}=await import('../src/renderer/stores/media-store');
+  const {createStudyStore}=await import('../src/renderer/stores/study-store');
+  let now=10000,saves=0,notifies=0,tick:(()=>void)|null=null,project:string|null='fixture',active=true,picked:unknown=[];
+  const study=createStudyStore({now:()=>now,storage:null,save:async()=>{saves++;},notify:()=>{notifies++;},sessions:async()=>[],stats:async()=>({todaySessions:0,todayMinutes:0,weekSessions:0,weekMinutes:0,totalSessions:0,totalMinutes:0}),schedule:callback=>{tick=callback;return()=>{tick=null;};}});
+  const controller=createOwnerController({media,study,project:()=>project,pickFiles:async()=>picked,check:async()=>{if(!active)throw Error('Source revoked');},epoch:'fixture-boot'});
+  const request=(component:OwnerComponent,action:string,args:unknown[]=[],revision=controller.snapshot(component).revision):OwnerRequest=>({requestId:'request',panelId:'panel',component,generation:'generation',scope:{projectId:'fixture'},input:{action,args,expectedRevision:revision}});
+  const run=(component:OwnerComponent,action:string,args:unknown[]=[])=>controller.execute(request(component,action,args));
+  let count=0;const check=(name:string,fn:()=>void)=>{fn();console.log('PASS '+name);count++;};
+  const created=await run('playlist','playlistCreate',['Fixture']);const id=created.result as string;
+  check('create mutates the existing owner store and persistence',()=>{assert.equal(media.getState().playlists[0].id,id);assert(storage.get('spalestudio-playlists')?.includes('Fixture'));});
+  await run('playlist','playlistSelect',[id]);await run('playlist','playlistRename',[id,'Renamed']);await run('playlist','playlistPin',[id]);
+  check('selected playlist rename and pin share owner state',()=>{assert.equal(media.getState().activePlaylistId,id);assert.equal(media.getState().playlists[0].name,'Renamed');assert.equal(media.getState().playlists[0].pinned,true);});
+  picked=[{path:'D:/fixture/a.mp3',name:'a',format:'mp3',mediaType:'audio'},{path:'D:/fixture/b.mp3',name:'b',format:'mp3',mediaType:'audio'}];
+  await run('playlist','playlistAddFiles',[id]);await run('playlist','playlistReorder',[id,1,0]);await run('playlist','playlistPlay',[id,0]);
+  check('native picker selection, reorder and playback use one media owner',()=>{assert.equal(media.getState().currentItem?.name,'b');assert.equal(media.getState().queue.length,2);});
+  const stale=request('queue','queueRemove',[0]);media.getState().playNext();await assert.rejects(controller.execute(stale),/owner changed/);count++;
+  check('rejected stale index does not remove a replacement item',()=>assert.equal(media.getState().queue.length,2));
+  const timed=request('queue','queuePlay',[0]);media.getState().setPosition(42);await controller.execute(timed);
+  check('playback progress alone does not stale displayed controls',()=>assert.equal(media.getState().queueIndex,0));
+  await run('queue','queueRemove',[1]);await run('queue','queueClear');await run('playlist','playlistRemove',[id,1]);
+  check('queue and playlist removal mutate exact collections',()=>{assert.equal(media.getState().queue.length,0);assert.equal(media.getState().playlists[0].items.length,1);});
+  await assert.rejects(run('queue','playlistDelete',[id]),/Unsupported queue/);await assert.rejects(run('playlist','playlistPlay',[id,500]),/item changed/);count+=2;
+  active=false;await assert.rejects(run('playlist','playlistAddFiles',[id]),/Source revoked/);count++;active=true;
+  check('expired picker does not add files',()=>assert.equal(media.getState().playlists[0].items.length,1));
+  await run('study-timer','studyConfigure',[{focus:1,autoStart:false,sound:true,label:'Fixture'}]);await run('study-timer','studyFocus');
+  const tickRequest=request('study-timer','studyPause');now+=1000;(tick as unknown as ()=>void)();await controller.execute(tickRequest);
+  check('timer display ticks do not invalidate a pause; one owner timer runs',()=>{assert.equal(study.getState().state,'paused');assert.equal(study.getState().elapsedMs,1000);assert.equal(tick,null);});
+  await run('study-timer','studyResume');now+=59000;(tick as unknown as ()=>void)();await Promise.resolve();
+  check('completion persists and notifies exactly once in the owner',()=>{assert.equal(saves,1);assert.equal(notifies,1);assert.equal(study.getState().mode,'short-break');assert.equal(study.getState().state,'paused');});
+  const old=request('study-timer','studyReset');await run('study-timer','studyConfigure',[{sound:false}]);await assert.rejects(controller.execute(old),/owner changed/);count++;
+  await run('study-timer','studyReset');await run('study-timer','studyStopwatchStart');now+=500;(tick as unknown as ()=>void)();await run('study-timer','studyLap');await run('study-timer','studyStopwatchPause');
+  check('stopwatch and lap controls use existing owner timing',()=>{assert.equal(study.getState().stopwatchMs,500);assert.deepEqual(study.getState().stopwatchLaps,[500]);});
+  await run('study-timer','studyStopwatchReset');project='another';await assert.rejects(run('playlist','playlistDelete',[id]),/project changed/);count++;project='fixture';
+  check('project replacement keeps old playlist intact',()=>assert.equal(media.getState().playlists.length,1));
+  const oldBoot=request('playlist','playlistDelete',[id],'previous-boot:1');await assert.rejects(controller.execute(oldBoot),/owner changed/);count++;await run('playlist','playlistDelete',[id]);
+  check('main reload revision cannot be reused',()=>assert.equal(media.getState().playlists.length,0));
+  console.log(`${count} owner-view protocol checks passed`);
+}
+void main().catch(error=>{console.error(error);process.exitCode=1;});

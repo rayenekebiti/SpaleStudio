@@ -1,0 +1,252 @@
+{
+  "operations": [
+    {
+      "name": "swarm_create",
+      "domain": "swarm",
+      "effect": "mutate",
+      "description": "Create and launch a new Swarm workspace using normal app trust, resource and existing Swarm permission policy. May run agent CLIs and incur provider costs. Never replaces an existing swarm or changes permission settings. Optional bounded project knowledge files and skill rules use the existing wizard staging and briefing flow; plan launch is supported only where the app provider registry permits it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "rootPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "x-project-path": true
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "coordinator",
+                    "builder",
+                    "scout",
+                    "reviewer",
+                    "verifier",
+                    "custom"
+                  ]
+                },
+                "agentType": {
+                  "type": "string",
+                  "enum": [
+                    "codex",
+                    "claude",
+                    "opencode",
+                    "gemini",
+                    "kimi",
+                    "grok",
+                    "antigravity",
+                    "aider",
+                    "cline",
+                    "qwen-coder"
+                  ]
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "effort": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "roleBrief": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 4000
+                },
+                "serviceTier": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "description": "Exact service tier id from swarm_models (e.g. priority named Fast). Independent from effort. Omit to inherit the CLI default."
+                },
+                "launchMode": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "plan"
+                  ],
+                  "description": "Default normal. Plan requires this provider to advertise a plan flag or environment in the app registry; permissions remain unchanged."
+                },
+                "wslPlanId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "label",
+                "role",
+                "agentType",
+                "model"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8,
+            "minItems": 1
+          },
+          "supportingKnowledge": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "x-project-path": true
+            },
+            "description": "Distinct existing files within this Swarm root, at most 8 MiB each. The existing app stages copies as supporting knowledge."
+          },
+          "selectedSkills": {
+            "type": "array",
+            "maxItems": 15,
+            "items": {
+              "type": "string",
+              "enum": [
+                "incremental-commits",
+                "refactor-only",
+                "monorepo-aware",
+                "spec-first",
+                "test-driven",
+                "code-review",
+                "documentation",
+                "security-audit",
+                "dry-principle",
+                "accessibility",
+                "ci-green",
+                "migration-safe",
+                "no-scope-creep",
+                "performance-opt",
+                "root-cause"
+              ]
+            },
+            "description": "Distinct exact built-in skill IDs. Conflicting selections are rejected."
+          },
+          "customSkills": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "workflow",
+                    "quality",
+                    "ops",
+                    "analysis"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 240
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1200
+                }
+              },
+              "required": [
+                "category",
+                "title",
+                "description",
+                "body"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Custom rules receive generated IDs and are automatically selected, as in the Swarm wizard."
+          },
+          "skillOverrides": {
+            "type": "array",
+            "maxItems": 15,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "incremental-commits",
+                    "refactor-only",
+                    "monorepo-aware",
+                    "spec-first",
+                    "test-driven",
+                    "code-review",
+                    "documentation",
+                    "security-audit",
+                    "dry-principle",
+                    "accessibility",
+                    "ci-green",
+                    "migration-safe",
+                    "no-scope-creep",
+                    "performance-opt",
+                    "root-cause"
+                  ]
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1200
+                }
+              },
+              "required": [
+                "id",
+                "body"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Distinct body replacements for selected built-in skills; custom bodies belong in customSkills."
+          }
+        },
+        "required": [
+          "name",
+          "goal",
+          "rootPath",
+          "agents"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "swarm_create",
+      "confirmation": "session-grant"
+    },
+    {
+      "name": "swarm_skill_catalogue",
+      "domain": "swarm",
+      "effect": "read",
+      "description": "Read built-in Swarm skill IDs, bodies, role applicability, conflicts and automation limits. No provider, files or Swarm is launched.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "swarm_skill_catalogue"
+    }
+  ]
+}

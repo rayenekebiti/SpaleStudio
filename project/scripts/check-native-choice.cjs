@@ -1,0 +1,22 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const vm = require('node:vm');
+const esbuild = require('esbuild');
+(async () => {
+  const built = await esbuild.build({ entryPoints: [path.resolve(__dirname, '../src/renderer/lib/native-choice.ts')], bundle: true, write: false, platform: 'node', format: 'cjs' });
+  const module = { exports: {} }; vm.runInNewContext(built.outputFiles[0].text, { module, exports: module.exports });
+  const { parseNativeChoiceScreen: parse, isNativeChoiceInput: input } = module.exports;
+  let passed=0; const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
+  const model = 'Select model\nSwitch between Claude models.\n1. Default\n2. Opus\n› 3. Fable ✓\n… +2 models\n\n◉ xHigh effort ◀/▶ to adjust\n\nEnter to set default · s to use for this session only · Esc to\ncancel\n';
+  check('recognizes the reported wrapped Claude model selector',()=>{const m=parse(model);assert.equal(m.selected,3);assert.equal(m.hiddenCount,2);assert.deepEqual([...m.indices],[1,2,3])});
+  check('no fixed model list or three-option limit',()=>{const m=parse('Select model\n 9. Custom A\n❯ 10. Custom B\n 11. Custom C\nEnter to confirm · Esc to cancel');assert.deepEqual([...m.indices],[9,10,11]);assert.equal(m.selected,10)});
+  check('all digit keys including four five and zero stay native',()=>{for(const n of '0123456789')assert.equal(input(n),true)});
+  check('arrows effort controls Enter Escape and session-only key stay native',()=>{for(const k of ['\x1b[A','\x1b[B','\x1b[C','\x1b[D','\x1bOA','\x1bOB','\r','\x1b','s'])assert.equal(input(k),true)});
+  check('pasted text and bracketed paste never count as a selection',()=>{for(const k of ['new task','12','\x1b[200~4\x1b[201~','\x1b[200~hello\x1b[201~'])assert.equal(input(k),false)});
+  check('menu retained above a new prompt or response is not active',()=>{for(const tail of ['\n❯ ','\n› next message','\nThe answer is ready.','\n```'])assert.equal(parse(model+tail),null)});
+  check('ordinary prose and numbered task lists are not selectors',()=>{for(const screen of ['1. Fix task\n2. Test task','Select model\nModels are available','1. One\n2. Two\nEnter to confirm · Esc to cancel','Select model\nEnter to confirm · Esc to cancel'])assert.equal(parse(screen),null)});
+  check('a title without the current footer does not hold input',()=>assert.equal(parse(model.replace(/Enter to[^]*/,'')),null));
+  check('other native selectors use the same bounded parser',()=>assert.ok(parse('Choose your theme\n> 1) Light\n2) Dark\nEnter to select · Escape to cancel')));
+  check('missing excessive or malformed screens fail closed',()=>{assert.equal(parse(null),null);assert.equal(parse('x'.repeat(32769)),null);assert.equal(parse('Select model\n1. One\n1. Duplicate\nEnter to confirm · Esc to cancel'),null)});
+  console.log(passed+' native-choice checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

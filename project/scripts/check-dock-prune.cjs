@@ -1,0 +1,10 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),ts=require('typescript');
+const source=fs.readFileSync('src/renderer/App.tsx','utf8');
+const begin=source.indexOf('function pruneDeadTerminalTabs('),end=source.indexOf('\n}',begin)+2;
+const code=ts.transpileModule(source.slice(begin,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const ctx={};vm.runInNewContext(code,ctx);
+const tab=id=>({type:'tab',component:'terminal',config:{sessionId:id}});
+const original={global:{},layout:{type:'row',children:[{type:'tabset',selected:1,children:[tab('gone'),tab('live')]},{type:'tabset',children:[tab('failed')]}]},borders:[{type:'border',children:[tab('gone'),tab('live')]}]};
+const before=JSON.stringify(original),next=ctx.pruneDeadTerminalTabs(original,new Set(['live']));
+assert.equal(next.layout.children.length,1);assert.equal(next.layout.children[0].children.length,1);assert.equal(next.layout.children[0].selected,0);assert.equal(next.borders[0].children.length,1);assert.equal(JSON.stringify(original),before);
+console.log('PASS failed terminal tabs removed from FlexLayout root and borders without mutating snapshot');

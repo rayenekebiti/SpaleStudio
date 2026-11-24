@@ -1,0 +1,268 @@
+[
+  {
+    "name": "assist_context",
+    "domain": "assist",
+    "effect": "read",
+    "description": "Inspect SpaleAssist mode, busy state, reviewed context revision and current project file metadata. Its conversation is persisted for the current app account across projects.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "assist_context"
+  },
+  {
+    "name": "assist_read",
+    "domain": "assist",
+    "effect": "read",
+    "description": "Read up to 50 latest messages from this app account-wide SpaleAssist conversation; bounded excerpts, proposal metadata and no automatic actions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_read"
+  },
+  {
+    "name": "assist_edit_read",
+    "domain": "assist",
+    "effect": "read",
+    "description": "Read one proposed edit for an approved project path, capped at 256000 combined before/after characters.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "messageId",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_edit_read"
+  },
+  {
+    "name": "assist_mode",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Set SpaleAssist ask/edit mode at the exact context revision. Does not send a provider request.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "ask",
+            "edit"
+          ]
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_mode",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "assist_send",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Send the message through the existing configured SpaleAssist provider after native approval. Sends the current account-wide conversation and every open code file, all of which must be explicitly listed inside the approved project. No model substitution, automatic edit application or run action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "x-project-path": true
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "paths",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_send",
+    "confirmation": "always"
+  },
+  {
+    "name": "assist_apply",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Apply one proposed change into its existing writable editor buffer after checking exact context revision and unchanged proposal baseline. Does not save or run.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "messageId",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_apply",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "assist_apply_all",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Apply all pending proposals from a message after validating every listed project path and writable unchanged buffer before the first update. Does not save or run.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "x-project-path": true
+          },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "messageId",
+        "paths"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_apply_all",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "assist_discard",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Discard one unapplied project edit proposal at the current context revision; preserves the actual file buffer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "messageId",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_discard",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "assist_clear",
+    "domain": "assist",
+    "effect": "mutate",
+    "description": "Delete this app account-wide persisted SpaleAssist conversation after native approval and exact context check. Refuses during an active provider turn.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "assist_clear",
+    "confirmation": "always"
+  }
+]

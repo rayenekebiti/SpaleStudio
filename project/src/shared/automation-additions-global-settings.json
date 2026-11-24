@@ -1,0 +1,117 @@
+[
+  {
+    "name": "settings_global_git",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Read only six supported values in the primary OS-user global Git configuration, with a revision. This scope affects other repositories. Does not read includes, credentials, helpers or raw configuration.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "settings_global_git"
+  },
+  {
+    "name": "settings_global_git_update",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Review and update selected global Git identity/default preferences in the exact native primary user config. Affects other repositories. Preserves unknown config bytes, executes no hooks/helpers, changes no credentials, and retains original bytes for recovery if publication is interrupted. Allowed keys: user.name, user.email, init.defaultBranch, pull.rebase, push.default, core.autocrlf.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "values": {
+          "type": "object",
+          "properties": {
+            "user.name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "user.email": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "init.defaultBranch": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "pull.rebase": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "push.default": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "core.autocrlf": {
+              "type": "string",
+              "maxLength": 320
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "settings_global_git_update",
+    "confirmation": "always"
+  },
+  {
+    "name": "settings_global_shortcuts",
+    "domain": "settings",
+    "effect": "read",
+    "description": "Read the two existing OS-global SpaleStudio hotkeys and their account-bound revision. No registration or shortcut activation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "settings_global_shortcuts"
+  },
+  {
+    "name": "settings_global_shortcut_update",
+    "domain": "settings",
+    "effect": "mutate",
+    "description": "Review and persist one OS-global app hotkey: openClaudeTerminal or toggleOverlay. Affects key handling outside Studio while Studio runs and persists after Agent Access ends. Empty keys disables the binding. Does not press the shortcut or launch a provider.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string",
+          "enum": [
+            "openClaudeTerminal",
+            "toggleOverlay"
+          ]
+        },
+        "keys": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "id",
+        "keys"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "settings_global_shortcut_update",
+    "confirmation": "always"
+  }
+]

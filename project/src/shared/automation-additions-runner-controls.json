@@ -1,0 +1,415 @@
+{
+  "operations": [
+    {
+      "name": "runner_saved_targets",
+      "domain": "runner",
+      "effect": "read",
+      "description": "List saved RunToolbar file targets inside the approved project, with a full saved-target-array revision. Omits custom command and outside-project entries; no stored environment or command text is returned.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "handler": "runner_saved_targets"
+    },
+    {
+      "name": "runner_saved_target_add",
+      "domain": "runner",
+      "effect": "mutate",
+      "description": "Save one supported file target using the existing native file Run planner, exact file parent cwd and a full-array compare-and-swap. Canonical project scope; refuses duplicate files. Preserves all unrelated targets and does not start a process.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "x-project-path": true
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "filePath",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "runner_saved_target_add",
+      "confirmation": "always"
+    },
+    {
+      "name": "runner_saved_target_remove",
+      "domain": "runner",
+      "effect": "mutate",
+      "description": "Remove one exact saved file target within the approved project after full saved-target-array revision checks. Preserves other/custom targets and does not stop any task.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "runner_saved_target_remove",
+      "confirmation": "always"
+    },
+    {
+      "name": "runner_restart_plan",
+      "domain": "runner",
+      "effect": "read",
+      "description": "Review a fresh supported file/project/Android launch for an existing task with retained source metadata. Binds exact task and native input revisions; returns whether that old task must stop. No raw stored-command replay or editor autosave.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "x-project-path": true
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "file"
+                    ]
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "x-project-path": true
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "run",
+                      "build"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "filePath",
+                  "action"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "project"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "android"
+                    ]
+                  },
+                  "module": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "buildVariant": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "outputType": {
+                    "type": "string",
+                    "enum": [
+                      "apk",
+                      "aab"
+                    ]
+                  },
+                  "cleanBefore": {
+                    "type": "boolean"
+                  },
+                  "rebuildFromScratch": {
+                    "type": "boolean"
+                  },
+                  "useGradleDaemon": {
+                    "type": "boolean"
+                  },
+                  "parallelBuild": {
+                    "type": "boolean"
+                  },
+                  "verboseLogs": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "module",
+                  "buildVariant",
+                  "outputType",
+                  "cleanBefore",
+                  "rebuildFromScratch",
+                  "useGradleDaemon",
+                  "parallelBuild",
+                  "verboseLogs"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "runner_restart_plan"
+    },
+    {
+      "name": "runner_restart",
+      "domain": "runner",
+      "effect": "mutate",
+      "description": "Restart only the reviewed task from its retained supported source, after native confirmation of the fresh command and exact task/input revisions. Refuses dirty editors and unbound legacy/custom tasks. Closes only the old running task and waits for acknowledgement; launches a new ordinary Runner task. If a later launch fails, reports that the old task was stopped. Project scripts may create output or download dependencies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "x-project-path": true
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "file"
+                    ]
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "x-project-path": true
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "run",
+                      "build"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "filePath",
+                  "action"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "project"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "android"
+                    ]
+                  },
+                  "module": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "buildVariant": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "outputType": {
+                    "type": "string",
+                    "enum": [
+                      "apk",
+                      "aab"
+                    ]
+                  },
+                  "cleanBefore": {
+                    "type": "boolean"
+                  },
+                  "rebuildFromScratch": {
+                    "type": "boolean"
+                  },
+                  "useGradleDaemon": {
+                    "type": "boolean"
+                  },
+                  "parallelBuild": {
+                    "type": "boolean"
+                  },
+                  "verboseLogs": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "module",
+                  "buildVariant",
+                  "outputType",
+                  "cleanBefore",
+                  "rebuildFromScratch",
+                  "useGradleDaemon",
+                  "parallelBuild",
+                  "verboseLogs"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "expectedTaskRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "target",
+          "expectedTaskRevision",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "runner_restart",
+      "confirmation": "always"
+    },
+    {
+      "name": "resource_queue_read",
+      "domain": "resources",
+      "effect": "read",
+      "description": "Review one queued main-window launch or exact resident message from its native main/detached terminal owner inside the approved project, after action-time approval to disclose its private command/message. Process, window generation and full immutable payload are bound. Swarm mail credentials remain in native environment only; actual command, permission policy and selected internal access are disclosed. No resource or access policy changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "resource_queue_read",
+      "confirmation": "always"
+    },
+    {
+      "name": "resource_queue_start",
+      "domain": "resources",
+      "effect": "mutate",
+      "description": "Admit exactly the reviewed queued launch or resident-message intent, bound to its generation, payload and native delivery lease. Capacity, process identity, trust and existing provider permissions still apply; no queue policy or persistent access changes. Returns admitted:false while capacity is unavailable. Legacy unwitnessed requests, WSL launch recipes and unsupported private overrides remain unavailable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "handler": "resource_queue_start",
+      "confirmation": "always"
+    }
+  ]
+}

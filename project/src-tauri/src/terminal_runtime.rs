@@ -1,0 +1,578 @@
+use std::collections::{HashMap};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity { pub cli: String, pub process: String }
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Remote {
+    pub kind: &'static str,
+    pub process_id: String,
+    pub host: Option<String>,
+    pub user: Option<String>,
+    pub port: Option<u16>,
+    pub address: Option<String>,
+}
+#[derive(Clone, Debug)]
+pub struct Process {
+    pub pid: u32, pub parent: u32, pub generation: Option<u64>,
+    pub cli: Option<String>, pub shell: bool, pub uncertain: bool,
+    pub remote: Option<Remote>,
+}
+#[derive(Clone, Default)]
+pub struct Processes { pub complete: bool, pub rows: Vec<Process> }
+#[derive(Clone, Default, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub state: &'static str,
+    pub cli_id: Option<String>,
+    pub process_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Option<Remote>>,
+}
+impl State {
+    fn plain(state: &'static str) -> Self { Self { state, ..Default::default() } }
+    fn agent(i: &Identity) -> Self { Self { state:"agent", cli_id:Some(i.cli.clone()),process_id:Some(i.process.clone()),remote:None } }
+}
+#[derive(Default)]
+pub struct Tracker { current: Option<Identity>, observed_agent: bool, invalid_history: bool, invalid_saved_history: bool, pub last: Option<State> }
+impl Tracker {
+    pub fn history_valid(&self) -> bool { !self.invalid_history }
+    pub fn current_cli(&self) -> Option<&str> { self.current.as_ref().map(|i| i.cli.as_str()) }
+    pub fn saved_history_valid(&self) -> bool { !self.invalid_saved_history }
+    pub fn invalidate_history(&mut self) { self.invalid_history = true; self.invalid_saved_history = true; }
+    pub fn observe(&mut self, root: Option<u32>, ended: bool, expected: Option<&str>, processes: &Processes) -> State {
+        let mut next = if ended { State::plain("ended") } else {
+            self.classify(root, expected, processes)
+        };
+        next.remote = if ended || next.state=="agent" { Some(None) } else { typed_remote(root, processes) };
+        self.last = Some(next.clone());
+        next
+    }
+    fn classify(&mut self, root: Option<u32>, expected: Option<&str>, processes: &Processes) -> State {
+        if !processes.complete { return State::plain("unknown"); }
+        let Some(root) = root else { return State::plain("unknown"); };
+        let Some(root_process) = processes.rows.iter().find(|p|p.pid==root) else { return State::plain("unknown"); };
+        if root_process.generation.is_none() { return State::plain("unknown"); }
+        let depths = descendants(&processes.rows, &[root]);
+        let mut candidates = Vec::new();
+        let mut uncertain = false;
+        let mut uncertain_depth = usize::MAX;
+        for p in &processes.rows {
+            let Some(depth) = depths.get(&p.pid) else { continue; };
+            uncertain |= p.uncertain;
+            if p.uncertain { uncertain_depth=uncertain_depth.min(*depth); }
+            if let Some(cli) = &p.cli {
+                let Some(generation) = p.generation else { uncertain=true; continue; };
+                candidates.push((*depth,Identity { cli:cli.clone(),process:format!("{}:{}",p.pid,generation) }));
+            }
+        }
+        if let Some(current) = &self.current {
+            if candidates.iter().any(|(_,i)|i==current) { return State::agent(current); }
+        }
+        candidates.sort_by_key(|(depth,_)|*depth);
+        if let Some((depth,next)) = candidates.first() {
+            if uncertain_depth <= *depth || candidates.iter().filter(|(d,_)|d==depth).count()!=1 { return State::plain("unknown"); }
+            if self.current.as_ref().is_some_and(|old| old!=next)
+                || (self.observed_agent && self.current.is_none())
+                || expected != Some(next.cli.as_str()) { self.invalidate_history(); }
+            self.current=Some(next.clone()); self.observed_agent=true;
+            return State::agent(next);
+        }
+        if uncertain || !root_process.shell { return State::plain("unknown"); }
+        if expected.is_some() && !self.observed_agent { return State::plain("unknown"); }
+        if self.current.take().is_some() { self.invalid_history=true; }
+        State { state:"shell", cli_id:None, process_id:root_process.generation.map(|generation|format!("{root}:{generation}")),remote:None }
+    }
+}
+
+fn typed_remote(root: Option<u32>, processes: &Processes) -> Option<Option<Remote>> {
+    if !processes.complete { return None; }
+    let root = root?;
+    processes.rows.iter().find(|p|p.pid==root)?.generation?;
+    let depths = descendants(&processes.rows, &[root]);
+    let by_pid: HashMap<u32,&Process> = processes.rows.iter().map(|p|(p.pid,p)).collect();
+    let typed = |p: &Process| {
+        let mut at = p;
+        for _ in 0..64 {
+            if at.pid==root { return true; }
+            let Some(parent) = by_pid.get(&at.parent).copied().filter(|parent|parent.shell && depths.contains_key(&parent.pid)) else { return false; };
+            at = parent;
+        }
+        false
+    };
+    Some(processes.rows.iter()
+        .filter(|p|p.remote.is_some() && depths.contains_key(&p.pid) && typed(p))
+        .min_by_key(|p|depths[&p.pid]).and_then(|p|p.remote.clone()))
+}
+
+fn descendants(rows: &[Process], roots: &[u32]) -> HashMap<u32,usize> {
+    let generations: HashMap<_,_> = rows.iter().filter_map(|p|p.generation.map(|g|(p.pid,g))).collect();
+    let mut children: HashMap<u32,Vec<u32>>=HashMap::new();
+    for p in rows {
+        let stale=p.generation.zip(generations.get(&p.parent).copied())
+            .is_some_and(|(child,parent)|child<parent);
+        if p.parent!=p.pid && !stale { children.entry(p.parent).or_default().push(p.pid); }
+    }
+    let mut depths=HashMap::new();
+    let mut queue: Vec<_>=roots.iter().map(|pid|(*pid,0)).collect();
+    while let Some((pid,depth))=queue.pop() {
+        if depths.contains_key(&pid) { continue; }
+        depths.insert(pid,depth);
+        if let Some(ids)=children.get(&pid) { queue.extend(ids.iter().map(|id|(*id,depth+1))); }
+    }
+    depths
+}
+
+fn binary(name: &str) -> Option<&'static str> {
+    let name=name.rsplit(['/', '\\']).next().unwrap_or("");
+    let name=name.strip_suffix(".exe").unwrap_or(name);
+    match name {
+        "claude"=>Some("claude"), "codex"=>Some("codex"), "opencode"=>Some("opencode"),
+        "kimi"=>Some("kimi"), "grok"=>Some("grok-build"), "agy"=>Some("antigravity"),
+        "gemini"=>Some("gemini"), "aider"=>Some("aider"), "cline"=>Some("cline"),
+        "qwen"|"qwen-coder"=>Some("qwen-coder"), "cursor-agent"=>Some("cursor"),
+        "droid"=>Some("droid"), "copilot"=>Some("copilot"), _=>None,
+    }
+}
+fn shell(name: &str) -> bool {
+    matches!(name,"cmd.exe"|"powershell.exe"|"pwsh.exe"|"bash.exe"|"sh.exe"|"cmd"|"powershell"|"pwsh"|"bash"|"sh"|"zsh"|"fish")
+}
+fn wrapper(name: &str) -> bool { matches!(name,"node.exe"|"node"|"python.exe"|"python3.exe"|"python"|"python3"|"uv.exe"|"uv") }
+
+fn wrapper_cli(name: &str, line: &str) -> Option<&'static str> {
+    let args=command_words(line)?;
+    if name.starts_with("python") && args.get(1).map(String::as_str)==Some("-m") {
+        return match args.get(2)?.as_str() { "kimi_cli"=>Some("kimi"),"aider"=>Some("aider"),_=>None };
+    }
+    if !name.starts_with("node") { return None; }
+    let script=args.get(1)?.replace('\\',"/").to_ascii_lowercase();
+    if script.starts_with('-') { return None; }
+    [
+        ("/@anthropic-ai/claude-code/cli.js","claude"),
+        ("/@openai/codex/bin/codex.js","codex"),
+        ("/opencode-ai/bin/opencode","opencode"),
+        ("/@google/gemini-cli/dist/index.js","gemini"),
+        ("/@qwen-code/qwen-code/dist/index.js","qwen-coder"),
+        ("/@cline/cli/dist/index.js","cline"),
+        ("/cline/bin/cline","cline"),
+        ("/@qwen-code/qwen-code/cli-entry.js","qwen-coder"),
+        ("/@github/copilot/index.js","copilot"),
+        ("/@vibe-kit/grok-cli/dist/index.js","grok-build"),
+    ].iter().find_map(|(suffix,cli)|script.ends_with(suffix).then_some(*cli))
+}
+fn command_words(line: &str) -> Option<Vec<String>> { words(line, 4) }
+fn words(line: &str, most: usize) -> Option<Vec<String>> {
+    if line.len()>65_536 { return None; }
+    let mut words=Vec::new(); let mut word=String::new(); let mut quoted=false;
+    for ch in line.chars() {
+        if ch=='"' { quoted=!quoted; }
+        else if ch.is_whitespace() && !quoted { if !word.is_empty() { words.push(std::mem::take(&mut word)); if words.len()>=most { return Some(words); } } }
+        else { word.push(ch); }
+    }
+    if quoted { return None; }
+    if !word.is_empty() { words.push(word); }
+    Some(words)
+}
+
+fn ssh(name: &str) -> bool { matches!(name,"ssh.exe"|"ssh") }
+
+fn ssh_remote(line: &str) -> Option<Remote> {
+    const TAKES_VALUE: &str = "bceilmopBDEFIJLOPQRSwW";
+    let words=words(line, 256)?;
+    let mut remote=Remote { kind:"ssh", ..Default::default() };
+    let mut at=1;
+    while at<words.len() {
+        let word=&words[at]; at+=1;
+        let Some(flags)=word.strip_prefix('-').filter(|flags|!flags.is_empty()) else {
+            if remote.host.is_some() { break; }
+            ssh_destination(&mut remote,word)?; continue;
+        };
+        if flags=="-" { if remote.host.is_none() { ssh_destination(&mut remote,words.get(at)?)?; } break; }
+        for (index,flag) in flags.char_indices() {
+            if !TAKES_VALUE.contains(flag) { continue; }
+            let attached=&flags[index+flag.len_utf8()..];
+            let value=if attached.is_empty() { at+=1; words.get(at-1).cloned()? } else { attached.to_string() };
+            match flag {
+                'l' => { remote.user.get_or_insert(value); }
+                'p' => { if remote.port.is_none() { remote.port=value.parse().ok(); } }
+                'o' => if let Some((key,value))=value.split_once(['=',' ']) {
+                    let value=value.trim().to_string();
+                    if key.eq_ignore_ascii_case("user") { remote.user.get_or_insert(value); }
+                    else if key.eq_ignore_ascii_case("port") && remote.port.is_none() { remote.port=value.parse().ok(); }
+                },
+                _ => {}
+            }
+            break;
+        }
+    }
+    remote.host.as_ref()?;
+    let plain=|text:&str| text.len()<=64 && !text.chars().any(|c|c.is_control()||c.is_whitespace());
+    remote.user=remote.user.filter(|user|!user.is_empty() && plain(user));
+    Some(remote)
+}
+fn ssh_destination(remote: &mut Remote, word: &str) -> Option<()> {
+    let mut rest=word.strip_prefix("ssh://").unwrap_or(word);
+    let uri=rest.len()!=word.len();
+    if let Some((user,host))=rest.rsplit_once('@') { remote.user.get_or_insert(user.to_string()); rest=host; }
+    if uri {
+        rest=rest.split('/').next().unwrap_or(rest);
+        let (host,port)=match rest.strip_prefix('[').and_then(|inner|inner.split_once(']')) {
+            Some((host,after)) => (host,after.strip_prefix(':')),
+            None => match rest.rsplit_once(':') { Some((host,port)) if !host.contains(':') => (host,Some(port)), _ => (rest,None) },
+        };
+        if remote.port.is_none() { remote.port=port.and_then(|port|port.parse().ok()); }
+        rest=host;
+    }
+    if rest.is_empty() || rest.len()>255 || rest.chars().any(|c|c.is_control()||c.is_whitespace()) { return None; }
+    remote.host=Some(rest.to_string());
+    Some(())
+}
+
+pub fn capture(roots: &[u32]) -> Processes {
+    type Cache=Option<(Instant,Vec<u32>,Processes)>;
+    static CACHE: OnceLock<Mutex<Cache>>=OnceLock::new();
+    let mut roots=roots.to_vec(); roots.sort_unstable(); roots.dedup();
+    let mut cache=CACHE.get_or_init(||Mutex::new(None)).lock().unwrap_or_else(|e|e.into_inner());
+    if let Some((at,old,value))=&*cache { if old==&roots && at.elapsed()<Duration::from_millis(400) { return value.clone(); } }
+    let value=platform_capture(&roots);
+    *cache=Some((Instant::now(),roots,value.clone())); value
+}
+pub(crate) fn capture_for_input(roots: &[u32]) -> Processes { platform_capture(roots) }
+
+#[cfg(windows)]
+pub fn process_generation(pid:u32)->Option<u64> {
+    use windows::Win32::Foundation::{CloseHandle,FILETIME};
+    use windows::Win32::System::Threading::{OpenProcess,GetProcessTimes,PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let handle=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid).ok()?;
+        let(mut created,mut exit,mut kernel,mut user)=(FILETIME::default(),FILETIME::default(),FILETIME::default(),FILETIME::default());
+        let ok=GetProcessTimes(handle,&mut created,&mut exit,&mut kernel,&mut user).is_ok();
+        let _=CloseHandle(handle);
+        ok.then_some(((created.dwHighDateTime as u64)<<32)|created.dwLowDateTime as u64)
+    }
+}
+#[cfg(not(windows))]
+pub fn process_generation(_pid:u32)->Option<u64> { None }
+
+#[cfg(not(windows))]
+fn platform_capture(_roots:&[u32])->Processes { Processes::default() }
+
+#[cfg(windows)]
+fn platform_capture(roots:&[u32])->Processes {
+    use windows::Win32::Foundation::{CloseHandle,GetLastError,ERROR_NO_MORE_FILES,FILETIME,HANDLE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot,Process32FirstW,Process32NextW,PROCESSENTRY32W,TH32CS_SNAPPROCESS};
+    use windows::Win32::System::Threading::{OpenProcess,GetProcessTimes,PROCESS_QUERY_LIMITED_INFORMATION};
+    use std::ffi::c_void;
+    #[link(name="ntdll")]
+    extern "system" { fn NtQueryInformationProcess(process:isize,class:u32,info:*mut c_void,len:u32,ret_len:*mut u32)->i32; }
+    #[repr(C)] struct Unicode { length:u16, max:u16, data:*const u16 }
+    unsafe fn command_line(handle:HANDLE)->Option<String> {
+        let mut needed=0;
+        let _=NtQueryInformationProcess(handle.0 as isize,60,std::ptr::null_mut(),0,&mut needed);
+        if needed==0 || needed>65_536 { return None; }
+        let mut buffer=vec![0usize; (needed as usize + std::mem::size_of::<usize>()-1)/std::mem::size_of::<usize>()];
+        if NtQueryInformationProcess(handle.0 as isize,60,buffer.as_mut_ptr().cast(),needed,&mut needed)<0 { return None; }
+        let value=&*buffer.as_ptr().cast::<Unicode>();
+        let start=buffer.as_ptr() as usize; let end=start+buffer.len()*std::mem::size_of::<usize>();
+        let ptr=value.data as usize; let len=value.length as usize;
+        if len%2!=0 || ptr<start || ptr.checked_add(len).is_none_or(|n|n>end) { return None; }
+        String::from_utf16(std::slice::from_raw_parts(value.data,len/2)).ok()
+    }
+    let mut names=HashMap::new(); let mut rows=Vec::new();
+    unsafe {
+        let Ok(snapshot)=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0) else { return Processes::default(); };
+        let mut entry=PROCESSENTRY32W { dwSize:std::mem::size_of::<PROCESSENTRY32W>() as u32,..Default::default() };
+        if Process32FirstW(snapshot,&mut entry).is_err() { let _=CloseHandle(snapshot); return Processes::default(); }
+        let complete=loop {
+            let end=entry.szExeFile.iter().position(|c|*c==0).unwrap_or(entry.szExeFile.len());
+            let name=String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
+            names.insert(entry.th32ProcessID,name);
+            rows.push(Process {pid:entry.th32ProcessID,parent:entry.th32ParentProcessID,generation:None,cli:None,shell:false,uncertain:false,remote:None});
+            if rows.len()>=32_768 { break false; }
+            if Process32NextW(snapshot,&mut entry).is_err() { break GetLastError()==ERROR_NO_MORE_FILES; }
+        };
+        let _=CloseHandle(snapshot);
+        if !complete { return Processes::default(); }
+        let owned=descendants(&rows,roots);
+        if owned.len()>4096 { return Processes::default(); }
+        rows.retain(|p|owned.contains_key(&p.pid));
+        for p in &mut rows {
+            let name=&names[&p.pid]; p.shell=shell(name); p.cli=binary(name).map(str::to_string);
+            p.uncertain=wrapper(name) || matches!(name.as_str(),"wsl.exe"|"wslhost.exe");
+            let Ok(handle)=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,p.pid) else { p.uncertain=true; continue; };
+            let(mut created,mut exit,mut kernel,mut user)=(FILETIME::default(),FILETIME::default(),FILETIME::default(),FILETIME::default());
+            if GetProcessTimes(handle,&mut created,&mut exit,&mut kernel,&mut user).is_ok() {
+                p.generation=Some(((created.dwHighDateTime as u64)<<32)|created.dwLowDateTime as u64);
+            } else { p.uncertain=true; }
+            if wrapper(name) { if let Some(line)=command_line(handle) { p.cli=wrapper_cli(name,&line).map(str::to_string); if p.cli.is_some() { p.uncertain=false; } } }
+            if ssh(name) {
+                if let Some(generation)=p.generation {
+                    let mut remote=command_line(handle).and_then(|line|ssh_remote(&line)).unwrap_or(Remote { kind:"ssh", ..Default::default() });
+                    remote.process_id=format!("{}:{}",p.pid,generation);
+                    remote.address=ssh_peer(p.pid,generation,remote.port);
+                    p.remote=Some(remote);
+                }
+            }
+            let _=CloseHandle(handle);
+        }
+    }
+    Processes {complete:true,rows}
+}
+
+#[cfg(windows)]
+fn ssh_peer(pid:u32,generation:u64,port:Option<u16>)->Option<String> {
+    static FOUND: OnceLock<Mutex<HashMap<(u32,u64),String>>>=OnceLock::new();
+    let mut found=FOUND.get_or_init(Default::default).lock().unwrap_or_else(|e|e.into_inner());
+    if let Some(address)=found.get(&(pid,generation)) { return Some(address.clone()); }
+    let address=tcp_peer(pid,port)?;
+    if found.len()>=64 { found.clear(); }
+    found.insert((pid,generation),address.clone());
+    Some(address)
+}
+
+#[cfg(windows)]
+const TCP_ESTABLISHED:u32=5;
+#[cfg(windows)]
+unsafe fn tcp_table(family:u32)->Option<Vec<u32>> {
+    use std::ffi::c_void;
+    #[link(name="iphlpapi")]
+    extern "system" { fn GetExtendedTcpTable(table:*mut c_void,size:*mut u32,order:i32,family:u32,class:u32,reserved:u32)->u32; }
+    const OWNER_PID_CONNECTIONS:u32=4; const TOO_SMALL:u32=122;
+    let mut size=0u32;
+    GetExtendedTcpTable(std::ptr::null_mut(),&mut size,0,family,OWNER_PID_CONNECTIONS,0);
+    for _ in 0..3 {
+        if size==0 || size>16*1024*1024 { return None; }
+        let mut words=vec![0u32;(size as usize+3)/4];
+        match GetExtendedTcpTable(words.as_mut_ptr().cast(),&mut size,0,family,OWNER_PID_CONNECTIONS,0) {
+            0 => return Some(words),
+            TOO_SMALL => continue,
+            _ => return None,
+        }
+    }
+    None
+}
+#[cfg(windows)]
+fn tcp_rows(words:&[u32],width:usize)->impl Iterator<Item=&[u32]> {
+    let count=words.first().copied().unwrap_or(0) as usize;
+    words.get(1..).unwrap_or(&[]).chunks_exact(width).take(count)
+}
+
+#[cfg(windows)]
+pub fn local_port_owner(local_port:u16)->Option<u32> {
+    let port_of=|word:u32| u16::from_be(word as u16);
+    if let Some(words)=unsafe { tcp_table(2) } {
+        if let Some(row)=tcp_rows(&words,6).find(|row|row[0]==TCP_ESTABLISHED && port_of(row[2])==local_port) { return Some(row[5]); }
+    }
+    if let Some(words)=unsafe { tcp_table(23) } {
+        if let Some(row)=tcp_rows(&words,14).find(|row|row[12]==TCP_ESTABLISHED && port_of(row[5])==local_port) { return Some(row[13]); }
+    }
+    None
+}
+#[cfg(not(windows))]
+pub fn local_port_owner(_local_port:u16)->Option<u32> { None }
+
+#[cfg(windows)]
+fn tcp_peer(pid:u32,port:Option<u16>)->Option<String> {
+    use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
+    const ESTABLISHED:u32=TCP_ESTABLISHED;
+    let (table,rows)=(|family| unsafe { tcp_table(family) },tcp_rows);
+    let port_of=|word:u32| u16::from_be(word as u16);
+    let mut peers: Vec<(IpAddr,u16)>=Vec::new();
+    if let Some(words)=table(2) {
+        for row in rows(&words,6) {
+            if row[0]==ESTABLISHED && row[5]==pid { peers.push((IpAddr::V4(Ipv4Addr::from(row[3].to_ne_bytes())),port_of(row[4]))); }
+        }
+    }
+    if let Some(words)=table(23) {
+        for row in rows(&words,14) {
+            if row[12]!=ESTABLISHED || row[13]!=pid { continue; }
+            let mut address=[0u8;16];
+            for (index,word) in row[6..10].iter().enumerate() { address[index*4..index*4+4].copy_from_slice(&word.to_ne_bytes()); }
+            peers.push((IpAddr::V6(Ipv6Addr::from(address)),port_of(row[11])));
+        }
+    }
+    let wanted=port.unwrap_or(22);
+    peers.iter().find(|(_,port)|*port==wanted)
+        .or_else(||peers.iter().find(|(address,_)|!address.is_loopback()))
+        .or(peers.first()).map(|(address,_)|address.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn p(pid:u32,parent:u32,cli:Option<&str>)->Process { Process {pid,parent,generation:Some(100+pid as u64),cli:cli.map(str::to_string),shell:cli.is_none(),uncertain:false,remote:None} }
+    fn ssh_at(pid:u32,parent:u32,host:&str)->Process {
+        let mut process=p(pid,parent,None); process.shell=false;
+        process.remote=Some(Remote { kind:"ssh",process_id:format!("{pid}:{}",100+pid),host:Some(host.into()),..Default::default() });
+        process
+    }
+    fn remote_host(state:&State)->Option<Option<String>> { state.remote.as_ref().map(|remote|remote.as_ref().and_then(|remote|remote.host.clone())) }
+    #[test] fn ssh_line_keeps_only_destination_user_and_port() {
+        let r=ssh_remote("ssh alex@100.64.10.30").unwrap();
+        assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(Some("alex"),Some("100.64.10.30"),None));
+        let r=ssh_remote(r#""C:\Windows\System32\OpenSSH\ssh.exe" -i "C:\Users\me\my key" -p 2222 -o StrictHostKeyChecking=no example-pc claude --resume"#).unwrap();
+        assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(None,Some("example-pc"),Some(2222)));
+        let r=ssh_remote("ssh example-pc -l root -p22 ls -l other@elsewhere").unwrap();
+        assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(Some("root"),Some("example-pc"),Some(22)));
+        assert_eq!(ssh_remote("ssh -l first second@box").unwrap().user.as_deref(),Some("first"));
+        assert_eq!(ssh_remote("ssh second@box -l later").unwrap().user.as_deref(),Some("second"));
+        let r=ssh_remote("ssh -tt -vvAp 2200 -o User=deploy -J jump.example box").unwrap();
+        assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(Some("deploy"),Some("box"),Some(2200)));
+        let r=ssh_remote("ssh ssh://me@[fe80::1]:2022/").unwrap();
+        assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(Some("me"),Some("fe80::1"),Some(2022)));
+        assert_eq!(ssh_remote("ssh me@fe80::1").unwrap().host.as_deref(),Some("fe80::1"));
+        assert_eq!(ssh_remote("ssh -- box").unwrap().host.as_deref(),Some("box"));
+        assert!(ssh_remote("ssh -V").is_none());
+        assert!(ssh_remote("ssh -p").is_none());
+        assert!(ssh_remote(r#"ssh "unterminated"#).is_none());
+    }
+    #[test] fn typed_ssh_makes_the_shell_remote_and_its_end_makes_it_local() {
+        let mut t=Tracker::default();
+        let there=t.observe(Some(1),false,None,&ps(vec![p(1,0,None),ssh_at(2,1,"example-pc")]));
+        assert_eq!(there.state,"shell");
+        assert_eq!(remote_host(&there),Some(Some("example-pc".into())));
+        let back=t.observe(Some(1),false,None,&ps(vec![p(1,0,None)]));
+        assert_eq!(remote_host(&back),Some(None));
+        let nested=t.observe(Some(1),false,None,&ps(vec![p(1,0,None),p(2,1,None),ssh_at(3,2,"example-pc")]));
+        assert_eq!(remote_host(&nested),Some(Some("example-pc".into())));
+    }
+    #[test] fn ssh_started_by_a_program_is_not_the_tile() {
+        let mut git=p(2,1,None); git.shell=false;
+        let state=Tracker::default().observe(Some(1),false,None,&ps(vec![p(1,0,None),git,ssh_at(3,2,"github.com")]));
+        assert_eq!(remote_host(&state),Some(None));
+        let state=Tracker::default().observe(Some(1),false,None,&ps(vec![p(1,0,None),p(2,1,Some("claude")),p(3,2,None),ssh_at(4,3,"example-pc")]));
+        assert_eq!(state.state,"agent");
+        assert_eq!(remote_host(&state),Some(None));
+    }
+    #[test] fn a_scan_that_could_not_tell_says_nothing_about_ssh() {
+        let mut t=Tracker::default();
+        t.observe(Some(1),false,None,&ps(vec![p(1,0,None),ssh_at(2,1,"example-pc")]));
+        assert_eq!(t.observe(Some(1),false,None,&Processes::default()).remote,None);
+        assert_eq!(t.observe(Some(1),true,None,&Processes::default()).remote,Some(None));
+    }
+    #[cfg(windows)]
+    #[test] fn the_far_end_of_a_connection_is_read_from_the_system() {
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port=listener.local_addr().unwrap().port();
+        let _client=std::net::TcpStream::connect(("127.0.0.1",port)).unwrap();
+        let _served=listener.accept().unwrap();
+        assert_eq!(tcp_peer(std::process::id(),Some(port)).as_deref(),Some("127.0.0.1"));
+        assert_eq!(tcp_peer(0xFFFF_FFF0,Some(port)),None);
+    }
+    #[cfg(windows)]
+    #[test] fn the_process_a_connection_leaves_from_is_found_by_its_port() {
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client=std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let _served=listener.accept().unwrap();
+        assert_eq!(local_port_owner(client.local_addr().unwrap().port()),Some(std::process::id()));
+    }
+    fn ps(rows:Vec<Process>)->Processes { Processes {complete:true,rows} }
+    #[test] fn delayed_start_and_failed_query_never_demote() {
+        let mut t=Tracker::default(); let shell=ps(vec![p(1,0,None)]);
+        assert_eq!(t.observe(Some(1),false,Some("claude"),&shell).state,"unknown");
+        assert_eq!(t.observe(Some(1),false,None,&Processes::default()).state,"unknown");
+        assert_eq!(t.observe(Some(1),true,Some("claude"),&Processes::default()).state,"ended");
+    }
+    #[test] fn task_interrupt_keeps_process_then_exit_returns_shell_and_changes_identity() {
+        let mut t=Tracker::default(); let running=ps(vec![p(1,0,None),p(2,1,Some("claude"))]);
+        let first=t.observe(Some(1),false,Some("claude"),&running);
+        assert_eq!(first.state,"agent"); assert!(t.history_valid());
+        assert_eq!(t.observe(Some(1),false,Some("claude"),&running).process_id,first.process_id);
+        assert_eq!(t.observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None)])).state,"shell");
+        assert!(!t.history_valid());
+        assert_eq!(t.last.as_ref().unwrap().process_id.as_deref(),Some("1:101"));
+        let next=t.observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None),p(3,1,Some("codex"))]));
+        assert_eq!(next.cli_id.as_deref(),Some("codex")); assert_ne!(next.process_id,first.process_id);
+    }
+    #[test] fn completed_cli_keeps_saved_conversation_until_a_replacement_is_observed() {
+        let mut t=Tracker::default();
+        let running=ps(vec![p(1,0,None),p(2,1,Some("claude"))]);
+        t.observe(Some(1),false,Some("claude"),&running);
+        let shell=ps(vec![p(1,0,None)]);
+        assert_eq!(t.observe(Some(1),false,Some("claude"),&shell).state,"shell");
+        assert!(!t.history_valid(),"the shell must not accept input as the old agent");
+        assert!(t.saved_history_valid(),"a normal CLI exit must remain resumable");
+        t.observe(Some(1),false,Some("claude"),&Processes::default());
+        t.observe(Some(1),false,Some("claude"),&shell);
+        assert!(t.saved_history_valid(),"later shell observations must not erase resume");
+        let replacement=ps(vec![p(1,0,None),p(3,1,Some("claude"))]);
+        t.observe(Some(1),false,Some("claude"),&replacement);
+        assert!(!t.saved_history_valid(),"even the same provider's new run cannot inherit it");
+    }
+    #[test] fn conflicting_identity_disables_saved_resume_even_without_a_process_observation() {
+        let mut t=Tracker::default();t.invalidate_history();
+        assert!(!t.history_valid());assert!(!t.saved_history_valid());
+        t.observe(Some(1),true,Some("claude"),&Processes::default());
+        assert!(!t.saved_history_valid());
+    }
+    #[test] fn same_provider_new_generation_does_not_bind_old_conversation() {
+        let mut t=Tracker::default();let mut process=p(2,1,Some("claude"));
+        t.observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None),process.clone()]));
+        process.generation=Some(999);
+        t.observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None),process]));
+        assert!(!t.history_valid());
+    }
+    #[test] fn outer_agent_wins_nested_tools_but_parallel_candidates_are_unknown() {
+        let mut t=Tracker::default();
+        let s=t.observe(Some(1),false,None,&ps(vec![p(1,0,None),p(2,1,Some("claude")),p(3,2,Some("codex"))]));
+        assert_eq!(s.cli_id.as_deref(),Some("claude"));
+        let mut other=Tracker::default();
+        assert_eq!(other.observe(Some(1),false,None,&ps(vec![p(1,0,None),p(2,1,Some("claude")),p(3,1,Some("codex"))])).state,"unknown");
+    }
+    #[test] fn first_manual_cli_in_plain_shell_has_no_launch_conversation_binding() {
+        let mut t=Tracker::default();
+        let next=t.observe(Some(1),false,None,&ps(vec![p(1,0,None),p(2,1,Some("claude"))]));
+        assert_eq!(next.cli_id.as_deref(),Some("claude"));assert!(!t.history_valid());
+    }
+    #[test] fn reused_parent_pid_never_adopts_an_older_unrelated_agent() {
+        let mut t=Tracker::default();let mut root=p(10,0,None);root.generation=Some(500);
+        let mut orphan=p(11,10,Some("claude"));orphan.generation=Some(100);
+        assert_eq!(t.observe(Some(10),false,None,&ps(vec![root,orphan])).state,"shell");
+    }
+    #[test] fn uncertain_outer_wrapper_blocks_new_nested_candidate() {
+        let mut t=Tracker::default();let mut node=p(2,1,None);node.shell=false;node.uncertain=true;
+        assert_eq!(t.observe(Some(1),false,None,&ps(vec![p(1,0,None),node,p(3,2,Some("codex"))])).state,"unknown");
+    }
+    #[test] fn reused_pid_stale_branch_does_not_hide_live_opencode() {
+        let mut root=p(10,0,None);root.generation=Some(500);
+        let mut stale=p(11,10,None);stale.generation=Some(100);stale.shell=false;
+        let mut live=p(12,10,Some("opencode"));live.generation=Some(600);
+        let mut nested=p(13,11,Some("claude"));nested.generation=Some(700);
+        let rows=ps(vec![root,stale,live,nested]);
+        let state=Tracker::default().observe(Some(10),false,None,&rows);
+        assert_eq!(state.cli_id.as_deref(),Some("opencode"));
+        assert_eq!(state.process_id.as_deref(),Some("12:600"));
+    }
+    #[test] fn stale_branch_cannot_keep_previous_agent_or_hide_shell() {
+        let root=p(10,0,None);
+        let old=p(11,10,Some("claude"));
+        let mut tracker=Tracker::default();
+        assert_eq!(tracker.observe(Some(10),false,Some("claude"),&ps(vec![root.clone(),old.clone()])).state,"agent");
+        let mut replacement=root;replacement.generation=Some(500);
+        let mut nested=p(12,11,Some("opencode"));nested.generation=Some(600);
+        let state=tracker.observe(Some(10),false,None,&ps(vec![replacement,old,nested]));
+        assert_eq!(state.state,"shell");
+        assert_eq!(tracker.current_cli(),None);
+    }
+    #[test] fn missing_generation_does_not_prove_a_stale_branch() {
+        let mut root=p(10,0,None);root.generation=Some(500);
+        let mut uncertain=p(11,10,None);uncertain.generation=None;uncertain.uncertain=true;
+        let mut nested=p(12,11,Some("opencode"));nested.generation=Some(600);
+        let state=Tracker::default().observe(Some(10),false,None,&ps(vec![root,uncertain,nested]));
+        assert_eq!(state.state,"unknown");
+    }
+    #[test] fn wrappers_require_real_entrypoint_not_prompt_substrings() {
+        assert_eq!(wrapper_cli("node.exe",r#"node "C:\Program Files\node_modules\@openai\codex\bin\codex.js" --prompt safe"#),Some("codex"));
+        assert_eq!(wrapper_cli("node.exe",r#"node app.js --prompt "C:/node_modules/@openai/codex/bin/codex.js""#),None);
+        assert_eq!(wrapper_cli("python.exe","python -m kimi_cli"),Some("kimi"));
+        assert_eq!(binary("cursor.exe"),None);
+        assert_eq!(binary("cursor-agent.exe"),Some("cursor"));
+    }
+    #[test] fn unknown_wrapper_prevents_false_shell() {
+        let mut t=Tracker::default();let mut node=p(2,1,None);node.uncertain=true;
+        assert_eq!(t.observe(Some(1),false,None,&ps(vec![p(1,0,None),node])).state,"unknown");
+        assert_eq!(t.observe(Some(1),false,None,&ps(vec![p(1,0,None)])).state,"shell");
+    }
+}

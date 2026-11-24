@@ -1,0 +1,36 @@
+[
+  {
+    "name": "android_wifi_disconnect_plan",
+    "handler": "android_wifi_disconnect_plan",
+    "domain": "android",
+    "effect": "read",
+    "adapter": "android-disconnect",
+    "description": "Review one existing authorized physical Wi-Fi ADB device by its canonical IPv4:port identity. Return its exact endpoint, numeric ADB transport binding and revision. Requires idle app device work, previews and project processes. Existing ADB device evidence only; no pairing, connection, new authorization, mirror startup or task termination. Hostnames, mDNS and IPv6 endpoints are not supported by this finite operation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device": {"type":"string","minLength":9,"maxLength":21,"pattern":"^[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$"}
+      },
+      "required": ["device"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_wifi_disconnect",
+    "handler": "android_wifi_disconnect",
+    "domain": "android",
+    "effect": "mutate",
+    "adapter": "android-disconnect",
+    "confirmation": "always",
+    "description": "After exact review, disconnect only the existing authorized Wi-Fi ADB endpoint and unchanged transport revision. Refuse active transfers, device shells, starting/active previews and project work; hold native app admission through one bounded disconnect attempt. Never pair, connect, grant authorization, start a mirror, kill user tasks or retry an uncertain result. External ADB clients are outside Studio admission; disappearance is checked afterward.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device": {"type":"string","minLength":9,"maxLength":21,"pattern":"^[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$"},
+        "expectedRevision": {"type":"string","minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}
+      },
+      "required": ["device","expectedRevision"],
+      "additionalProperties": false
+    }
+  }
+]

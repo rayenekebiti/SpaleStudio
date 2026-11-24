@@ -1,0 +1,20 @@
+[
+  {
+    "name":"setup_installed_metadata",
+    "handler":"setup_installed_metadata",
+    "adapter":"setup-metadata",
+    "domain":"system",
+    "effect":"read",
+    "description":"Read fixed installed/missing/unknown prerequisite evidence from the existing Setup wizard detectors: Node, Git, named agent CLIs and Android tools. OS-profile metadata beyond this project, with no paths, environment, raw configuration or errors. Uses existing file evidence only; no version/login/readiness probes, connectivity check, installer, PATH change or credential initialization. An installed file is not proof that a tool will run.",
+    "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false}
+  },
+  {
+    "name":"addons_hooks_metadata",
+    "handler":"addons_hooks_metadata",
+    "adapter":"setup-metadata",
+    "domain":"integrations",
+    "effect":"read",
+    "description":"Read current installed Addons hook bundle revision, fixed provider configuration states, Node/CLI file presence and the existing listener's listening flag. OS-profile metadata beyond this project. Omits paths, commands, raw configuration, tokens and error prose. Does not probe CLIs, initialize secrets, install/repair hooks, start a listener or change settings.",
+    "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false}
+  }
+]

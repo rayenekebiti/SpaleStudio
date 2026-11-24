@@ -1,0 +1,57 @@
+const html="<!doctype html><html><head><meta charset=\"utf-8\"><style>body{background:#161616;color:white;font:14px system-ui;padding:24px}button{margin:8px}</style></head><body><div id=\"root\"></div><script type=\"module\">\nimport React from 'react';import{createRoot}from'react-dom/client';\nconst f=window.f={mode:'notification',answers:[],shown:[],choices:[],serial:0};\nf.swarm={workspaceId:'scope',agents:[{id:'agent',sessionId:'terminal',resourceNonce:'nonce',label:'Builder'}]};\nf.notice={id:'notice',sessionId:'terminal',promptId:'prompt',prompt:{kind:'permission',question:'Run SECRET_CODE using API_KEY_PRIVATE?',detail:'SECRET_CODE API_KEY_PRIVATE',options:[{index:1,label:'Allow once',keys:'1\\r'},{index:2,label:'Always allow',keys:'2\\r'},{index:3,label:'Deny',keys:'3\\r'}]}};\nconst {PermissionActions}=await import('/components/notifications/PermissionActions.tsx');\nconst {SwarmChoiceDialog}=await import('/components/swarm/SwarmChoiceDialog.tsx');\nconst root=createRoot(document.getElementById('root'));\nf.render=()=>root.render(f.mode==='notification'?React.createElement(PermissionActions,{key:++f.serial,notification:f.notice}):React.createElement(SwarmChoiceDialog,{key:++f.serial,swarm:f.swarm,active:true}));\nf.parse=(await import('/@fs/__REPO__/src/shared/agent-prompt.ts')).promptForTail;f.render();f.ready=true;\n</script></body></html>";
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const{spawn}=require('node:child_process');
+const repo=path.resolve(__dirname,'..'),artifact=fs.mkdtempSync(path.join(os.tmpdir(),'spale-consent-ui-'));
+const delay=ms=>new Promise(r=>setTimeout(r,ms));let server,browser,client;const checks=[],errors=[];
+const chrome=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
+async function connect(target){const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});let seq=0;const pending=new Map();
+ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)};
+const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
+return{call,close:()=>ws.close(),eval:async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result?.value}}}
+async function until(exp){for(let n=0;n<120;n++){if(await client.eval(exp))return;await delay(80)}throw Error('Timeout: '+exp+' '+errors.join('\n'))}
+async function check(name,exp){await delay(70);assert.equal(await client.eval(exp),true,name);checks.push(name);console.log('PASS '+name)}
+async function click(selector){await client.eval('document.querySelector('+JSON.stringify(selector)+').click()');await delay(90)}
+async function shot(name){await delay(250);const r=await client.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifact,name+'.png'),Buffer.from(r.data,'base64'))}
+(async()=>{
+ const{createServer}=await import('vite');server=await createServer({configFile:path.join(repo,'vite.renderer.config.ts'),cacheDir:path.join(artifact,'vite-cache'),server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'warn',optimizeDeps:{noDiscovery:true,include:['react','react-dom/client','lucide-react','zustand']},plugins:[{name:'consent-fixture',enforce:'pre',transform(code,id){const p=id.replaceAll('\\','/').split('?')[0];
+ if(p.endsWith('/stores/swarm-store.ts'))return"export const useSwarmStore=selector=>selector({choices:window.f.choices});";
+ if(p.endsWith('/stores/notification-store.ts'))return"export const useNotificationStore=selector=>selector({history:window.f.history??[window.f.notice]});";
+ if(p.endsWith('/stores/terminal-store.ts'))return"export const useTerminalStore=selector=>selector({sessions:[{id:'terminal',isActive:true}]});";
+ if(p.endsWith('/lib/swarm/controller.ts'))return"export const swarmController={isWatchOnly:()=>false,answerChoice:async(workspace,id,answer)=>{window.f.answers.push({workspace,id,...answer})}};";
+ if(p.endsWith('/lib/permission-consent.ts'))return"export const answerPermission=async(n,action)=>{window.f.answers.push({id:n.id,action});return 'sent'};export const answerPromptOption=async(n,index)=>{window.f.answers.push({id:n.id,index});return 'sent'};export const showPermissionTerminal=n=>window.f.shown.push(n.sessionId);";
+ },configureServer(s){s.middlewares.use(async(req,res,next)=>{if(req.url!='/__consent.html')return next();res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml(req.url,html.replace('__REPO__',repo.replaceAll('\\','/'))))})}}]});await server.listen();
+ const port=server.httpServer.address().port,profile=path.join(artifact,'chromium');browser=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+ const portFile=path.join(profile,'DevToolsActivePort');for(let n=0;n<150&&!fs.existsSync(portFile);n++)await delay(100);
+ const debugPort=fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0];client=await connect((await(await fetch('http://127.0.0.1:'+debugPort+'/json')).json()).find(t=>t.type==='page'));
+ await client.call('Runtime.enable');await client.call('Page.enable');await client.call('Page.navigate',{url:'http://127.0.0.1:'+port+'/__consent.html'});await until('window.f?.ready && !!document.querySelector(".permission-consent")');
+ await check('notification cannot approve a hidden operation','!document.querySelector(".permission-consent-accept")&&!document.body.innerText.includes("SECRET_CODE")&&!document.body.innerText.includes("API_KEY_PRIVATE")');
+ await click('.permission-consent-open');await check('notification opens only its own terminal','f.shown.length===1&&f.shown[0]==="terminal"&&f.answers.length===0');
+ await click('.permission-consent-actions button');await check('notification may decline explicitly','f.answers.length===1&&f.answers[0].action==="decline"');
+ await client.eval('f.mode="pty";f.render()');await until('!!document.querySelector(".swchoice-card")');
+ await check('PTY summary disables hidden one-time and persistent grants','document.querySelectorAll(".swchoice-option:not(:disabled)").length===1&&document.querySelector(".swchoice-option:not(:disabled)").innerText.includes("Deny")&&!document.body.innerText.includes("SECRET_CODE")');
+ await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'1',code:'Digit1',windowsVirtualKeyCode:49});await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await check('opening and keyboard shortcuts cannot grant hidden operations','f.answers.length===1');
+ await click('.swchoice-option:not(:disabled)');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('PTY summary sends only the chosen denial','f.answers.length===2&&f.answers[1].index===2');
+ await client.eval('f.choices=[{id:"hook",workspaceId:"scope",sessionId:"terminal",agentId:"agent",nonce:"nonce",agent:"Builder",kind:"permission",tool:"Bash",input:{command:"SECRET_CODE API_KEY_PRIVATE"},questions:[],expiresAt:Date.now()+60000}];f.render()');await until('!!document.querySelector(".swchoice-option")');
+ await check('hook summary offers denial or terminal review with no hidden grants','document.querySelectorAll(".swchoice-option").length===1&&document.querySelector(".swchoice-option").textContent.includes("Deny")&&!document.body.innerText.includes("SECRET_CODE")&&!document.body.innerText.includes("API_KEY_PRIVATE")');
+ await click('.swchoice-option');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('hook sends only an explicit denial','f.answers.length===3&&f.answers[2].action==="deny"');
+ await client.eval('f.render()');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Open terminal").click()');await check('hook terminal review dismisses the summary without granting','f.answers.at(-1).action==="dismiss"&&f.shown.at(-1)==="terminal"');
+
+ await client.eval('f.choices=[];f.notice.prompt=f.parse("Would you like to run the following command?","codex");f.render()');
+ await check('unreadable request does not open an empty blocking modal','!document.querySelector(".swchoice-card")');
+ await check('unreadable request remains available and unanswered','f.notice.prompt.kind==="permission"&&f.notice.prompt.options.length===0&&f.answers.length===4');
+ await client.eval(`f.menu="Would you like to run the following command?\\n  $ npm run check:types\\n› 1. Yes, proceed (y)\\n  2. Yes, and don't ask again for commands\\n     that start with npm run check:types (p)\\n  3. No, and tell Codex what to do\\n     differently (esc)\\nPress enter to confirm or esc to cancel".replaceAll('\\\\n','\\n');f.notice.prompt=f.parse(f.menu,'codex');f.render()`);
+ await until('document.querySelectorAll(".swchoice-option").length===3');
+ await check('real wrapped menu renders complete choices with an accurate title','document.querySelector("h2").textContent==="Builder: permission request"&&document.querySelectorAll(".swchoice-option").length===3');
+ await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'1',code:'Digit1',windowsVirtualKeyCode:49});
+ await check('number one never selects the third denial option','!document.querySelector(".swchoice-option[aria-pressed=true]")');
+ await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'3',code:'Digit3',windowsVirtualKeyCode:51});
+ await check('number three selects the displayed third option without submitting','document.querySelector(".swchoice-option[aria-pressed=true]").dataset.optionIndex==="2"&&f.answers.length===4');
+ await client.call('Emulation.setDeviceMetricsOverride',{width:360,height:640,deviceScaleFactor:1,mobile:false});await shot('wrapped-choice-narrow');
+ await check('wrapped choice dialog fits a narrow window','(()=>{const r=document.querySelector(".swchoice-card").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()');
+ await client.eval('f.history=[{...f.notice,id:"unknown",promptId:"unknown",prompt:{kind:"permission",question:"Unreadable",options:[]}},f.notice];f.render()');
+ await check('unreadable notice does not hide a later actionable request','document.querySelectorAll(".swchoice-option").length===3');
+ await client.eval('f.history=undefined;f.notice.prompt=f.parse(f.menu+"\\n› Implement next feature","codex");f.render()');
+ await check('answered menu above the next input cannot reopen a modal','!document.querySelector(".swchoice-card")&&f.answers.length===4');
+ assert.deepEqual(errors,[]);console.log(checks.length+' consent surface checks passed. Evidence: '+artifact);
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{client?.close();if(browser)browser.kill();await server?.close();});

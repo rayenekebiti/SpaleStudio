@@ -1,0 +1,27 @@
+[
+  {
+    "name":"cli_install_plan","handler":"cli_install_plan","adapter":"cli-install","domain":"system","effect":"read","confirmation":"always",
+    "description":"After native approval for one public network request, resolve the latest exact release of one fixed supported npm agent package from registry.npmjs.org without credentials/proxy/redirects. Bind SHA-512 tarball integrity, held Node/npm runtime, existing package/launcher ownership and normal user prefix in a 15-minute plan. No installer or provider runs. Requires an idle project to inspect installed ownership. Returns bounded metadata and exact target disclosure, never config/environment values.",
+    "inputSchema":{"type":"object","properties":{"provider":{"type":"string","enum":["claude","codex","opencode","grok-build","gemini","cline","qwen-coder","copilot"]}},"required":["provider"],"additionalProperties":false}
+  },
+  {
+    "name":"cli_install_start","handler":"cli_install_start","adapter":"cli-install","domain":"system","effect":"mutate","confirmation":"always",
+    "description":"After exact native approval, download and verify the reviewed top-level npm archive, then start the fixed held Node/npm recipe asynchronously in a unique staging prefix with private config/cache and a cleared credential/proxy/Node-options environment. npm resolves transitive dependencies dynamically and lifecycle code runs with normal OS-user filesystem/network permissions: staging is not a sandbox. No existing package publication, provider session, login, PATH change, elevation or restart. Returns an owned job; ready means staged only. Only this new installer tree can be terminated on its disclosed timeout or project/app shutdown.",
+    "inputSchema":{"type":"object","properties":{"provider":{"type":"string","enum":["claude","codex","opencode","grok-build","gemini","cline","qwen-coder","copilot"]},"planId":{"type":"string","minLength":36,"maxLength":36},"expectedRevision":{"type":"string","minLength":64,"maxLength":64}},"required":["provider","planId","expectedRevision"],"additionalProperties":false}
+  },
+  {
+    "name":"cli_install_status","handler":"cli_install_status","adapter":"cli-install","domain":"system","effect":"read",
+    "description":"Read a finite owned npm installation job's native phase, monotonic sequence, staging/publication evidence and bounded error/recovery outcome. No PTY output, environment, config, credentials, process input, implicit retry or provider execution. Ready is staged; published is a separately approved verified filesystem publication, not a provider login/readiness claim.",
+    "inputSchema":{"type":"object","properties":{"provider":{"type":"string","enum":["claude","codex","opencode","grok-build","gemini","cline","qwen-coder","copilot"]},"jobId":{"type":"string","minLength":36,"maxLength":36}},"required":["provider","jobId"],"additionalProperties":false}
+  },
+  {
+    "name":"cli_install_publish_plan","handler":"cli_install_publish_plan","adapter":"cli-install","domain":"system","effect":"read",
+    "description":"Review a successfully staged npm job against current installed package and launcher ownership. Bind exact source tree and destination bytes/identities for one selected provider in the normal user npm prefix. Requires the current project idle; never closes user tasks. Describes per-file recovery, no PATH/environment change, no execution probe and no all-files atomicity claim.",
+    "inputSchema":{"type":"object","properties":{"provider":{"type":"string","enum":["claude","codex","opencode","grok-build","gemini","cline","qwen-coder","copilot"]},"jobId":{"type":"string","minLength":36,"maxLength":36}},"required":["provider","jobId"],"additionalProperties":false}
+  },
+  {
+    "name":"cli_install_publish","handler":"cli_install_publish","adapter":"cli-install","domain":"system","effect":"mutate","confirmation":"always",
+    "description":"After exact native approval and an idle-project check, publish only the reviewed staged provider package and three fixed npm launchers. Hold exact source/destination identities, retain existing bytes at unique recovery paths, refuse changed/unknown ownership and never overwrite a racing target. Original staging remains. Each copy is verified in a unique destination sibling before same-parent adoption; partial outcomes and retained copy/recovery paths are explicit. Failed/uncertain publication blocks that provider's Studio launch until manual recovery and app restart. No unrelated package/config/PATH changes, deleted old bytes, provider execution, active-task termination or automatic retry.",
+    "inputSchema":{"type":"object","properties":{"provider":{"type":"string","enum":["claude","codex","opencode","grok-build","gemini","cline","qwen-coder","copilot"]},"jobId":{"type":"string","minLength":36,"maxLength":36},"expectedRevision":{"type":"string","minLength":64,"maxLength":64}},"required":["provider","jobId","expectedRevision"],"additionalProperties":false}
+  }
+]

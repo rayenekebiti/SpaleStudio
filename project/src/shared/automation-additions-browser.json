@@ -1,0 +1,124 @@
+[
+  {
+    "name": "browser_page_snapshot",
+    "handler": "browser_page_snapshot",
+    "domain": "browser",
+    "effect": "read",
+    "description": "Read the current logical tab/panel and stable native page revision. URL credentials, query and fragment are withheld. Revision tracks navigation, reload, title and viewport, not changing DOM pixels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "browser_capture",
+    "handler": "browser_capture",
+    "domain": "browser",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Capture this exact reviewed visible native page to a NEW approved-project PNG file (maximum 32 MiB). Includes visible signed-in content. Never overwrites or copies to clipboard. Refuses navigation/load/title/viewport changes before or during capture.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 256
+        },
+        "expectedViewRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "expectedPageRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "scope",
+        "expectedViewRevision",
+        "expectedPageRevision",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "browser_fullscreen",
+    "handler": "browser_fullscreen",
+    "domain": "browser",
+    "effect": "mutate",
+    "confirmation": "session-grant",
+    "description": "Set fullscreen for the current mounted browser panel through its existing store. Requires the current browser_page_snapshot view revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 256
+        },
+        "expectedViewRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "fullscreen": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scope",
+        "expectedViewRevision",
+        "fullscreen"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "browser_recover",
+    "handler": "browser_recover",
+    "domain": "browser",
+    "effect": "mutate",
+    "confirmation": "always",
+    "description": "Rebuild the current native browser using the actual BrowserPanel recovery controller. In-page form state and navigation history may be lost. Requires the current view revision; poll browser_page_snapshot afterward.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 256
+        },
+        "expectedViewRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "scope",
+        "expectedViewRevision"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

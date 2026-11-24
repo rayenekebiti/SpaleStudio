@@ -1,0 +1,122 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+const {create}=require('zustand');const root=path.resolve(__dirname,'..');
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
+const turn=()=>new Promise(setImmediate);const plain=x=>JSON.parse(JSON.stringify(x));
+let devices=[], launches=[], stops=[], launchGate=null, stopGate=null, stopResult={success:true}, projectGate=null, launchToken=null, launchStatus="running", statusEcho=null;
+const native={
+ androidEmulatorLaunchStatus:async target=>statusEcho??({...target,state:launchStatus}),
+ androidListDevices:async()=>devices,androidListAvds:async()=>[],androidLaunchEmulator:async name=>{launches.push(name);return launchGate?launchGate.promise:{success:true,...(launchToken?{launchId:launchToken}:{})};},
+ androidKillEmulator:async target=>{stops.push(target);if(stopGate)await stopGate.promise;if(stopResult.success)devices=devices.filter(d=>d.id!==target.deviceId);return stopResult;},
+ androidDetectProject:async()=>projectGate.promise,androidListLayoutFiles:async()=>[],androidWatchLayoutDir:()=>{},onAndroidLayoutFileChanged:()=>()=>{},androidUnwatchLayoutDir:()=>{},
+};
+const terminalWrites=[];let fastShutdownClock=false,clockOffset=0;class FixtureDate extends Date{static now(){return Date.now()+clockOffset;}}
+const cache=new Map();const storage=new Map();const window={spalestudio:native};
+const context={window,console,TextEncoder,AbortController,DOMException,Date:FixtureDate,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
+ setTimeout:(fn,ms,...args)=>{if(ms===2500)return 0;if(fastShutdownClock && ms<=250){clockOffset+=ms;return setTimeout(fn,0,...args);}return setTimeout(fn,ms,...args);},clearTimeout};
+function load(file){if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);
+ const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ vm.runInNewContext(code,{...context,exports,require:id=>{
+  if(id==='zustand')return{create};if(id==='./notification-store')return{nativeNotifyUnlessMuted:()=>{}};
+  if(id.endsWith('/device-refresh'))return load('src/renderer/lib/android/device-refresh.ts');
+  if(id.endsWith('/emulator-images'))return load('src/renderer/lib/android/emulator-images.ts');
+  if(id==='../lib/terminal-input')return{writeTerminal:(...args)=>{terminalWrites.push(args);return Promise.resolve();}};throw Error('Unexpected '+id);
+ }},{filename:file});return exports;}
+const store=load('src/renderer/stores/android-store.ts').useAndroidStore;const s=()=>store.getState();let checks=0;
+const check=(name,run)=>{run();checks++;console.log('PASS '+name);};
+const avd=(name,id='emulator-5554')=>({id,name,type:'emulator',status:'online',avdName:name,bootCompleted:true});
+async function main(){
+ s().setEmulatorOwner('row:a');s().selectDevice('phone-a');s().setPreviewManuallyStopped(true);
+ s().setEmulatorOwner('row:b');
+ check('new workspace receives its own empty emulator selection',()=>{assert.equal(s().selectedDeviceId,null);assert.equal(s().previewManuallyStopped,false);});
+ s().selectDevice('phone-b');s().setEmulatorOwner('row:a');
+ check('returning restores selection and explicit stopped preview',()=>{assert.equal(s().selectedDeviceId,'phone-a');assert.equal(s().previewManuallyStopped,true);});
+ devices=[avd('External')];s().selectDevice(devices[0].id);assert.equal(await s().closeEmulatorOwner('row:a'),true);
+ check('selecting external emulator never claims it and row close never stops it',()=>{assert.equal(stops.length,0);assert.equal(devices.length,1);assert.deepEqual(plain(s().avdOwners),{});});
+ devices=[];s().setEmulatorOwner('row:a');launchGate=deferred();const first=s().launchEmulator('OwnedA');await turn();
+ s().setEmulatorOwner('row:b');const blocked=await s().launchEmulator('OwnedB');
+ check('pending launch remains owned by A and blocks a concurrent B native launch',()=>{assert.equal(blocked.success,false);assert.deepEqual(launches,['OwnedA']);});
+ devices=[avd('OwnedA'),{id:'phone-b',type:'physical',status:'online'}];launchGate.resolve({success:true});await first;launchGate=null;await turn();await s().refreshDevices({afterCurrent:true});
+ check('late A launch and readiness never select its device in B',()=>{assert.equal(s().avdOwners.OwnedA,'row:a');assert.equal(s().selectedDeviceId,'phone-b');assert.equal(s().emulatorBoot,null);assert.equal(s().emulatorOwnerStates['row:a'].emulatorBoot.status,'ready');});
+ const wrongStop=await s().stopEmulator({deviceId:'emulator-5554',expectedAvdName:'OwnedA'});
+ check('another row cannot stop an explicitly owned AVD',()=>{assert.equal(wrongStop.success,false);assert.equal(stops.length,0);});
+ assert.equal(await s().closeEmulatorOwner('row:b'),true);
+ check('closing unrelated B preserves A process ownership',()=>{assert.equal(stops.length,0);assert.equal(s().avdOwners.OwnedA,'row:a');});
+ stopResult={success:false,error:'Stop rejected'};const failedClose=await s().closeEmulatorOwner('row:a');
+ check('failed close preserves owner and reports retryable error',()=>{assert.equal(failedClose,false);assert.equal(s().avdOwners.OwnedA,'row:a');assert.equal(s().emulatorOwnerStates['row:a'].emulatorStopError,'Stop rejected');});
+ stopResult={success:true};stopGate=deferred();const closing=s().closeEmulatorOwner('row:a');await turn();
+ check('close does not remove ownership before native shutdown completes',()=>assert.equal(s().avdOwners.OwnedA,'row:a'));
+ stopGate.resolve();await closing;stopGate=null;
+ check('confirmed close stops only exact freshly verified AVD and releases its row',()=>{assert.deepEqual(plain(stops.at(-1)),{deviceId:'emulator-5554',expectedAvdName:'OwnedA'});assert.equal(s().avdOwners.OwnedA,undefined);assert.equal(s().emulatorOwnerStates['row:a'],undefined);});
+ s().setEmulatorOwner('row:c');devices=[avd('External')];const before=launches.length;const external=await s().launchEmulator('External');
+ check('already running external AVD is refused before native launch or ownership claim',()=>{assert.equal(external.success,false);assert.equal(launches.length,before);assert.equal(s().avdOwners.External,undefined);});
+ devices=[];launchGate=deferred();const pending=s().launchEmulator('PendingC');await turn();const pendingClose=s().closeEmulatorOwner('row:c');await turn();
+ check('closing launch owner waits for pending launch without guessing a serial',()=>assert.equal(stops.length,2));
+ devices=[avd('PendingC','emulator-5556')];launchGate.resolve({success:true});await pending;assert.equal(await pendingClose,true);launchGate=null;
+ check('pending launch is stopped exactly once after exact device identity arrives',()=>{assert.equal(stops.length,3);assert.equal(stops.at(-1).expectedAvdName,'PendingC');assert.equal(s().avdOwners.PendingC,undefined);});
+ s().setEmulatorOwner('row:d');devices=[];await s().launchEmulator('EarlyD');await turn();devices=[{id:'emulator-5558',type:'emulator',status:'offline'}];
+ assert.equal(await s().closeEmulatorOwner('row:d'),false);
+ check('unidentified early boot retains window and never kills a guessed device',()=>{assert.equal(stops.length,3);assert.equal(s().avdOwners.EarlyD,'row:d');assert.match(s().emulatorOwnerStates['row:d'].emulatorStopError,/cannot yet be identified/);});
+ devices=[avd('EarlyD','emulator-5558')];await s().closeEmulatorOwner('row:d');
+ s().setEmulatorOwner('row:project-a');projectGate=deferred();const old=s().detectProject('C:/old');s().setEmulatorOwner('row:project-b');projectGate.resolve({isAndroidProject:true,projectRoot:'C:/old'});await old;
+ check('late project discovery from A cannot replace B Build context',()=>assert.equal(s().projectInfo,null));
+ s().setEmulatorOwner('row:witness');devices=[];launchToken='a'.repeat(32);launchStatus='running';await s().launchEmulator('Witness');await turn();
+ check('new native launch identity is retained separately from device selection',()=>{assert.equal(s().avdLaunchIds.Witness,launchToken);assert.equal(s().emulatorBoot.launchId,launchToken);});
+ const beforeRejectedStop=stops.length;stopResult={success:false,error:'Owned stop rejected'};
+ assert.equal(await s().closeEmulatorOwner('row:witness'),false);
+ check('empty ADB list still requests the exact native job and retains it on genuine failure',()=>{assert.equal(s().avdOwners.Witness,'row:witness');assert.equal(stops.length,beforeRejectedStop+1);assert.equal(stops.at(-1).deviceId,'');assert.equal(stops.at(-1).expectedLaunchId,launchToken);});
+ stopResult={success:true};const beforeWitnessStop=stops.length;
+ launchStatus='unknown';assert.equal(await s().closeEmulatorOwner('row:witness'),false);
+ check('unknown native generation keeps ownership and retry controls',()=>assert.equal(s().avdLaunchIds.Witness,launchToken));
+ statusEcho={avdName:'Witness',launchId:'wrong',state:'exited'};assert.equal(await s().closeEmulatorOwner('row:witness'),false);statusEcho=null;
+ check('wrong echoed generation cannot certify cleanup',()=>assert.equal(s().avdOwners.Witness,'row:witness'));
+ check('stale and tokenless crash events cannot fail a witnessed run',()=>{assert.equal(s().reportEmulatorCrash('Witness','stale','old'),false);assert.equal(s().reportEmulatorCrash('Witness','unidentified'),false);assert.notEqual(s().emulatorBoot.status,'failed');});
+ check('the current crash remains accepted idempotently by multiple listeners',()=>{assert.equal(s().reportEmulatorCrash('Witness','current',launchToken),true);assert.equal(s().reportEmulatorCrash('Witness','current',launchToken),true);assert.equal(s().emulatorBoot.status,'failed');});
+ launchStatus='exited';devices=[avd('Witness','emulator-5570')];assert.equal(await s().closeEmulatorOwner('row:witness'),true);
+ check('native-retired job closes without touching a replacement sharing its AVD name',()=>{assert.equal(stops.length,beforeWitnessStop);assert.equal(s().avdOwners.Witness,undefined);assert.equal(s().avdLaunchIds.Witness,undefined);assert.equal(devices.length,1);});
+ s().setEmulatorOwner('row:replacement');devices=[];launchToken='b'.repeat(32);launchStatus='running';await s().launchEmulator('Witness');await turn();
+ check('late prior-run crash cannot overwrite replacement launch state',()=>{assert.equal(s().reportEmulatorCrash('Witness','old','a'.repeat(32)),false);assert.equal(s().avdLaunchIds.Witness,launchToken);assert.notEqual(s().emulatorBoot.status,'failed');});
+ devices=[avd('Witness','emulator-5570')];await s().closeEmulatorOwner('row:replacement');
+ check('live owned shutdown carries the expected native launch identity',()=>assert.deepEqual(plain(stops.at(-1)),{deviceId:'emulator-5570',expectedAvdName:'Witness',expectedLaunchId:launchToken}));
+ s().setEmulatorOwner('row:late-exit');devices=[];launchToken='c'.repeat(32);await s().launchEmulator('LateExit');await turn();devices=[avd('LateExit','emulator-5572')];stopResult={success:false,error:'The emulator is still stopping. Wait a moment and retry; it has not been force-stopped.'};
+ const beforeLateStop=stops.length;const delayedClose=s().closeEmulatorOwner('row:late-exit');await turn();
+ check('the original Close retains its pending native identity after Stop timeout',()=>{assert.equal(s().avdOwners.LateExit,'row:late-exit');assert.equal(s().stoppingEmulator,'emulator-5572');assert.equal(stops.length,beforeLateStop+1);});
+ devices=[];launchStatus='exited';assert.equal(await delayedClose,true);
+ check('delayed native retirement completes the same Close without a second kill',()=>{assert.equal(stops.length,beforeLateStop+1);assert.equal(s().emulatorOwnerStates['row:late-exit'],undefined);assert.equal(s().stoppingEmulator,null);});
+ s().setEmulatorOwner('row:slow');devices=[];launchToken='d'.repeat(32);launchStatus='running';await s().launchEmulator('Slow');await turn();devices=[avd('Slow','emulator-5574')];
+ const beforeSlowStop=stops.length;fastShutdownClock=true;assert.equal(await s().closeEmulatorOwner('row:slow'),false);fastShutdownClock=false;
+ check('bounded reconciliation retains a still-running owner with visible retry error',()=>{assert.equal(stops.length,beforeSlowStop+1);assert.equal(s().avdOwners.Slow,'row:slow');assert.match(s().emulatorStopError,/not finished shutting down/);assert.equal(s().stoppingEmulator,null);});
+ devices=[];launchStatus='exited';assert.equal(await s().closeEmulatorOwner('row:slow'),true);
+ check('later explicit retry after the bounded wait only verifies retirement',()=>assert.equal(stops.length,beforeSlowStop+1));
+ s().setEmulatorOwner('row:changed');devices=[];launchToken='e'.repeat(32);launchStatus='running';await s().launchEmulator('Changed');await turn();devices=[avd('Changed','emulator-5576')];
+ const beforeChangedStop=stops.length;const changedClose=s().closeEmulatorOwner('row:changed');await turn();store.setState({avdLaunchIds:{...s().avdLaunchIds,Changed:'f'.repeat(32)}});launchStatus='exited';
+ assert.equal(await changedClose,false);
+ check('replacement during delayed shutdown cannot be released by an old status reply',()=>{assert.equal(stops.length,beforeChangedStop+1);assert.equal(s().avdLaunchIds.Changed,'f'.repeat(32));assert.equal(s().avdOwners.Changed,'row:changed');assert.equal(s().emulatorStopError,null);});
+ s().setEmulatorOwner('row:direct');devices=[];launchToken='1'.repeat(32);launchStatus='running';await s().launchEmulator('Direct');await turn();devices=[avd('Direct','emulator-5578')];await s().refreshDevices({afterCurrent:true});
+ const directTarget={deviceId:'emulator-5578',expectedAvdName:'Direct'};const beforeDirect=stops.length;const direct=s().stopEmulator(directTarget);await turn();const duplicate=s().stopEmulator(directTarget);
+ check('direct Stop remains pending without rendering a temporary timeout error',()=>{assert.equal(s().stoppingEmulator,directTarget.deviceId);assert.equal(s().emulatorStopError,null);assert.equal(stops.length,beforeDirect+1);});
+ const other=await s().stopEmulator({deviceId:'emulator-5580',expectedAvdName:'Other'});
+ check('a different target cannot join or replace the pending Stop',()=>{assert.equal(other.success,false);assert.equal(stops.length,beforeDirect+1);});
+ devices=[];await s().refreshDevices({afterCurrent:true});const closeWhileStopping=s().closeEmulatorOwner('row:direct');await turn();
+ check('workspace Close joins a pending direct Stop after the ADB device disappears',()=>{assert.equal(stops.length,beforeDirect+1);assert.equal(s().avdOwners.Direct,'row:direct');assert.equal(s().stoppingEmulator,directTarget.deviceId);});
+ launchStatus='exited';assert.equal((await direct).success,true);assert.equal((await duplicate).success,true);assert.equal(await closeWhileStopping,true);
+ check('one verified exit resolves direct Stop, duplicate Stop and workspace Close',()=>{assert.equal(stops.length,beforeDirect+1);assert.equal(s().avdOwners.Direct,undefined);assert.equal(s().emulatorOwnerStates['row:direct'],undefined);assert.equal(s().stoppingEmulator,null);});
+ s().setEmulatorOwner('row:selection');devices=[];launchToken='2'.repeat(32);launchStatus='running';await s().launchEmulator('Selection');await turn();devices=[avd('Selection','emulator-5582'),{id:'phone',type:'physical',status:'online'}];await s().refreshDevices({afterCurrent:true});
+ const selectionStop=s().stopEmulator({deviceId:'emulator-5582',expectedAvdName:'Selection'});await turn();s().selectDevice('phone');devices=devices.filter(d=>d.id==='phone');launchStatus='exited';assert.equal((await selectionStop).success,true);
+ check('late Stop completion preserves an explicitly chosen phone and its preview state',()=>{assert.equal(s().selectedDeviceId,'phone');assert.equal(s().previewManuallyStopped,false);assert.equal(s().avdOwners.Selection,undefined);});
+ s().setEmulatorOwner('row:success-race');devices=[];launchToken='3'.repeat(32);launchStatus='running';await s().launchEmulator('SuccessRace');await turn();devices=[avd('SuccessRace','emulator-5584')];await s().refreshDevices({afterCurrent:true});stopResult={success:true};stopGate=deferred();
+ const successRace=s().stopEmulator({deviceId:'emulator-5584',expectedAvdName:'SuccessRace'});await turn();store.setState({avdLaunchIds:{...s().avdLaunchIds,SuccessRace:'4'.repeat(32)},emulatorBoot:{...s().emulatorBoot,launchId:'4'.repeat(32)},selectedDeviceId:'replacement'});stopGate.resolve();assert.equal((await successRace).success,false);stopGate=null;
+ check('stale native success cannot clear a replacement launch, selection or error',()=>{assert.equal(s().avdLaunchIds.SuccessRace,'4'.repeat(32));assert.equal(s().emulatorBoot.launchId,'4'.repeat(32));assert.equal(s().selectedDeviceId,'replacement');assert.equal(s().emulatorStopError,null);});
+ s().setEmulatorOwner('row:nonselected');devices=[avd('Nonselected','emulator-5586'),{id:'other-phone',type:'physical',status:'online'}];await s().refreshDevices({afterCurrent:true});s().selectDevice('other-phone');stopResult={success:false,error:'Verified shutdown was rejected'};
+ const nonselected=await s().stopEmulator({deviceId:'emulator-5586',expectedAvdName:'Nonselected'});
+ check('Devices shows a genuine Stop failure for an unselected AVD without clearing the phone',()=>{assert.equal(nonselected.success,false);assert.equal(s().emulatorStopError,'Verified shutdown was rejected');assert.equal(s().selectedDeviceId,'other-phone');});
+ s().setEmulatorOwner('row:no-adb');devices=[];launchToken='8'.repeat(32);launchStatus='running';stopResult={success:true};
+ await s().launchEmulator('NoAdb');await turn();const beforeNoAdb=stops.length;
+ assert.equal((await s().stopEmulator({deviceId:'',expectedAvdName:'NoAdb'})).success,true);
+ check('Stop without an ADB serial uses its own launch identity and clears pending state',()=>{assert.equal(stops.length,beforeNoAdb+1);assert.deepEqual(plain(stops.at(-1)),{deviceId:'',expectedAvdName:'NoAdb',expectedLaunchId:launchToken});assert.equal(s().avdOwners.NoAdb,undefined);assert.equal(s().stoppingEmulator,null);});
+ s().setEmulatorOwner(null);devices=[];launchToken='9'.repeat(32);await s().launchEmulator('LegacyPanel');await turn();
+ assert.equal((await s().stopEmulator({deviceId:'',expectedAvdName:'LegacyPanel'})).success,true);
+ check('legacy panel without a workspace keeps and submits native launch identity',()=>{assert.equal(stops.at(-1).expectedLaunchId,launchToken);assert.equal(s().avdLaunchIds.LegacyPanel,undefined);});
+ check('emulator ownership flows never write to a terminal',()=>assert.deepEqual(terminalWrites,[]));
+ console.log('Android emulator owner store: '+checks+' checks passed; no SDK processes or devices used.');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

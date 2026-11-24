@@ -1,0 +1,155 @@
+{
+  "record": {
+    "workspaceId": "workflow-fixture",
+    "createdAt": 100,
+    "rootPath": "D:/workflow-fixture",
+    "projectId": "project",
+    "name": "Fixture",
+    "status": "active",
+    "messages": [
+      {
+        "id": "message",
+        "content": "kept"
+      }
+    ],
+    "agents": [
+      {
+        "id": "a",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 101,
+        "label": "Coordinator",
+        "role": "coordinator",
+        "sessionId": "t1",
+        "archiveId": "archive-a",
+        "agentType": "codex",
+        "model": "keep-model",
+        "autoApprove": false
+      },
+      {
+        "id": "b",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 102,
+        "label": "Builder",
+        "role": "builder",
+        "sessionId": "t2",
+        "archiveId": "archive-b",
+        "agentType": "claude",
+        "autoApprove": true
+      },
+      {
+        "id": "c",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 103,
+        "label": "Scout",
+        "role": "scout",
+        "agentType": "codex"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "task-1",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 104,
+        "updatedAt": 105,
+        "goalId": "goal",
+        "status": "building",
+        "ownerAgentLabel": "Builder",
+        "dependsOn": [],
+        "notes": [
+          {
+            "text": "kept"
+          }
+        ],
+        "authorAgentIds": [
+          "b"
+        ],
+        "authorHistoryComplete": false
+      }
+    ],
+    "removedTaskIds": []
+  },
+  "context": {
+    "schema": 1,
+    "workspaceId": "workflow-fixture",
+    "scopeId": "0df5ea934a458d",
+    "swarmCreatedAt": 100,
+    "rosterRevision": "roster-v1:{\"workspaceId\":\"workflow-fixture\",\"scopeId\":\"0df5ea934a458d\",\"swarmCreatedAt\":100,\"agents\":[{\"id\":\"a\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":101,\"label\":\"Coordinator\",\"role\":\"coordinator\"},{\"id\":\"b\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":102,\"label\":\"Builder\",\"role\":\"builder\"},{\"id\":\"c\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":103,\"label\":\"Scout\",\"role\":\"scout\"}],\"coordinatorAgentId\":\"a\"}",
+    "taskRevision": "tasks-v1:{\"workspaceId\":\"workflow-fixture\",\"scopeId\":\"0df5ea934a458d\",\"swarmCreatedAt\":100,\"tasks\":[{\"id\":\"task-1\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":104,\"ownerAgentId\":\"b\",\"reviewerAgentId\":null,\"reviewState\":null,\"status\":\"building\",\"goalId\":\"goal\",\"dependsOn\":[],\"updatedAt\":105,\"authorAgentIds\":[\"b\"],\"authorHistoryComplete\":false}],\"removedTaskIds\":[]}",
+    "coordinatorAgentId": "a",
+    "agents": [
+      {
+        "id": "a",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 101,
+        "label": "Coordinator",
+        "role": "coordinator",
+        "sessionId": "t1"
+      },
+      {
+        "id": "b",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 102,
+        "label": "Builder",
+        "role": "builder",
+        "sessionId": "t2"
+      },
+      {
+        "id": "c",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 103,
+        "label": "Scout",
+        "role": "scout",
+        "sessionId": null
+      }
+    ],
+    "tasks": [
+      {
+        "id": "task-1",
+        "workspaceId": "workflow-fixture",
+        "createdAt": 104,
+        "ownerAgentId": "b",
+        "reviewerAgentId": null,
+        "reviewState": null,
+        "status": "building",
+        "goalId": "goal",
+        "dependsOn": [],
+        "updatedAt": 105,
+        "authorAgentIds": [
+          "b"
+        ],
+        "authorHistoryComplete": false
+      }
+    ],
+    "removedTaskIds": []
+  },
+  "plan": {
+    "schema": 1,
+    "workspaceId": "workflow-fixture",
+    "scopeId": "0df5ea934a458d",
+    "rosterRevision": "roster-v1:{\"workspaceId\":\"workflow-fixture\",\"scopeId\":\"0df5ea934a458d\",\"swarmCreatedAt\":100,\"agents\":[{\"id\":\"a\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":101,\"label\":\"Coordinator\",\"role\":\"coordinator\"},{\"id\":\"b\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":102,\"label\":\"Builder\",\"role\":\"builder\"},{\"id\":\"c\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":103,\"label\":\"Scout\",\"role\":\"scout\"}],\"coordinatorAgentId\":\"a\"}",
+    "taskRevision": "tasks-v1:{\"workspaceId\":\"workflow-fixture\",\"scopeId\":\"0df5ea934a458d\",\"swarmCreatedAt\":100,\"tasks\":[{\"id\":\"task-1\",\"workspaceId\":\"workflow-fixture\",\"createdAt\":104,\"ownerAgentId\":\"b\",\"reviewerAgentId\":null,\"reviewState\":null,\"status\":\"building\",\"goalId\":\"goal\",\"dependsOn\":[],\"updatedAt\":105,\"authorAgentIds\":[\"b\"],\"authorHistoryComplete\":false}],\"removedTaskIds\":[]}",
+    "roles": [
+      {
+        "agentId": "a",
+        "expectedRole": "coordinator",
+        "newRole": "custom"
+      },
+      {
+        "agentId": "c",
+        "expectedRole": "scout",
+        "newRole": "coordinator"
+      }
+    ],
+    "taskOwners": [
+      {
+        "taskId": "task-1",
+        "expectedOwnerAgentId": "b",
+        "newOwnerAgentId": "c"
+      }
+    ],
+    "coordinator": {
+      "expectedAgentId": "a",
+      "newAgentId": "c"
+    }
+  }
+}

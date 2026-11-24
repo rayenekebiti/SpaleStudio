@@ -1,0 +1,4 @@
+.dest-overlay--chat .dest-body { overflow: hidden; }
+.dest-overlay--chat:not(.dest-overlay--floating) { right: var(--right-panel-w, 0px); }
+.dest-pane[data-destination="chat"] { height: 100%; min-height: 0; overflow: hidden; }
+.dest-overlay--chat .dest-close { top: 8px; right: 8px; }

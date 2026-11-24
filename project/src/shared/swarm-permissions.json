@@ -1,0 +1,518 @@
+[
+  {
+    "key": "workspace.browser",
+    "group": "Workspace",
+    "label": "Open pages in the workspace Browser",
+    "description": "An agent opening a web page in Studio.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.browserControl",
+    "group": "Workspace",
+    "label": "Use the workspace Browser",
+    "description": "An agent clicking, typing and reading pages in the Browser of its workspace. Its cookies stay out of reach.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.spawn",
+    "group": "Workspace",
+    "label": "Start additional agents",
+    "description": "An agent opening additional CLI terminals.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.close",
+    "group": "Workspace",
+    "label": "Close agent terminals",
+    "description": "An agent closing a terminal, including another agent.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.layout",
+    "group": "Workspace",
+    "label": "Change terminal layout",
+    "description": "An agent changing the number of visible terminal tiles.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.open",
+    "group": "Workspace",
+    "label": "Open allowed folders",
+    "description": "An agent changing the Explorer folder. New storage access always requires separate approval.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "allow",
+        "label": "Allow"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "workspace.trust",
+    "group": "Workspace",
+    "label": "Access to additional folders",
+    "description": "Every new folder requires a separate Operator decision. Protected system locations remain restricted.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Always ask Operator"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "cli.mode",
+    "group": "Agent tools",
+    "label": "CLI permission mode",
+    "description": "Ask and Plan take effect inside the CLI on its next launch. Studio automatic approval stops immediately. Provider and operating-system restrictions still apply.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use each agent setting"
+      },
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "skip",
+        "label": "Skip tool prompts"
+      },
+      {
+        "value": "plan",
+        "label": "Plan only"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "external.connections",
+    "group": "Agent tools",
+    "label": "Terminals outside Studio",
+    "description": "Allow local terminals to request a connection to one agent. Every connection needs your approval and only exchanges messages. Blocking revokes current connections.",
+    "options": [
+      {
+        "value": "ask",
+        "label": "Ask Operator"
+      },
+      {
+        "value": "deny",
+        "label": "Block"
+      }
+    ],
+    "default": "ask"
+  },
+  {
+    "key": "swarm.delivery",
+    "group": "Swarm behavior",
+    "label": "Wake agents for incoming work",
+    "description": "Choose what starts an agent turn. Messages and tasks stay saved in every mode. Your direct messages still work. Local delivery uses no model calls; agent replies use tokens.",
+    "options": [
+      {
+        "value": "messages-and-tasks",
+        "label": "Messages and tasks"
+      },
+      {
+        "value": "tasks-only",
+        "label": "Tasks only"
+      },
+      {
+        "value": "manual",
+        "label": "Only when I ask"
+      }
+    ],
+    "default": "messages-and-tasks"
+  },
+  {
+    "key": "swarm.progressNudges",
+    "group": "Swarm behavior",
+    "label": "Automatic progress reminders",
+    "description": "Let Studio ask an agent for an update when progress appears stalled. Off avoids extra reminder turns and does not block incoming work.",
+    "options": [
+      {
+        "value": "false",
+        "label": "Off"
+      },
+      {
+        "value": "true",
+        "label": "On"
+      }
+    ],
+    "default": "false"
+  },
+  {
+    "key": "swarm.diagnostics",
+    "group": "Swarm behavior",
+    "label": "Local Swarm diagnostics",
+    "description": "Record local status changes and delivery attempts. No messages, prompts, code, file contents or API keys. Takes effect immediately; no model tokens.",
+    "options": [
+      {
+        "value": "false",
+        "label": "Off"
+      },
+      {
+        "value": "true",
+        "label": "On"
+      }
+    ],
+    "default": "false"
+  },
+  {
+    "key": "swarm.recovery",
+    "group": "Swarm behavior",
+    "label": "Reopen closed agents when mail arrives",
+    "description": "Start an exited CLI again when new work arrives, within the same retry limits.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "swarm.lazyWorkers",
+    "group": "Swarm behavior",
+    "label": "Open workers only when they get work",
+    "description": "Workers wait on standby until they have a task.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "swarm.autoComplete",
+    "group": "Swarm behavior",
+    "label": "Finish the swarm when the work is done",
+    "description": "Close the mission once all tasks are done and the agents are quiet.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "swarm.stuckStop",
+    "group": "Swarm behavior",
+    "label": "Close agents that go silent",
+    "description": "Close a worker that stops responding after the usual progress checks. A worker waiting on an Operator decision does not count.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "swarm.memoryNotes",
+    "group": "Swarm behavior",
+    "label": "Save Swarm notes",
+    "description": "Save factual progress notes in SpaleMemory without a model call.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "swarm.budget",
+    "group": "Swarm behavior",
+    "label": "Run time limit",
+    "description": "The clock stops while a permission decision waits for the Operator.",
+    "options": [
+      {
+        "value": "inherit",
+        "label": "Use current setting"
+      },
+      {
+        "value": "0",
+        "label": "Unlimited"
+      },
+      {
+        "value": "30",
+        "label": "30 minutes"
+      },
+      {
+        "value": "60",
+        "label": "1 hour"
+      },
+      {
+        "value": "120",
+        "label": "2 hours"
+      },
+      {
+        "value": "240",
+        "label": "4 hours"
+      }
+    ],
+    "default": "inherit"
+  },
+  {
+    "key": "memory.distillation",
+    "group": "Storage & memory",
+    "label": "Model use for memory",
+    "description": "Controls automatic model calls for memory distillation. Original notes stay saved.",
+    "options": [
+      {
+        "value": "off",
+        "label": "Off"
+      },
+      {
+        "value": "swarm-end",
+        "label": "When a swarm ends"
+      },
+      {
+        "value": "always",
+        "label": "After sessions and swarms"
+      }
+    ],
+    "default": "off",
+    "setting": "swarmMemoryDistillation"
+  },
+  {
+    "key": "resources.mode",
+    "group": "Resources",
+    "label": "Resource profile",
+    "description": "Controls the native resource governor. System safety limits remain enforced.",
+    "options": [
+      {
+        "value": "auto",
+        "label": "Automatic"
+      },
+      {
+        "value": "low-memory",
+        "label": "Low memory"
+      },
+      {
+        "value": "balanced",
+        "label": "Balanced"
+      },
+      {
+        "value": "performance",
+        "label": "Performance"
+      },
+      {
+        "value": "custom",
+        "label": "Custom"
+      }
+    ],
+    "default": "auto",
+    "resource": "mode"
+  },
+  {
+    "key": "resources.queueAgents",
+    "group": "Resources",
+    "label": "Queue agents when resources are unavailable",
+    "description": "Keep a visible queue when another agent cannot start.",
+    "options": [
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "true",
+    "resource": "queueAgents"
+  },
+  {
+    "key": "resources.autoStartQueued",
+    "group": "Resources",
+    "label": "Start queued agents automatically",
+    "description": "Start waiting agents when native admission permits it.",
+    "options": [
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "true",
+    "resource": "autoStartQueued"
+  },
+  {
+    "key": "resources.reduceUnderPressure",
+    "group": "Resources",
+    "label": "Reduce work under resource pressure",
+    "description": "Let the governor reduce background work when resources are scarce.",
+    "options": [
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "true",
+    "resource": "reduceUnderPressure"
+  },
+  {
+    "key": "resources.moveToDisk",
+    "group": "Resources",
+    "label": "Store inactive history on disk",
+    "description": "Move reconstructable inactive state to local storage to save memory.",
+    "options": [
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "true",
+    "resource": "moveToDisk"
+  },
+  {
+    "key": "resources.releaseInactive",
+    "group": "Resources",
+    "label": "Release inactive resources",
+    "description": "Release inactive reconstructable resources while retaining their saved state.",
+    "options": [
+      {
+        "value": "true",
+        "label": "Enabled"
+      },
+      {
+        "value": "false",
+        "label": "Disabled"
+      }
+    ],
+    "default": "true",
+    "resource": "releaseInactive"
+  }
+]

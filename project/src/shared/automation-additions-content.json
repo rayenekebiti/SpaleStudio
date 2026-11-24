@@ -1,0 +1,1355 @@
+[
+  {
+    "name": "note_read",
+    "domain": "notes",
+    "effect": "read",
+    "description": "Read one note including its live unsaved draft when exactly one editor is open, and an optimistic revision. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_read"
+  },
+  {
+    "name": "note_open",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Open the existing note in the normal Notes editor without replacing its draft.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_open",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_read",
+    "domain": "notes",
+    "effect": "read",
+    "description": "Read a mounted note editor draft, selection, save state, display mode and revision. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_read"
+  },
+  {
+    "name": "note_editor_select",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Set bounded selection offsets in the live note editor; requires edit or split view and exact current revision. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32000
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32000
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_select",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_format",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Apply a named existing Notes toolbar format to the live selection; preserves unsaved content and uses normal autosave in the main window; detached edits await explicit revision-checked save. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "bold",
+            "italic",
+            "strike",
+            "heading1",
+            "heading2",
+            "heading3",
+            "bullet",
+            "numbered",
+            "checklist",
+            "inline_code",
+            "code_block",
+            "link",
+            "quote",
+            "table",
+            "divider"
+          ]
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "format"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_format",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_edit",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Update explicit fields of the live note draft at its current revision; uses normal autosave in the main window; detached edits await explicit revision-checked save. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "draft": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "content": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 32000
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "minItems": 0,
+              "maxItems": 32
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "notebookId": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "draft"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_edit",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_view",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Set the open note editor preview/split/edit mode and zen display without changing its body. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "edit",
+            "preview",
+            "split"
+          ]
+        },
+        "zen": {
+          "type": "boolean"
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "mode",
+        "zen"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_view",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_save",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Save exactly the reviewed live note draft. If changed while saving, keep newer draft dirty and report failure. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_save",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_editor_template",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Append an existing Notes template to the current live draft. Empty notes also take its category. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "daily-journal",
+            "study-session",
+            "weekly-plan",
+            "project-note",
+            "brain-dump",
+            "todo-note"
+          ]
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "template"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_editor_template",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_metadata",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Update pinned state, tags, category or notebook of a closed note with an optimistic stored revision. Open editors use note_editor_edit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "isPinned": {
+              "type": "boolean"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "minItems": 0,
+              "maxItems": 32
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "notebookId": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "metadata"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_metadata",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "note_export",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Export the exact reviewed note, including a live draft, into a new .md or sanitized .html file in the approved project. Never replaces files; HTML blocks scripts and remote resources.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "markdown",
+            "html"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+        "path",
+        "format"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_export",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "memory_layout_read",
+    "domain": "memory",
+    "effect": "read",
+    "description": "Read node positions and revision for one existing trusted hub inside the approved project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hub": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "hub"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_layout_read"
+  },
+  {
+    "name": "memory_layout_save",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Replace the saved layout of this hub at its reviewed revision. Positions accept current hub node IDs only; an empty list resets saved positions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hub": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "x-project-path": true
+              },
+              "x": {
+                "type": "integer",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -100000,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 2000
+        }
+      },
+      "required": [
+        "hub",
+        "expectedRevision",
+        "positions"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_layout_save",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "skill_project_list",
+    "domain": "skills",
+    "effect": "read",
+    "description": "List installed skill copies under the exact approved project root, excluding user-wide copies.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "skill_project_list"
+  },
+  {
+    "name": "skill_project_read",
+    "domain": "skills",
+    "effect": "read",
+    "description": "Read one installed project skill by slug and provider with its exact SHA-256. No arbitrary configuration paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "agents",
+            "claude"
+          ]
+        }
+      },
+      "required": [
+        "slug",
+        "program"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_project_read"
+  },
+  {
+    "name": "skill_project_update",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Update one existing project SKILL.md after exact instruction approval and SHA-256 match; existing native writer keeps a recovery copy. Changes agent instructions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "agents",
+            "claude"
+          ]
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "content": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32000
+        }
+      },
+      "required": [
+        "slug",
+        "program",
+        "expectedSha256",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_project_update",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_project_uninstall",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Remove exactly one unmodified managed project SKILL.md after native approval and SHA-256 match; retains directories, auxiliary files and other provider copies.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "agents",
+            "claude"
+          ]
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "slug",
+        "program",
+        "expectedSha256"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_project_uninstall",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_draft_read",
+    "domain": "skills",
+    "effect": "read",
+    "description": "Read one private SpaleStudio source skill across projects with SHA-256, through the supported bounded Skills reader.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "slug"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_draft_read"
+  },
+  {
+    "name": "skill_draft_create",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Create a new private source in Yours with omitted program placement tags. Never installs a provider copy. Refuses existing sources; native creation enforces neutral placement intent.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "enum": [
+            "uncategorized",
+            "security",
+            "building",
+            "research",
+            "growth",
+            "workflow",
+            "other"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "content": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32000
+        }
+      },
+      "required": [
+        "slug",
+        "title",
+        "description",
+        "category",
+        "author",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_draft_create",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_draft_body",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Replace one neutral private source instruction body with SHA-256 check and recovery copy. Requires omitted program placement tags in both old and new source, checked under its native file lock. Existing placement-tagged sources must use the owning Skills/provider flow; this adapter never changes those tags.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "content": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32000
+        }
+      },
+      "required": [
+        "slug",
+        "expectedSha256",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_draft_body",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_draft_delete",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Remove one exact neutral private source after native approval and SHA-256 check. Requires omitted program placement tags checked under the held source handle; placement-tagged sources require the owning Skills/provider flow. Does not uninstall CLI copies or edit other sources.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "slug",
+        "expectedSha256"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_draft_delete",
+    "confirmation": "always"
+  },
+  {
+    "name": "memory_editor_read",
+    "domain": "memory",
+    "effect": "read",
+    "description": "Read one actual docked Memory editor draft, including unsaved title/body, edit mode and revision. Refuses detached Memory windows and ambiguous editor owners. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_editor_read"
+  },
+  {
+    "name": "memory_editor_edit",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Update the reviewed live Memory draft through its existing editor and autosave flow. Preserves changes by rejecting stale or saving revisions; title changes use normal link-aware rename on save. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "body": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32000
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "title",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_editor_edit",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "memory_editor_save",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Save the exact live Memory draft through the normal Memory writer; preserve newer typing and report a failed acknowledgement if the draft changes during the save. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_editor_save",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "memory_editor_view",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Switch the existing docked Memory note between edit and read view without discarding its draft. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "editing": {
+          "type": "boolean"
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "editing"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_editor_view",
+    "confirmation": "session-grant"
+  },
+  {
+    "name": "skill_draft_metadata",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Update bounded title, description or category for one neutral private skill, preserving slug, body, author and moderation fields. Native SHA check and recovery copy; requires omitted program placement tags under the native file lock. Placement-tagged sources require the owning Skills/provider flow.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 2000
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "enum": [
+                "uncategorized",
+                "security",
+                "building",
+                "research",
+                "growth",
+                "workflow",
+                "other"
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "slug",
+        "expectedSha256",
+        "metadata"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_draft_metadata",
+    "confirmation": "always"
+  },
+  {
+    "name": "memory_hub_sources",
+    "domain": "memory",
+    "effect": "read",
+    "description": "List at most 512 saved already-trusted folder/hub identities and paths across this account. Metadata only; no scan, note contents, folder trust or project-root changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "memory_hub_sources"
+  },
+  {
+    "name": "memory_hub_discover",
+    "domain": "memory",
+    "effect": "read",
+    "description": "One-shot metadata discovery inside exactly one saved already-trusted folder selected by sourceId. Native approval every time, including outside the project. At most 2000 entries, depth 4, 100 results and 3 seconds. No note content, symlinks, folder trust or lasting content grant.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "sourceId",
+        "maxDepth",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_hub_discover",
+    "confirmation": "always"
+  },
+  {
+    "name": "memory_hub_register",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Register one discovered existing modern Memory hub in the account-wide hub list after exact native review. Requires an already-trusted source; no hub initialization, note writes, folder trust or expansion of this project content grant.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "relativePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "sourceId",
+        "relativePath",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_hub_register",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_source_list",
+    "domain": "skills",
+    "effect": "read",
+    "description": "List at most 200 installed skill sources from one fixed namespace: user_claude (default), user_codex, user_agents, project_claude or project_agents. Account-wide filename/path/size/revision metadata only, no source instructions; returns an exact sourceId and suggested private destination slug.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "user_claude",
+            "user_codex",
+            "user_agents",
+            "project_claude",
+            "project_agents"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "skill_source_list"
+  },
+  {
+    "name": "skill_source_read",
+    "domain": "skills",
+    "effect": "read",
+    "description": "After one-shot native approval, read exactly one selected account-wide installed skill source in the selected fixed namespace (at most 128 KiB). Requires current sourceId and metadata revision; exact source path and content SHA are bound to approval. No lasting path authority or source changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "expectedSourceRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "user_claude",
+            "user_codex",
+            "user_agents",
+            "project_claude",
+            "project_agents"
+          ]
+        }
+      },
+      "required": [
+        "sourceId",
+        "expectedSourceRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_source_read",
+    "confirmation": "always"
+  },
+  {
+    "name": "skill_source_adopt",
+    "domain": "skills",
+    "effect": "mutate",
+    "description": "Copy exactly one reviewed installed skill in the selected fixed namespace into a new neutral private draft using the existing Skills import workflow. Requires the suggested destination slug; rejects existing/official duplicates and changed sources. Always native approval; no source writes, CLI installation or lasting path access. New source omits program placement tags. The native private-create port enforces this and never replaces a source.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "expectedSourceRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "destinationSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "user_claude",
+            "user_codex",
+            "user_agents",
+            "project_claude",
+            "project_agents"
+          ]
+        }
+      },
+      "required": [
+        "sourceId",
+        "expectedSourceRevision",
+        "destinationSlug"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "skill_source_adopt",
+    "confirmation": "always"
+  },
+  {
+    "name": "note_copy_markdown",
+    "domain": "notes",
+    "effect": "mutate",
+    "description": "Copy the exact reviewed current note title and Markdown body to the OS clipboard. Replaces clipboard text after native approval; includes unsaved editor content and requires the current note_read revision. Never reads clipboard contents.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "id",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "note_copy_markdown",
+    "confirmation": "always"
+  },
+  {
+    "name": "memory_editor_copy_link",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Copy [[title]] from the exact reviewed mounted Memory editor to the OS clipboard after native approval. Requires current editor revision and project-scoped note path; never reads clipboard contents. Optional panelId selects an existing detached owner; detached operations use scoped source acknowledgement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "panelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_editor_copy_link",
+    "confirmation": "always"
+  },
+  {
+    "name": "memory_hub_setup_plan",
+    "domain": "memory",
+    "effect": "read",
+    "description": "Read the immutable metadata/revision plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalecontestmemory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "project",
+            "global"
+          ]
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_hub_setup_plan"
+  },
+  {
+    "name": "memory_hub_setup",
+    "domain": "memory",
+    "effect": "mutate",
+    "description": "Always native approval and exact expectedRevision from the corresponding plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalecontestmemory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "project",
+            "global"
+          ]
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "target",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "memory_hub_setup",
+    "confirmation": "always"
+  }
+]

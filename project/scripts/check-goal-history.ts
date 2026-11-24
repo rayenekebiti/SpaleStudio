@@ -1,0 +1,58 @@
+#!/usr/bin/env tsx
+import { strict as assert } from 'node:assert';
+import { applyPlanEvent, applyPlanEvents, currentGoal, goalHistory, goalPage, isSupersededPlanEvent, latestGoalRevision, parsePlanEvent } from '../src/renderer/lib/swarm/plan-fold';
+import { coldSwarm } from '../src/renderer/lib/swarm/history';
+import { writeGoalCreatedEvent, writeGoalUpdatedEvent } from '../src/renderer/lib/swarm/goal-events';
+import type { SwarmPlanEvent, SwarmRecord } from '../src/renderer/lib/swarm/types';
+
+async function main() {
+  const event = (id: string, at: number, type: SwarmPlanEvent['type'], goalId: string, title?: string): SwarmPlanEvent => ({ id, timestamp: at, type, actorLabel: 'Coordinator 1', workspaceId: 'w', goal: { id: goalId, ...(title ? { title } : { status: 'completed' }) } });
+  const events = [event('a', 10, 'goal_created', 'primary', 'First'), event('b', 20, 'goal_updated', 'primary', 'Revised'), event('c', 30, 'goal_created', 'next', 'Second'), event('d', 40, 'goal_updated', 'primary', 'Latest')];
+  let plan = applyPlanEvents({ goals: [], tasks: [] }, events);
+  assert.deepEqual(goalHistory(plan.goals).map(r => r.title), ['First', 'Revised', 'Second', 'Latest']);
+  assert.equal(plan.goals[0].id, 'primary');
+  assert.equal(currentGoal(plan.goals)?.id, 'primary');
+  const before = JSON.stringify(plan);
+  assert.equal(JSON.stringify(applyPlanEvents(plan, events)), before, 'replay does not duplicate revisions or change live fields');
+  plan = applyPlanEvent(plan, event('status', 50, 'goal_updated', 'next'));
+  assert.equal(currentGoal(plan.goals)?.id, 'primary', 'status on older goal does not select it');
+  plan = applyPlanEvent(plan, event('same-title', 60, 'goal_updated', 'primary', 'Latest'));
+  assert.equal(goalHistory(plan.goals).length, 4, 'unchanged title is not another page');
+  assert.equal(latestGoalRevision(plan.goals)?.timestamp, 40);
+  plan = applyPlanEvent(plan, { id: 'task', type: 'task_created', workspaceId: 'w', actorLabel: 'b', timestamp: 65, task: { id: 'task-one', title: 'Task' } });
+  assert.equal(plan.tasks[0].goalId, 'primary', 'task default still uses goals[0]');
+  const history = goalHistory(plan.goals);
+  assert.equal(goalPage(history).index, 3);
+  assert.equal(goalPage(history, 'b').entry?.title, 'Revised');
+  assert.equal(goalPage(history, 'missing').index, 3);
+  assert.equal(goalPage([]).entry, undefined);
+  const record = { workspaceId: 'w', name: 's', rootPath: 'D:/work', goal: 'First', goals: plan.goals, tasks: plan.tasks, agents: [], messages: [], createdAt: 1, status: 'completed', completedAt: 35 } as unknown as SwarmRecord;
+  const cold = coldSwarm(record);
+  assert.deepEqual(goalHistory(cold.goals), history);
+  assert.deepEqual(goalHistory(JSON.parse(JSON.stringify(cold)).goals), JSON.parse(JSON.stringify(history)), 'cold data survives serialization');
+  assert.equal(cold.goal, 'Latest');
+  assert.equal(cold.tasks.length, 0);
+  assert.equal(cold.historyTaskCount, 1);
+  assert(latestGoalRevision(cold.goals)!.timestamp > cold.completedAt!, 'old completion cannot cover the new title');
+  const legacy = { goals: [{ ...plan.goals[0], revisions: undefined }], tasks: [] };
+  assert(!isSupersededPlanEvent(legacy, events[0]), 'older title can backfill legacy history');
+  const filled = applyPlanEvents(legacy, events);
+  const savedWithoutNotes = { goals: [], tasks: [{ id: 'bare', workspaceId: 'w', goalId: 'primary', title: 'Bare', status: 'open' as const, createdAt: 1, updatedAt: 1 }] } as unknown as Parameters<typeof applyPlanEvent>[0];
+  const noted = applyPlanEvent(savedWithoutNotes, { id: 'note-1', type: 'task_note_added', workspaceId: 'w', actorLabel: 'Builder 1', timestamp: 70, taskId: 'bare', note: { id: 'n1', agentLabel: 'Builder 1', text: 'seen', timestamp: 70 } });
+  assert.equal(noted.tasks[0].notes.length, 1, 'a saved task with no notes array accepts a note');
+  assert.equal(noted.tasks[0].ownedFiles.length, 0);
+  assert.equal(filled.goals[0].title, 'Latest');
+  assert.deepEqual(goalHistory(filled.goals).map(r => r.title), ['First', 'Revised', 'Second', 'Latest']);
+  const writes: { path: string; content: string }[] = [];
+  globalThis.window = { spalestudio: { swarmWriteFile: async (path: string, content: string) => { writes.push({ path, content }); return { success: true }; } } } as unknown as Window & typeof globalThis;
+  const created = await writeGoalCreatedEvent(record, 'New mission');
+  const updated = await writeGoalUpdatedEvent(record, 'Edit current mission');
+  assert.equal(created.type, 'goal_created');
+  assert.notEqual(created.goal!.id, 'primary');
+  assert.equal(updated.goal!.id, 'primary');
+  assert(writes.every(w => w.path.includes('.spalecontest\\swarms\\') && w.path.includes('\\plan\\events\\')));
+  assert.equal(parsePlanEvent(JSON.parse(writes[0].content), 'w')?.goal?.title, 'New mission', 'UI events use the CLI wire format');
+  await assert.rejects(() => writeGoalCreatedEvent(record, ' '), /Write the goal/);
+  console.log('All goal history checks passed (fold, replay, status, pager, cold snapshot, backfill and event writes).');
+}
+main().catch(err => { console.error(err); process.exitCode = 1; });

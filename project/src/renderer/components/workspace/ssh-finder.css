@@ -1,0 +1,51 @@
+.sshf {
+  display: flex; flex-direction: column; gap: 2px; padding: 7px 8px 6px 10px;
+  border-radius: var(--radius-md); background: var(--bg-secondary); border: 1px solid var(--border-primary);
+}
+.sshf-hd { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.sshf-title { flex: 1; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.sshf-look {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  font-size: 12px; border-radius: var(--radius-sm);
+}
+.sshf-look svg { flex: none; }
+.sshf-look .is-spinning { animation: spin 0.9s linear infinite; }
+
+.sshf-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; }
+.sshf-row {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 3px 2px 3px 0; min-width: 0;
+  border-top: 1px solid var(--border-subtle, var(--border-primary));
+  border-radius: var(--radius-sm);
+  animation: sshf-in var(--dur-fast, 160ms) var(--ease-out, ease-out) both;
+  transition: background-color var(--dur-fast, 160ms) var(--ease-out, ease-out);
+}
+.sshf-row:first-child { border-top: none; }
+.sshf-row:hover { background: var(--bg-hover); }
+.sshf-glyph {
+  flex: none; width: 26px; height: 26px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--info-subtle); color: var(--info);
+}
+.sshf-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sshf-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sshf-id b { font-size: 13px; font-weight: 620; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sshf-tag {
+  flex: none; padding: 0 5px; font-size: 10.5px; line-height: 16px; font-weight: 600; letter-spacing: .01em;
+  color: var(--text-tertiary); border: 1px solid var(--border-primary); border-radius: var(--radius-xs, 4px);
+}
+.sshf-id code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sshf-tag.is-studio { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, var(--border-primary)); }
+.sshf-row.is-off .sshf-glyph { background: var(--bg-tertiary); color: var(--text-tertiary); }
+.sshf .stg-btn.sshf-add {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; min-height: 0; padding: 0 9px;
+  font-size: 12px; border-radius: var(--radius-sm);
+}
+.sshf .stg-btn.sshf-look { height: 24px; min-height: 0; }
+.sshf-note { margin: 2px 0 1px; font-size: 12px; line-height: 1.45; color: var(--text-tertiary); }
+
+@keyframes sshf-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .sshf-row { animation: none; transition: none; }
+  .sshf-look .is-spinning { animation: none; }
+}
+

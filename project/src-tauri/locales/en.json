@@ -1,0 +1,10 @@
+{
+ "name": "English",
+ "english": "English",
+ "danger": [
+  "delete",
+  "remove",
+  "discard"
+ ],
+ "messages": {}
+}

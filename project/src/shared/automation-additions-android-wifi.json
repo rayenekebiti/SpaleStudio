@@ -1,0 +1,127 @@
+{
+  "operations": [
+    {
+      "name":"android_adb_restart_plan","handler":"android_adb_restart_plan","domain":"android","effect":"read","adapter":"android-wifi",
+      "description":"Review an explicit default-configuration ADB restart without performing it: exact existing selected local server/device set, installed SDK Platform Tools runtime and DLLs, stable version metadata, and existing valid default RSA-2048 key. Private key bytes stay native and use keyed witnesses. Requires idle app work/previews/project and no active forwarding. Missing keys, unknown runtime, external command-listener binding or changed evidence fail before any stop. Review includes the proposed retained TCP loopback listener and native mDNS/USB/emulator discovery exposure; it does not promise to preserve unknown old daemon environment.",
+      "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false}
+    },
+    {
+      "name":"android_adb_restart_reviewed","handler":"android_adb_restart_reviewed","domain":"android","effect":"mutate","adapter":"android-wifi","confirmation":"always",
+      "description":"After exact native approval, stop only the reviewed existing ADB server once and start the pinned SDK native executable with explicit default existing identity, cleared environment, retained TCP 127.0.0.1:5037 listener, native mDNS discovery across available network interfaces, and normal USB/local-emulator discovery. Automatic mDNS connection is disabled. This interrupts all old server clients/devices including external clients whose idleness Studio cannot prove. No key is created, pairing granted, user task killed, competing daemon replaced or uncertain step retried. Start only after the exact old process exit is verified; partial outcomes require inspection. Existing inherited/custom daemon environment is not preserved.",
+      "inputSchema":{"type":"object","properties":{"expectedRevision":{"type":"string","minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}},"required":["expectedRevision"],"additionalProperties":false}
+    },
+    {
+      "name": "android_wifi_mdns_cached",
+      "handler": "android_wifi_mdns_cached",
+      "domain": "android",
+      "effect": "read",
+      "adapter": "android-wifi",
+      "description": "Read up to 256 bounded mDNS service records already cached by the existing, identified local ADB server. No discovery setup, refresh, daemon startup, key creation, pairing or connection. Returns partial/invalid/omitted counts; empty cache is not exhaustive discovery and establishes no reachability, trust, freshness or pairing eligibility. IPv4 endpoints and known ADB service types only.",
+      "inputSchema": {"type":"object","properties":{},"required":[],"additionalProperties":false}
+    },
+    {
+      "name": "android_wifi_connect_plan",
+      "handler": "android_wifi_connect_plan",
+      "domain": "android",
+      "effect": "read",
+      "adapter": "android-wifi",
+      "description": "Review the exact endpoint, existing local ADB server generation and current device set for the following action; perform no setup. Connect once to this canonical IPv4:port device through the already running, reviewed local ADB server using its existing identity. This may show device authorization and retain a connection. No daemon/key creation, pairing, raw service, forwarding or retry. Requires idle app device work, previews and project processes. No DNS/hostnames, IPv6, missing ports or automation-supplied pairing codes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 21
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "android_wifi_connect",
+      "handler": "android_wifi_connect",
+      "domain": "android",
+      "effect": "mutate",
+      "adapter": "android-wifi",
+      "confirmation": "always",
+      "description": "Connect once to this canonical IPv4:port device through the already running, reviewed local ADB server using its existing identity. This may show device authorization and retain a connection. No daemon/key creation, pairing, raw service, forwarding or retry. Requires idle app device work, previews and project processes. No DNS/hostnames, IPv6, missing ports or automation-supplied pairing codes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 21
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "endpoint",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "android_wifi_pair_plan",
+      "handler": "android_wifi_pair_plan",
+      "domain": "android",
+      "effect": "read",
+      "adapter": "android-wifi",
+      "description": "Review the exact endpoint, existing local ADB server generation and current device set for the following action; perform no setup. Create persistent Wireless debugging trust with exactly this canonical IPv4:port device using the reviewed existing local ADB server. After exact native approval, the human enters the six-digit code in a masked Windows prompt that never saves or exposes it to MCP. Cancellation sends nothing. Existing server policy may auto-connect after pairing; no new daemon or host key is created by Studio. Requires idle app device work, previews and project processes. No DNS/hostnames, IPv6, missing ports or automation-supplied pairing codes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 21
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "android_wifi_pair",
+      "handler": "android_wifi_pair",
+      "domain": "android",
+      "effect": "mutate",
+      "adapter": "android-wifi",
+      "confirmation": "always",
+      "description": "Create persistent Wireless debugging trust with exactly this canonical IPv4:port device using the reviewed existing local ADB server. After exact native approval, the human enters the six-digit code in a masked Windows prompt that never saves or exposes it to MCP. Cancellation sends nothing. Existing server policy may auto-connect after pairing; no new daemon or host key is created by Studio. Requires idle app device work, previews and project processes. No DNS/hostnames, IPv6, missing ports or automation-supplied pairing codes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 21
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "endpoint",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

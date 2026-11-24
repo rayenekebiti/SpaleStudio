@@ -1,0 +1,537 @@
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+pub struct Destination {
+    pub slug: String, pub host: String, pub user: String, pub port: Option<u16>, pub key_file: String,
+    direct: Option<PathBuf>,
+}
+
+fn local_sftp_server() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("SystemRoot")?).join("System32").join("OpenSSH").join("sftp-server.exe");
+    path.is_file().then_some(path)
+}
+
+impl Destination {
+    pub fn from(value: &Value) -> Result<Self, String> {
+        let text = |key: &str| value[key].as_str().unwrap_or("").trim().to_string();
+        let host = text("host");
+        let plain = |s: &str, most: usize| s.len() <= most && !s.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"');
+        if host.is_empty() || !plain(&host, 255) || !plain(&text("user"), 64) { return Err("That computer's address cannot be used.".into()); }
+        let asked = (cfg!(test) && value["direct"] == true) || (cfg!(debug_assertions) && std::env::var_os("SPALE_SFTP_DIRECT").is_some());
+        let direct = if asked { local_sftp_server() } else { None };
+        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), direct })
+    }
+    fn target(&self) -> String { if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) } }
+    fn secret(&self) -> Option<String> {
+        if self.slug.is_empty() { return None; }
+        crate::secrets::ssh_password_for(&self.slug, Some(&self.host), (!self.user.is_empty()).then_some(self.user.as_str()))
+    }
+    fn command(&self, tool: &str, port_flag: &str) -> Result<Command, String> {
+        let mut command = crate::sshkey::openssh(tool);
+        command.arg("-oStrictHostKeyChecking=yes").arg("-oNumberOfPasswordPrompts=1").arg("-oConnectTimeout=15");
+        if let Some(port) = self.port { command.arg(port_flag).arg(port.to_string()); }
+        if !self.key_file.is_empty() && Path::new(&self.key_file).is_file() { command.arg("-i").arg(&self.key_file); }
+        match self.secret() {
+            Some(secret) => {
+                let me = std::env::current_exe().map_err(|_| "SpaleStudio could not find itself to answer ssh.".to_string())?;
+                command.arg("-oBatchMode=no").env("SSH_ASKPASS", me).env("SSH_ASKPASS_REQUIRE", "force").env("DISPLAY", ":0")
+                    .env(crate::sshupload::ASKPASS_FLAG, "1").env(crate::sshupload::ASKPASS_SECRET, secret);
+            }
+            None => { command.arg("-oBatchMode=yes"); }
+        }
+        Ok(command)
+    }
+}
+
+fn last_said(stderr: &str) -> String {
+    let said = stderr.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("**") && !l.starts_with("Attached to ")).last().unwrap_or("").to_string();
+    if said.contains("Permission denied") { "That computer did not let SpaleStudio in: save its password or passphrase with it, or add the key to ssh-agent.".into() }
+    else if said.contains("Host key verification failed") { "That computer's host key is not known yet. Connect to it once with ssh in a terminal.".into() }
+    else { said }
+}
+
+
+struct Forward { child: Child, computer: String, remote_port: u16 }
+fn forwards() -> &'static Mutex<HashMap<u16, Forward>> {
+    static FORWARDS: OnceLock<Mutex<HashMap<u16, Forward>>> = OnceLock::new();
+    FORWARDS.get_or_init(Default::default)
+}
+
+pub fn forward(computer: &Value, name: &str, remote_port: u16) -> Result<Value, String> {
+    if remote_port == 0 { return Err("Choose the port the page is served on there.".into()); }
+    let destination = Destination::from(computer)?;
+    {
+        let mut open = forwards().lock().unwrap_or_else(|e| e.into_inner());
+        open.retain(|_, f| f.child.try_wait().ok().flatten().is_none());
+        if let Some((local, _)) = open.iter().find(|(_, f)| f.computer == name && f.remote_port == remote_port) {
+            return Ok(json!({ "localPort": local }));
+        }
+    }
+    let local = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
+    let mut command = destination.command("ssh", "-p")?;
+    command.args(["-N", "-oExitOnForwardFailure=yes", "-oServerAliveInterval=30", "-L", &format!("127.0.0.1:{local}:127.0.0.1:{remote_port}")])
+        .arg(destination.target()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }
+    let mut child = command.spawn().map_err(|_| "ssh is not on this computer. Add the OpenSSH Client in Windows optional features.".to_string())?;
+    let started = Instant::now();
+    loop {
+        if let Ok(Some(_)) = child.try_wait() {
+            let mut said = String::new();
+            if let Some(mut err) = child.stderr.take() { let _ = err.read_to_string(&mut said); }
+            let why = last_said(&said);
+            return Err(if why.is_empty() { "The page could not be reached on that computer.".into() } else { why });
+        }
+        if TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], local)), Duration::from_millis(300)).is_ok() { break; }
+        if started.elapsed() > Duration::from_secs(25) { let _ = child.kill(); return Err("Reaching that computer took too long.".into()); }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    forwards().lock().unwrap_or_else(|e| e.into_inner()).insert(local, Forward { child, computer: name.to_string(), remote_port });
+    Ok(json!({ "localPort": local }))
+}
+
+pub fn forward_stop(local: u16) -> Value {
+    if let Some(mut f) = forwards().lock().unwrap_or_else(|e| e.into_inner()).remove(&local) { let _ = f.child.kill(); let _ = f.child.wait(); }
+    json!(true)
+}
+
+pub fn forward_list() -> Value {
+    let mut open = forwards().lock().unwrap_or_else(|e| e.into_inner());
+    open.retain(|_, f| f.child.try_wait().ok().flatten().is_none());
+    json!(open.iter().map(|(local, f)| json!({ "localPort": local, "remotePort": f.remote_port, "computer": f.computer })).collect::<Vec<_>>())
+}
+
+
+const QUICK: Duration = Duration::from_secs(120);
+const MOVING: Duration = Duration::from_secs(45 * 60);
+
+fn sftp(destination: &Destination, script: &str) -> Result<String, String> {
+    sftp_run(destination, script, QUICK).map(|(out, _)| out)
+}
+
+fn sftp_run(destination: &Destination, script: &str, limit: Duration) -> Result<(String, String), String> {
+    let mut command = match &destination.direct {
+        Some(server) => { let mut direct = crate::sshkey::openssh("sftp"); direct.arg("-D").arg(server); direct }
+        None => { let mut over_ssh = destination.command("sftp", "-P")?; over_ssh.arg(destination.target()); over_ssh }
+    };
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }
+    let mut child = command.spawn().map_err(|_| "sftp is not on this computer. Add the OpenSSH Client in Windows optional features.".to_string())?;
+    let out = child.stdout.take(); let err = child.stderr.take();
+    let read = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || { let mut t = String::new(); if let Some(mut p) = pipe { let _ = p.read_to_string(&mut t); } t });
+    let out = read(out.map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = read(err.map(|p| Box::new(p) as Box<dyn Read + Send>));
+    if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(script.as_bytes()); }
+    let started = Instant::now();
+    loop {
+        if child.try_wait().map_err(|e| e.to_string())?.is_some() { break; }
+        if started.elapsed() > limit { let _ = child.kill(); return Err("That computer took too long to answer.".into()); }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let (stdout, stderr) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    if stdout.contains("Remote working directory:") || stdout.lines().any(|l| l.starts_with('-') || l.starts_with('d')) { return Ok((stdout, stderr)); }
+    let why = last_said(&stderr);
+    Err(if why.is_empty() { "That computer did not answer.".into() } else { why })
+}
+
+fn quoted(path: &str) -> Result<String, String> {
+    if path.contains('"') || path.chars().any(char::is_control) { return Err("That path cannot be used.".into()); }
+    Ok(format!("\"{}\"", path.replace('\\', "/")))
+}
+
+pub fn parse_listing_line(line: &str) -> Option<Value> {
+    let kind = line.chars().next()?;
+    if !matches!(kind, 'd' | '-' | 'l') { return None; }
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    if fields.len() < 9 { return None; }
+    let mut rest = line;
+    for _ in 0..8 { rest = rest.trim_start(); rest = &rest[rest.find(char::is_whitespace)?..]; }
+    let name = rest.trim_start();
+    let name = if kind == 'l' { name.split(" -> ").next().unwrap_or(name) } else { name }.to_string();
+    if name.is_empty() || name == "." || name == ".." { return None; }
+    Some(json!({ "name": name, "dir": kind == 'd', "size": fields[4].parse::<u64>().unwrap_or(0), "modified": fields[5..8].join(" ") }))
+}
+
+pub fn list(computer: &Value, path: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let go = if path.trim().is_empty() { String::new() } else { format!("cd {}\n", quoted(path.trim())?) };
+    let out = sftp(&destination, &format!("{go}pwd\nls -la\nbye\n"))?;
+    let here = out.lines().find_map(|l| l.trim().strip_prefix("Remote working directory: ").map(str::to_string)).unwrap_or_default();
+    let mut entries: Vec<Value> = out.lines().filter_map(parse_listing_line).collect();
+    entries.sort_by(|a, b| b["dir"].as_bool().cmp(&a["dir"].as_bool()).then_with(|| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase())));
+    Ok(json!({ "path": here, "entries": entries }))
+}
+
+fn local_copy(computer_name: &str, remote: &str) -> PathBuf {
+    let clean = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' }).collect::<String>();
+    let name = remote.rsplit(['/', '\\']).next().unwrap_or("file");
+    crate::core::user_data_path().join("remote-files").join(clean(computer_name)).join(clean(&crate::core::new_uuid()[..8])).join(clean(name))
+}
+
+pub fn fetch(computer: &Value, name: &str, remote: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let target = local_copy(name, remote);
+    std::fs::create_dir_all(target.parent().ok_or("No folder for the copy.")?).map_err(|e| e.to_string())?;
+    let local = target.to_string_lossy().replace('\\', "/");
+    let out = sftp(&destination, &format!("pwd\nget {} {}\nbye\n", quoted(remote)?, quoted(&local)?))?;
+    let _ = out;
+    let size = std::fs::metadata(&target).map_err(|_| "The file did not arrive.".to_string())?.len();
+    if size > 20 * 1024 * 1024 { let _ = std::fs::remove_file(&target); return Err("That file is larger than 20 MB.".into()); }
+    Ok(json!({ "localPath": target.to_string_lossy() }))
+}
+
+pub fn read_small_text(computer: &Value, remote: &str) -> Result<String, String> {
+    let destination = Destination::from(computer)?;
+    let dir = std::env::temp_dir().join(format!("spale-remote-{}", crate::core::new_uuid()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join("copy");
+    let local = target.to_string_lossy().replace('\\', "/");
+    let result = sftp(&destination, &format!("pwd\nget {} {}\nbye\n", quoted(remote)?, quoted(&local)?)).and_then(|_| {
+        let size = std::fs::metadata(&target).map_err(|_| "That file is not there.".to_string())?.len();
+        if size > 64 * 1024 { return Err("That file is too large.".into()); }
+        std::fs::read_to_string(&target).map_err(|e| e.to_string())
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+pub fn run_there(computer: &Value, command: &str) -> Result<(), String> {
+    let destination = Destination::from(computer)?;
+    let mut ssh = destination.command("ssh", "-p")?;
+    ssh.arg(destination.target()).arg(command).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; ssh.creation_flags(0x0800_0000); }
+    let output = ssh.output().map_err(|_| "ssh is not on this computer.".to_string())?;
+    if output.status.success() { Ok(()) } else { Err(last_said(&String::from_utf8_lossy(&output.stderr))) }
+}
+
+pub fn send_back(computer: &Value, local: &str, remote: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let base = crate::core::user_data_path().join("remote-files");
+    let file = PathBuf::from(local);
+    if !file.canonicalize().ok().zip(base.canonicalize().ok()).is_some_and(|(f, b)| f.starts_with(b)) { return Err("Only a file opened from that computer can be sent back.".into()); }
+    let out = sftp(&destination, &format!("pwd\nput {} {}\nls -la {}\nbye\n", quoted(local)?, quoted(remote)?, quoted(remote)?))?;
+    let name = remote.rsplit(['/', '\\']).next().unwrap_or("");
+    if !out.lines().filter_map(parse_listing_line).any(|e| e["name"].as_str().is_some_and(|n| n.ends_with(name))) {
+        return Err("The file was not saved there.".into());
+    }
+    Ok(json!(true))
+}
+
+
+const MOST_ENTRIES: usize = 20_000;
+const DEEPEST: usize = 40;
+
+fn joined(folder: &str, name: &str) -> String {
+    format!("{}/{}", folder.replace('\\', "/").trim_end_matches('/'), name)
+}
+
+fn parted(path: &str) -> Option<(String, String)> {
+    let clean = path.replace('\\', "/");
+    let clean = clean.trim_end_matches('/');
+    let (parent, name) = clean.rsplit_once('/')?;
+    if name.is_empty() { return None; }
+    let parent = if parent.is_empty() { "/".to_string() } else if parent.ends_with(':') { format!("{parent}/") } else { parent.to_string() };
+    Some((parent, name.to_string()))
+}
+
+fn name_ok(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name != "." && name != ".." && name.len() <= 255
+        && !name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | '"' | ':' | '*' | '?' | '<' | '>' | '|'))
+}
+
+fn names_in(out: &str, folder: &str) -> Option<Vec<Value>> {
+    let wanted = folder.replace('\\', "/");
+    let wanted = wanted.trim_end_matches('/');
+    let mut inside = false;
+    let mut entered = false;
+    let mut found = Vec::new();
+    for line in out.lines() {
+        if let Some(here) = line.trim().strip_prefix("Remote working directory: ") {
+            inside = here.trim_end_matches('/') == wanted;
+            if inside { entered = true; found.clear(); }
+        } else if inside { if let Some(entry) = parse_listing_line(line) { found.push(entry); } }
+    }
+    entered.then_some(found)
+}
+
+fn has_name(entries: &[Value], name: &str) -> bool { entries.iter().any(|e| e["name"].as_str() == Some(name)) }
+
+pub fn upload(computer: &Value, locals: &Value, remote_dir: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let paths: Vec<PathBuf> = locals.as_array().map(|list| list.iter().filter_map(|v| v.as_str()).map(PathBuf::from).collect()).unwrap_or_default();
+    if paths.is_empty() { return Err("Choose what to send.".into()); }
+    if paths.len() > 500 { return Err("That is more than 500 things at once. Send their folder instead.".into()); }
+    let folder = remote_dir.trim();
+    if folder.is_empty() { return Err("Open the folder to send them to first.".into()); }
+    let mut script = String::from("pwd\n");
+    let mut names = Vec::new();
+    for path in &paths {
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or("One of those has a name that cannot be sent.")?.to_string();
+        let local = quoted(&path.to_string_lossy())?;
+        if path.is_dir() { script.push_str(&format!("put -r {local} {}\n", quoted(folder)?)); }
+        else if path.is_file() { script.push_str(&format!("put {local} {}\n", quoted(&joined(folder, &name))?)); }
+        else { return Err(format!("{name} is not on this computer any more.")); }
+        names.push(name);
+    }
+    script.push_str(&format!("cd {}\npwd\nls -la\nbye\n", quoted(folder)?));
+    let (out, err) = sftp_run(&destination, &script, MOVING)?;
+    let there = names_in(&out, folder).ok_or("That folder is not there any more.")?;
+    let missing: Vec<&String> = names.iter().filter(|name| !has_name(&there, name)).collect();
+    if let Some(first) = missing.first() {
+        let why = last_said(&err);
+        return Err(format!("{first} did not arrive{}{}", if missing.len() > 1 { format!(", nor did {} more", missing.len() - 1) } else { String::new() }, if why.is_empty() { ".".to_string() } else { format!(": {why}") }));
+    }
+    Ok(json!({ "sent": names.len() }))
+}
+
+fn free_path(folder: &Path, name: &str) -> PathBuf {
+    let first = folder.join(name);
+    if !first.exists() { return first; }
+    let (stem, ext) = match name.rsplit_once('.') { Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), format!(".{ext}")), _ => (name.to_string(), String::new()) };
+    (2..10_000).map(|n| folder.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap_or(first)
+}
+
+pub fn download(computer: &Value, remote: &str, dir: bool, local_dir: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let folder = PathBuf::from(local_dir);
+    if !folder.is_dir() { return Err("Choose a folder on this computer to save it in.".into()); }
+    let (_, name) = parted(remote).ok_or("That cannot be brought here.")?;
+    if !name_ok(&name) { return Err(format!("{name} has a name this computer cannot keep.")); }
+    let target = free_path(&folder, &name);
+    let local = quoted(&target.to_string_lossy())?;
+    let (_, err) = sftp_run(&destination, &format!("pwd\nget {}{} {local}\nbye\n", if dir { "-r " } else { "" }, quoted(remote)?), MOVING)?;
+    if !target.exists() {
+        let why = last_said(&err);
+        return Err(if why.is_empty() { "It did not arrive.".into() } else { why });
+    }
+    Ok(json!({ "localPath": target.to_string_lossy() }))
+}
+
+fn home_of(destination: &Destination) -> Result<String, String> {
+    let out = sftp(destination, "pwd\nbye\n")?;
+    Ok(out.lines().find_map(|l| l.trim().strip_prefix("Remote working directory: ")).unwrap_or("").trim_end_matches('/').to_string())
+}
+
+fn holds_home(folder: &str, home: &str) -> bool {
+    let (folder, home) = (folder.trim_end_matches('/').to_lowercase(), home.trim_end_matches('/').to_lowercase());
+    !home.is_empty() && (home == folder || home.starts_with(&format!("{folder}/")))
+}
+
+fn walk(destination: &Destination, root: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut files = Vec::new();
+    let mut folders = vec![root.to_string()];
+    let mut level = vec![root.to_string()];
+    for _ in 0..DEEPEST {
+        if level.is_empty() { return Ok((files, folders)); }
+        let mut script = String::from("pwd\n");
+        for folder in &level { script.push_str(&format!("cd {}\npwd\nls -la\n", quoted(folder)?)); }
+        script.push_str("bye\n");
+        let out = sftp(destination, &script)?;
+        let mut next = Vec::new();
+        for folder in &level {
+            let Some(entries) = names_in(&out, folder) else { continue };
+            for entry in entries {
+                let path = joined(folder, entry["name"].as_str().unwrap_or(""));
+                if entry["dir"] == true { folders.push(path.clone()); next.push(path); } else { files.push(path); }
+            }
+        }
+        if files.len() + folders.len() > MOST_ENTRIES { return Err(format!("That folder holds more than {MOST_ENTRIES} things. Delete it in a terminal there.")); }
+        level = next;
+    }
+    Err("That folder goes deeper than SpaleStudio follows. Delete it in a terminal there.".into())
+}
+
+pub fn remove(computer: &Value, remote: &str, dir: bool) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let (parent, name) = parted(remote).ok_or("That cannot be deleted from here.")?;
+    let clean = remote.replace('\\', "/");
+    let clean = clean.trim_end_matches('/').to_string();
+    let depth = clean.split('/').filter(|part| !part.is_empty() && !part.ends_with(':')).count();
+    if dir && depth < 2 { return Err(format!("{name} is too close to the top of that computer to delete from here.")); }
+    let mut script = String::from("pwd\n");
+    let mut count = 1;
+    if dir {
+        if holds_home(&clean, &home_of(&destination)?) {
+            return Err(format!("{name} is the folder you sign in to there, or holds it. It is not deleted from here."));
+        }
+        let (files, folders) = walk(&destination, &clean)?;
+        count = files.len() + folders.len();
+        for file in &files { script.push_str(&format!("rm {}\n", quoted(file)?)); }
+        for folder in folders.iter().rev() { script.push_str(&format!("rmdir {}\n", quoted(folder)?)); }
+    } else {
+        script.push_str(&format!("rm {}\n", quoted(&clean)?));
+    }
+    script.push_str(&format!("cd {}\npwd\nls -la\nbye\n", quoted(&parent)?));
+    let (out, err) = sftp_run(&destination, &script, MOVING)?;
+    let left = names_in(&out, &parent).ok_or("That folder is not there any more.")?;
+    if has_name(&left, &name) {
+        let why = last_said(&err);
+        return Err(if why.is_empty() { format!("{name} could not be deleted.") } else { format!("{name} could not be deleted: {why}") });
+    }
+    Ok(json!({ "removed": count }))
+}
+
+pub fn rename(computer: &Value, remote: &str, new_name: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let (parent, old) = parted(remote).ok_or("That cannot be renamed from here.")?;
+    let new_name = new_name.trim();
+    if !name_ok(new_name) { return Err("That name cannot be used: no slashes, quotes or colons.".into()); }
+    if new_name == old { return Ok(json!(true)); }
+    let target = joined(&parent, new_name);
+    let before = names_in(&sftp(&destination, &format!("pwd\ncd {}\npwd\nls -la\nbye\n", quoted(&parent)?))?, &parent).ok_or("That folder is not there any more.")?;
+    if has_name(&before, new_name) { return Err(format!("{new_name} is already in that folder.")); }
+    let (out, err) = sftp_run(&destination, &format!("pwd\nrename {} {}\ncd {}\npwd\nls -la\nbye\n", quoted(remote)?, quoted(&target)?, quoted(&parent)?), QUICK)?;
+    let after = names_in(&out, &parent).ok_or("That folder is not there any more.")?;
+    if !has_name(&after, new_name) {
+        let why = last_said(&err);
+        return Err(if why.is_empty() { "It was not renamed.".into() } else { why });
+    }
+    Ok(json!(true))
+}
+
+pub fn make_folder(computer: &Value, parent: &str, name: &str) -> Result<Value, String> {
+    let destination = Destination::from(computer)?;
+    let name = name.trim();
+    if !name_ok(name) { return Err("That name cannot be used: no slashes, quotes or colons.".into()); }
+    if parent.trim().is_empty() { return Err("Open the folder to make it in first.".into()); }
+    let (out, err) = sftp_run(&destination, &format!("pwd\nmkdir {}\ncd {}\npwd\nls -la\nbye\n", quoted(&joined(parent, name))?, quoted(parent)?), QUICK)?;
+    let there = names_in(&out, parent).ok_or("That folder is not there any more.")?;
+    if !there.iter().any(|e| e["name"].as_str() == Some(name) && e["dir"] == true) {
+        let why = last_said(&err);
+        return Err(if why.is_empty() { "The folder was not made.".into() } else { why });
+    }
+    Ok(json!(true))
+}
+
+pub fn send_between(from: &Value, remote: &str, dir: bool, to: &Value, to_dir: &str) -> Result<Value, String> {
+    let hold = crate::core::user_data_path().join("remote-files").join(format!("passing-{}", &crate::core::new_uuid()[..8]));
+    std::fs::create_dir_all(&hold).map_err(|e| e.to_string())?;
+    let result = download(from, remote, dir, &hold.to_string_lossy()).and_then(|brought| {
+        let local = brought["localPath"].as_str().unwrap_or("").to_string();
+        upload(to, &json!([local]), to_dir)
+    });
+    let _ = std::fs::remove_dir_all(&hold);
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listings_and_destinations_are_read_carefully() {
+        let file = parse_listing_line("-rw-r--r--    1 alex  alex      1234 Nov 15 10:00 my notes.txt").unwrap();
+        assert_eq!(file["name"], "my notes.txt");
+        assert_eq!(file["dir"], false);
+        assert_eq!(file["size"], 1234);
+        let dir = parse_listing_line("drwxr-xr-x    1 alex  alex         0 Nov 15  2026 projects").unwrap();
+        assert_eq!(dir["dir"], true);
+        assert!(parse_listing_line("drwxr-xr-x    1 alex  alex         0 Nov 15 10:00 .").is_none());
+        assert!(parse_listing_line("sftp> ls -la").is_none());
+        assert!(Destination::from(&json!({"host": "box", "user": "me"})).is_ok());
+        assert!(Destination::from(&json!({"host": "bad host", "user": "me"})).is_err());
+        assert!(Destination::from(&json!({"host": "box\"x"})).is_err());
+        assert!(quoted("C:\\Users\\me\\a b.txt").unwrap() == "\"C:/Users/me/a b.txt\"");
+        assert!(quoted("a\"b").is_err());
+    }
+
+    #[test]
+    fn paths_and_names_there_are_taken_apart_carefully() {
+        assert_eq!(joined("/C:/Users/me/", "a b.txt"), "/C:/Users/me/a b.txt");
+        assert_eq!(joined("C:\\Users\\me", "x"), "C:/Users/me/x");
+        assert_eq!(parted("/home/me/notes.txt"), Some(("/home/me".into(), "notes.txt".into())));
+        assert_eq!(parted("/C:/Users"), Some(("/C:/".into(), "Users".into())), "a drive's own folder keeps its slash");
+        assert_eq!(parted("/etc"), Some(("/".into(), "etc".into())));
+        assert_eq!(parted("/"), None);
+        for good in ["notes.txt", "my folder", "a [1] (2).md", ".env"] { assert!(name_ok(good), "{good}"); }
+        for bad in ["", " ", ".", "..", "a/b", "a\\b", "a\"b", "C:", "what?", "a*b", "line\nbreak"] { assert!(!name_ok(bad), "{bad:?}"); }
+        assert_eq!(parse_listing_line("lrwxrwxrwx    1 me  me   11 Nov 15 10:00 current -> /srv/app-2").unwrap()["name"], "current");
+        let out = "sftp> pwd\nRemote working directory: /home/me\nsftp> cd \"/srv/a\"\nsftp> pwd\nRemote working directory: /srv/a\nsftp> ls -la\n-rw-r--r--    1 me  me   4 Nov 15 10:00 one.txt\nsftp> cd \"/srv/missing\"\nsftp> pwd\nRemote working directory: /srv/a\nsftp> ls -la\n-rw-r--r--    1 me  me   4 Nov 15 10:00 one.txt\n";
+        assert_eq!(names_in(out, "/srv/a").map(|e| e.len()), Some(1));
+        assert!(names_in(out, "/srv/missing").is_none(), "a folder that could not be entered has no listing");
+    }
+
+    #[test]
+    fn the_sign_in_folder_and_what_holds_it_are_never_deleted() {
+        assert!(holds_home("/C:/Users/alex", "/C:/Users/alex"));
+        assert!(holds_home("/c:/users/ALEX/", "/C:/Users/alex"), "letter case and a last slash change nothing");
+        assert!(holds_home("/C:/Users", "/C:/Users/alex"));
+        assert!(holds_home("/home", "/home/me"));
+        assert!(!holds_home("/C:/Users/alex/Documents/old", "/C:/Users/alex"));
+        assert!(!holds_home("/home/me2", "/home/me"), "a name that only starts the same is another folder");
+        assert!(!holds_home("/srv/app", ""));
+        let computer = json!({ "host": "box", "user": "me" });
+        for top in ["/C:/Users", "/home", "/C:/"] {
+            let said = remove(&computer, top, true).unwrap_err();
+            assert!(said.contains("too close") || said.contains("cannot be deleted"), "{top}: {said}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn files_are_sent_brought_renamed_and_deleted_for_real() {
+        if local_sftp_server().is_none() { eprintln!("no local sftp server here: not run"); return; }
+        let base = std::env::temp_dir().join(format!("spale-sftp-test-{}", crate::core::new_uuid()));
+        let (here, there, back) = (base.join("here"), base.join("there"), base.join("back"));
+        for dir in [&here, &there, &back] { std::fs::create_dir_all(dir).unwrap(); }
+        std::fs::create_dir_all(here.join("proj").join("inner")).unwrap();
+        std::fs::write(here.join("notes [1].txt"), "one").unwrap();
+        std::fs::write(here.join("proj").join("top.txt"), "top").unwrap();
+        std::fs::write(here.join("proj").join("inner").join("deep.txt"), "two").unwrap();
+        let computer = json!({ "host": "this", "user": "", "direct": true });
+        let remote = |path: &Path| format!("/{}", path.to_string_lossy().replace('\\', "/"));
+        let folder = remote(&there);
+
+        let sent = upload(&computer, &json!([here.join("notes [1].txt").to_string_lossy(), here.join("proj").to_string_lossy()]), &folder).unwrap();
+        assert_eq!(sent["sent"], 2);
+        assert_eq!(std::fs::read_to_string(there.join("proj").join("inner").join("deep.txt")).unwrap(), "two");
+        let listed = list(&computer, &folder).unwrap();
+        let names: Vec<&str> = listed["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["proj", "notes [1].txt"], "folders first");
+        assert!(upload(&computer, &json!([here.join("gone.txt").to_string_lossy()]), &folder).unwrap_err().contains("not on this computer"));
+
+        make_folder(&computer, &folder, "new folder").unwrap();
+        assert!(there.join("new folder").is_dir());
+        rename(&computer, &format!("{folder}/notes [1].txt"), "renamed (2).txt").unwrap();
+        assert!(there.join("renamed (2).txt").is_file() && !there.join("notes [1].txt").exists());
+        assert!(rename(&computer, &format!("{folder}/renamed (2).txt"), "proj").unwrap_err().contains("already"));
+        assert!(there.join("renamed (2).txt").is_file() && there.join("proj").join("top.txt").is_file());
+        assert!(rename(&computer, &format!("{folder}/renamed (2).txt"), "a/b").is_err());
+
+        let first = download(&computer, &format!("{folder}/renamed (2).txt"), false, &back.to_string_lossy()).unwrap();
+        assert_eq!(std::fs::read_to_string(first["localPath"].as_str().unwrap()).unwrap(), "one");
+        let second = download(&computer, &format!("{folder}/renamed (2).txt"), false, &back.to_string_lossy()).unwrap();
+        assert!(second["localPath"].as_str().unwrap().ends_with("renamed (2) (2).txt"), "{second}");
+        download(&computer, &format!("{folder}/proj"), true, &back.to_string_lossy()).unwrap();
+        assert_eq!(std::fs::read_to_string(back.join("proj").join("inner").join("deep.txt")).unwrap(), "two");
+
+        let passed = send_between(&computer, &format!("{folder}/proj"), true, &computer, &format!("{folder}/new folder")).unwrap();
+        assert_eq!(passed["sent"], 1);
+        assert_eq!(std::fs::read_to_string(there.join("new folder").join("proj").join("top.txt")).unwrap(), "top");
+
+        remove(&computer, &format!("{folder}/renamed (2).txt"), false).unwrap();
+        assert!(!there.join("renamed (2).txt").exists());
+        let gone = remove(&computer, &format!("{folder}/proj"), true).unwrap();
+        assert_eq!(gone["removed"], 4, "proj, inner, top.txt and deep.txt");
+        assert!(!there.join("proj").exists());
+        assert!(there.join("new folder").join("proj").join("inner").join("deep.txt").is_file(), "its copy next door is untouched");
+        assert!(here.join("proj").join("inner").join("deep.txt").is_file(), "and so is what was sent from");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn nothing_but_a_copy_made_here_is_sent_back() {
+        let err = send_back(&json!({"host": "box", "user": "me"}), "C:/Windows/win.ini", "x").unwrap_err();
+        assert!(err.contains("Only a file opened"), "{err}");
+    }
+}

@@ -1,0 +1,6 @@
+.adp-emulator-boot{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;overflow:auto;text-align:center;color:var(--text-secondary)}
+.adp-emulator-boot>svg{flex-shrink:0;color:var(--text-accent)}
+.adp-emulator-boot h3{font-size:15px;color:var(--text-primary);margin:0;overflow-wrap:anywhere}
+.adp-emulator-boot p{font-size:12px;line-height:1.6;max-width:560px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.adp-emulator-boot>div{display:flex;gap:12px}
+.adp-emulator-boot[role=alert]>svg{color:var(--warning)}

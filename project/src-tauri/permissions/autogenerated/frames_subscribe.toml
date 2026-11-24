@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-frames-subscribe"
+description = "Enables the frames_subscribe command without any pre-configured scope."
+commands.allow = ["frames_subscribe"]
+
+[[permission]]
+identifier = "deny-frames-subscribe"
+description = "Denies the frames_subscribe command without any pre-configured scope."
+commands.deny = ["frames_subscribe"]

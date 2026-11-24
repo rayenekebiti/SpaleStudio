@@ -1,0 +1,59 @@
+.sb-sub-browser { gap: 3px; padding-right: 26px; }
+.sb-sub-row.sb-sub-browser .sb-sub-item { padding-right: 5px; }
+.sb-browser-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sb-browser-count:hover, .sb-browser-count[aria-expanded="true"] { color: var(--text-primary); background: var(--bg-hover); }
+.sb-browser-count:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.sb-browser-menu {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  max-height: min(360px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  font-size: 12px;
+}
+.sb-browser-menu-title { display: flex; justify-content: space-between; padding: 6px 8px 8px; font-weight: 500; }
+.sb-browser-menu-title span, .sb-browser-menu-empty { color: var(--text-tertiary); font-weight: 400; }
+.sb-browser-menu-empty { padding: 12px 8px; }
+.sb-browser-menu-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-browser-menu-tab:hover, .sb-browser-menu-tab:focus-visible { color: var(--text-primary); background: var(--bg-hover); outline: none; }
+.sb-browser-menu-tab[aria-checked="true"] { color: var(--text-primary); }
+.sb-browser-menu-tab > svg { flex: 0 0 auto; }
+.sb-browser-menu-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.sb-browser-menu-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-browser-menu-text small { color: var(--text-tertiary); font-size: 10px; }

@@ -1,0 +1,19 @@
+[
+  {
+    "name":"settings_code_assist_models",
+    "handler":"settings_code_assist_models",
+    "domain":"settings",
+    "effect":"read",
+    "description":"Read this app account's stored Claude model choice and complete existing installed capability cache. Used by future Assist, CodeAssist and terminal summaries. Never executes help, refreshes a provider, sends a request or changes permissions. A missing cache permits only the empty CLI-default selection until an explicit capability refresh.",
+    "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false}
+  },
+  {
+    "name":"settings_code_assist_model_set",
+    "handler":"settings_code_assist_model_set",
+    "domain":"settings",
+    "effect":"mutate",
+    "confirmation":"always",
+    "description":"After exact native account/provider/model/catalogue review, store one advertised cached Claude model identifier, or empty text for CLI default. Changes only future Assist, CodeAssist and terminal-summary requests through the existing account settings writer. No provider request, CLI probe/update, active request change, credential change or permission change.",
+    "inputSchema":{"type":"object","properties":{"expectedRevision":{"type":"string","minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"},"model":{"type":"string","maxLength":128,"pattern":"^(?:|[A-Za-z0-9_.][A-Za-z0-9_.-]*)$"}},"required":["expectedRevision","model"],"additionalProperties":false}
+  }
+]

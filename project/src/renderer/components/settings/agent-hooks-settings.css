@@ -1,0 +1,12 @@
+.hooks-settings-heading { display: flex; align-items: center; gap: 8px; }
+.hooks-settings .spacer { flex: 1; }
+.hooks-settings-count { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.hooks-settings-note { font-size: 11.5px; color: var(--text-quaternary); }
+.hooks-settings-tool.mcp-tool { cursor: default; }
+.hooks-settings-actions { display: flex; gap: 6px; margin-top: 9px; }
+.hooks-settings-error { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--warning); overflow-wrap: anywhere; }
+.hooks-settings-matrix { overflow-x: auto; }
+.hooks-settings-matrix th:first-child { min-width: 180px; }
+.hooks-settings-filter, .hooks-settings-legend { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-tertiary); }
+.hooks-settings-legend { flex-wrap: wrap; }
+.hooks-settings .mcp-src-foot { flex-wrap: wrap; }

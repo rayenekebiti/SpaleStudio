@@ -1,0 +1,823 @@
+{
+  "files": [
+    {
+      "file": "cli/agent-aider-onDark.png",
+      "company": "Aider project (Aider-AI)",
+      "product": "Aider",
+      "sourcePage": "https://aider.chat/",
+      "sourceUrl": "https://aider.chat/assets/icons/safari-pinned-tab.svg",
+      "sourceSha256": "145269573c298162e3e032de7563d39e6db234d29fbb7a7312f251e28cc374a6",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "termsSay": "Apache License 2.0. Section 6 grants no trademark rights beyond reasonable and customary use in describing the origin of the work. No separate brand guidelines were found.",
+      "termsRequire": [],
+      "sourceNote": "Single-colour pinned-tab mask from the site. The mark is the negative space of the mask, filled in one colour.",
+      "fill": "#FFFFFF"
+    },
+    {
+      "file": "cli/agent-aider-onLight.png",
+      "company": "Aider project (Aider-AI)",
+      "product": "Aider",
+      "sourcePage": "https://aider.chat/",
+      "sourceUrl": "https://aider.chat/assets/icons/safari-pinned-tab.svg",
+      "sourceSha256": "145269573c298162e3e032de7563d39e6db234d29fbb7a7312f251e28cc374a6",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "termsSay": "Apache License 2.0. Section 6 grants no trademark rights beyond reasonable and customary use in describing the origin of the work. No separate brand guidelines were found.",
+      "termsRequire": [],
+      "sourceNote": "Single-colour pinned-tab mask from the site. The mark is the negative space of the mask, filled in one colour.",
+      "fill": "#000000"
+    },
+    {
+      "file": "cli/agent-antigravity.png",
+      "company": "Google",
+      "product": "Antigravity",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
+      "termsSay": "Product icons need permission through an approval form, from a Partner Marketing Hub account.",
+      "termsRequire": []
+    },
+    {
+      "file": "cli/agent-claude.png",
+      "company": "Anthropic",
+      "product": "Claude",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.anthropic.com/legal/trademark-guidelines",
+      "termsSay": "Trademarks may be used only as specifically permitted and in materials approved beforehand. Anthropic supplies the image. No alteration is allowed. No public logo kit was found.",
+      "termsRequire": []
+    },
+    {
+      "file": "cli/agent-codex-onDark.png",
+      "company": "OpenAI",
+      "product": "Codex",
+      "sourcePage": "https://openai.com/brand/",
+      "sourceUrl": "https://cdn.openai.com/brand/openai-logos.zip",
+      "sourceFile": "OpenAI-logos/SVGs/OAI_OpenAI-Blossom_White.svg",
+      "sourceSha256": "c54e85ab5884228f89f0230dd8effa8d588cad78166fe954135f4afa553222db",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://openai.com/brand/",
+      "termsSay": "The logo may be used when it directly relates to OpenAI services, exactly as provided and within the brand guidelines. Using the logos means agreeing to the Marks usage terms. Permission can be withdrawn.",
+      "termsRequire": [
+        "Use the Blossom unmodified, without added colour",
+        "Follow the Blossom spacing rules",
+        "Do not use it as primary branding",
+        "Do not show it more prominently than your own marks",
+        "Do not imply endorsement"
+      ]
+    },
+    {
+      "file": "cli/agent-codex-onLight.png",
+      "company": "OpenAI",
+      "product": "Codex",
+      "sourcePage": "https://openai.com/brand/",
+      "sourceUrl": "https://cdn.openai.com/brand/openai-logos.zip",
+      "sourceFile": "OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg",
+      "sourceSha256": "c54e85ab5884228f89f0230dd8effa8d588cad78166fe954135f4afa553222db",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://openai.com/brand/",
+      "termsSay": "The logo may be used when it directly relates to OpenAI services, exactly as provided and within the brand guidelines. Using the logos means agreeing to the Marks usage terms. Permission can be withdrawn.",
+      "termsRequire": [
+        "Use the Blossom unmodified, without added colour",
+        "Follow the Blossom spacing rules",
+        "Do not use it as primary branding",
+        "Do not show it more prominently than your own marks",
+        "Do not imply endorsement"
+      ]
+    },
+    {
+      "file": "cli/agent-copilot-onDark.png",
+      "company": "GitHub",
+      "product": "GitHub Copilot",
+      "sourcePage": "https://brand.github.com/brand-identity/copilot",
+      "sourceUrl": "https://brand.github.com/GitHub_Logos.zip",
+      "sourceFile": "GitHub Logos/SVG/Copilot_Icon_White.svg",
+      "sourceSha256": "e2a67d6cc51d990a52c46c1cf6bcab688db4830982174bca50e0be7a5c2f3194",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy",
+      "termsSay": "GitHub logos may be added to a third-party application in some scenarios, under the logo usage guidelines. The toolkit says that since 2025 Copilot has no standalone hero logo; the icon is still supplied in the logo kit.",
+      "termsRequire": [
+        "Follow the GitHub logo usage guidelines"
+      ]
+    },
+    {
+      "file": "cli/agent-copilot-onLight.png",
+      "company": "GitHub",
+      "product": "GitHub Copilot",
+      "sourcePage": "https://brand.github.com/brand-identity/copilot",
+      "sourceUrl": "https://brand.github.com/GitHub_Logos.zip",
+      "sourceFile": "GitHub Logos/SVG/Copilot_Icon_Black.svg",
+      "sourceSha256": "e2a67d6cc51d990a52c46c1cf6bcab688db4830982174bca50e0be7a5c2f3194",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy",
+      "termsSay": "GitHub logos may be added to a third-party application in some scenarios, under the logo usage guidelines. The toolkit says that since 2025 Copilot has no standalone hero logo; the icon is still supplied in the logo kit.",
+      "termsRequire": [
+        "Follow the GitHub logo usage guidelines"
+      ]
+    },
+    {
+      "file": "cli/agent-cursor-onDark.png",
+      "company": "Anysphere",
+      "product": "Cursor",
+      "sourcePage": "https://cursor.com/brand",
+      "sourceUrl": "https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip",
+      "sourceFile": "General Logos/Cube/SVG/CUBE_2D_DARK.svg",
+      "sourceSha256": "97488a7751914e60f9ff532bc33810cdeaebdddc017548abe6ca2bc29bbc3928",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://cursor.com/brand",
+      "termsSay": "The brand page offers logos to represent Cursor consistently and accurately. It sets the name as Cursor and states no other limit. The terms of service have no logo clause. Download link is the one published on cursor.com/brand.",
+      "termsRequire": [
+        "Refer to the product as Cursor"
+      ]
+    },
+    {
+      "file": "cli/agent-cursor-onLight.png",
+      "company": "Anysphere",
+      "product": "Cursor",
+      "sourcePage": "https://cursor.com/brand",
+      "sourceUrl": "https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip",
+      "sourceFile": "General Logos/Cube/SVG/CUBE_2D_LIGHT.svg",
+      "sourceSha256": "97488a7751914e60f9ff532bc33810cdeaebdddc017548abe6ca2bc29bbc3928",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://cursor.com/brand",
+      "termsSay": "The brand page offers logos to represent Cursor consistently and accurately. It sets the name as Cursor and states no other limit. The terms of service have no logo clause. Download link is the one published on cursor.com/brand.",
+      "termsRequire": [
+        "Refer to the product as Cursor"
+      ]
+    },
+    {
+      "file": "cli/agent-droid-onDark.png",
+      "company": "Factory",
+      "product": "Droid",
+      "sourcePage": "https://factory.com/",
+      "sourceUrl": "https://factory.com/",
+      "sourceSha256": "3dd4aba37301930b5543fce0a6252ac20ed1cf3f7c8b5ba99e313090a86fe768",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://factory.com/legal/terms-individual",
+      "termsSay": "No public brand guidelines or logo licence were found. The terms do not address third-party use of the logo.",
+      "termsRequire": [],
+      "sourceNote": "Inline SVG with id factory-logo on the home page, drawn in currentColor by the site.",
+      "fill": "#FFFFFF"
+    },
+    {
+      "file": "cli/agent-droid-onLight.png",
+      "company": "Factory",
+      "product": "Droid",
+      "sourcePage": "https://factory.com/",
+      "sourceUrl": "https://factory.com/",
+      "sourceSha256": "3dd4aba37301930b5543fce0a6252ac20ed1cf3f7c8b5ba99e313090a86fe768",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://factory.com/legal/terms-individual",
+      "termsSay": "No public brand guidelines or logo licence were found. The terms do not address third-party use of the logo.",
+      "termsRequire": [],
+      "sourceNote": "Inline SVG with id factory-logo on the home page, drawn in currentColor by the site.",
+      "fill": "#000000"
+    },
+    {
+      "file": "cli/agent-gemini-onDark.png",
+      "company": "Google",
+      "product": "Gemini CLI",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
+      "termsSay": "Product icons need permission through an approval form, from a Partner Marketing Hub account.",
+      "termsRequire": []
+    },
+    {
+      "file": "cli/agent-gemini-onLight.png",
+      "company": "Google",
+      "product": "Gemini CLI",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
+      "termsSay": "Product icons need permission through an approval form, from a Partner Marketing Hub account.",
+      "termsRequire": []
+    },
+    {
+      "file": "cli/agent-grok-onDark.png",
+      "company": "SpaceX Super Intelligence (xAI)",
+      "product": "Grok Build",
+      "sourcePage": "https://x.ai/legal/brand-guidelines",
+      "sourceUrl": "https://data.x.ai/logos/SpaceXAI_Grok_Assets.zip",
+      "sourceFile": "SpaceXAI_Grok_Assets/Grok_Logomark_Light.svg",
+      "sourceSha256": "db9129acd4efc4c2202d25afe31b70281a79f8507f75520ab5e6b3356895a7e9",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://x.ai/legal/brand-guidelines",
+      "termsSay": "Marks may be used only to refer accurately to the company or its services. Using the logos means agreeing to the usage terms. Permission can be ended at any time.",
+      "termsRequire": [
+        "Use logos exactly as provided, without alteration or adjustment",
+        "Do not imply endorsement or a relationship",
+        "Do not place anything close enough to create a new mark"
+      ]
+    },
+    {
+      "file": "cli/agent-grok-onLight.png",
+      "company": "SpaceX Super Intelligence (xAI)",
+      "product": "Grok Build",
+      "sourcePage": "https://x.ai/legal/brand-guidelines",
+      "sourceUrl": "https://data.x.ai/logos/SpaceXAI_Grok_Assets.zip",
+      "sourceFile": "SpaceXAI_Grok_Assets/Grok_Logomark_Dark.svg",
+      "sourceSha256": "db9129acd4efc4c2202d25afe31b70281a79f8507f75520ab5e6b3356895a7e9",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://x.ai/legal/brand-guidelines",
+      "termsSay": "Marks may be used only to refer accurately to the company or its services. Using the logos means agreeing to the usage terms. Permission can be ended at any time.",
+      "termsRequire": [
+        "Use logos exactly as provided, without alteration or adjustment",
+        "Do not imply endorsement or a relationship",
+        "Do not place anything close enough to create a new mark"
+      ]
+    },
+    {
+      "file": "cli/agent-opencode-onDark.png",
+      "company": "Anomaly",
+      "product": "OpenCode",
+      "sourcePage": "https://opencode.ai/brand",
+      "sourceUrl": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/console/app/src/asset/brand/opencode-brand-assets.zip",
+      "sourceFile": "OpenCode Brand Assets/Logo/opencode-logo-dark.svg",
+      "sourceSha256": "770292346ebc126103ef754aa66832bae3b1448af8cf9d4a1c6409d7a8f665dd",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://opencode.ai/brand",
+      "termsSay": "The brand page offers the assets for working with the OpenCode brand and states no limits. The terms of service do not address logo use.",
+      "termsRequire": []
+    },
+    {
+      "file": "cli/agent-opencode-onLight.png",
+      "company": "Anomaly",
+      "product": "OpenCode",
+      "sourcePage": "https://opencode.ai/brand",
+      "sourceUrl": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/console/app/src/asset/brand/opencode-brand-assets.zip",
+      "sourceFile": "OpenCode Brand Assets/Logo/opencode-logo-light.svg",
+      "sourceSha256": "770292346ebc126103ef754aa66832bae3b1448af8cf9d4a1c6409d7a8f665dd",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://opencode.ai/brand",
+      "termsSay": "The brand page offers the assets for working with the OpenCode brand and states no limits. The terms of service do not address logo use.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-apollo.png",
+      "company": "Apollo.io",
+      "product": "Apollo",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.apollo.io/terms",
+      "termsSay": "Names and logos may not be copied, imitated or used without prior written permission. No public logo kit was found.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-blender.png",
+      "company": "Blender Foundation",
+      "product": "Blender",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.blender.org/about/logo/",
+      "termsSay": "The logo may point to Blender or give credit, unaltered and always complete with the word blender. Use on commercial products needs explicit permission, granted only in exceptional cases.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-cloudflare-onDark.png",
+      "company": "Cloudflare",
+      "product": "Cloudflare",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.cloudflare.com/trademark/",
+      "termsSay": "Logo use, other than the web badges, needs written permission.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-cloudflare-onLight.png",
+      "company": "Cloudflare",
+      "product": "Cloudflare",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.cloudflare.com/trademark/",
+      "termsSay": "Logo use, other than the web badges, needs written permission.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-fal-onDark.png",
+      "company": "Features & Labels, Inc.",
+      "product": "fal",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://fal.ai/legal/terms-of-service",
+      "termsSay": "Logos may not be copied, imitated or used without prior written permission. No public logo kit was found.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-fal-onLight.png",
+      "company": "Features & Labels, Inc.",
+      "product": "fal",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://fal.ai/legal/terms-of-service",
+      "termsSay": "Logos may not be copied, imitated or used without prior written permission. No public logo kit was found.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-github-onDark.png",
+      "company": "GitHub",
+      "product": "GitHub",
+      "sourcePage": "https://brand.github.com/foundations/logo",
+      "sourceUrl": "https://brand.github.com/GitHub_Logos.zip",
+      "sourceFile": "GitHub Logos/SVG/GitHub_Invertocat_White.svg",
+      "sourceSha256": "e2a67d6cc51d990a52c46c1cf6bcab688db4830982174bca50e0be7a5c2f3194",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy",
+      "termsSay": "GitHub logos may be added to a third-party application in some scenarios, under the logo usage guidelines. The standalone Invertocat is for places where the brand is already clearly established.",
+      "termsRequire": [
+        "White or black only",
+        "Do not use an octocat for your own company or product"
+      ]
+    },
+    {
+      "file": "plugins/plugin-github-onLight.png",
+      "company": "GitHub",
+      "product": "GitHub",
+      "sourcePage": "https://brand.github.com/foundations/logo",
+      "sourceUrl": "https://brand.github.com/GitHub_Logos.zip",
+      "sourceFile": "GitHub Logos/SVG/GitHub_Invertocat_Black.svg",
+      "sourceSha256": "e2a67d6cc51d990a52c46c1cf6bcab688db4830982174bca50e0be7a5c2f3194",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy",
+      "termsSay": "GitHub logos may be added to a third-party application in some scenarios, under the logo usage guidelines. The standalone Invertocat is for places where the brand is already clearly established.",
+      "termsRequire": [
+        "White or black only",
+        "Do not use an octocat for your own company or product"
+      ]
+    },
+    {
+      "file": "plugins/plugin-gmail.png",
+      "company": "Google",
+      "product": "Gmail",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
+      "termsSay": "Product icons need permission through an approval form, from a Partner Marketing Hub account.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-googleads.png",
+      "company": "Google",
+      "product": "Google Ads",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/",
+      "termsSay": "Product icons need permission through an approval form, from a Partner Marketing Hub account.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-higgsfield-onDark.png",
+      "company": "Higgsfield",
+      "product": "Higgsfield",
+      "sourcePage": "https://higgsfield.ai/",
+      "sourceUrl": "https://higgsfield.ai/",
+      "sourceSha256": "a8f3d05b95ec082c95904d730499f61a38d1197c6d07200fb3c757daaa192ca6",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://higgsfield.ai/terms-of-use-agreement",
+      "termsSay": "No public brand kit was found. The developer terms bar using the name or logos in a way that implies endorsement, sponsorship or affiliation without prior written consent.",
+      "termsRequire": [
+        "Do not imply endorsement, sponsorship or affiliation"
+      ],
+      "sourceNote": "Inline SVG with class hf-logo__glyph on the home page, drawn in currentColor by the site.",
+      "fill": "#D1FE17 (brand lime of the higgsfield-ai GitHub organisation avatar)"
+    },
+    {
+      "file": "plugins/plugin-higgsfield-onLight.png",
+      "company": "Higgsfield",
+      "product": "Higgsfield",
+      "sourcePage": "https://higgsfield.ai/",
+      "sourceUrl": "https://higgsfield.ai/",
+      "sourceSha256": "a8f3d05b95ec082c95904d730499f61a38d1197c6d07200fb3c757daaa192ca6",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://higgsfield.ai/terms-of-use-agreement",
+      "termsSay": "No public brand kit was found. The developer terms bar using the name or logos in a way that implies endorsement, sponsorship or affiliation without prior written consent.",
+      "termsRequire": [
+        "Do not imply endorsement, sponsorship or affiliation"
+      ],
+      "sourceNote": "Inline SVG with class hf-logo__glyph on the home page, drawn in currentColor by the site.",
+      "fill": "#1A1A1A (colour of the glyph on higgsfield.ai)"
+    },
+    {
+      "file": "plugins/plugin-linear-onDark.png",
+      "company": "Linear",
+      "product": "Linear",
+      "sourcePage": "https://linear.app/brand",
+      "sourceUrl": "https://static.linear.app/design-assets/Linear-Brand-Assets.zip?v=3",
+      "sourceFile": "logo-light.svg",
+      "sourceSha256": "94e12fb9c93933e85e2e81cfeb535636ae535a82303fe9ee355e93cd35cc920a",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://linear.app/brand",
+      "termsSay": "The logomark is described as a concise way to refer to Linear in tight layouts and logo-only grids.",
+      "termsRequire": [
+        "Do not alter the files",
+        "Do not imply a relationship, affiliation or endorsement",
+        "Do not combine with other graphics without written consent",
+        "Give the mark plenty of space"
+      ]
+    },
+    {
+      "file": "plugins/plugin-linear-onLight.png",
+      "company": "Linear",
+      "product": "Linear",
+      "sourcePage": "https://linear.app/brand",
+      "sourceUrl": "https://static.linear.app/design-assets/Linear-Brand-Assets.zip?v=3",
+      "sourceFile": "logo-dark.svg",
+      "sourceSha256": "94e12fb9c93933e85e2e81cfeb535636ae535a82303fe9ee355e93cd35cc920a",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://linear.app/brand",
+      "termsSay": "The logomark is described as a concise way to refer to Linear in tight layouts and logo-only grids.",
+      "termsRequire": [
+        "Do not alter the files",
+        "Do not imply a relationship, affiliation or endorsement",
+        "Do not combine with other graphics without written consent",
+        "Give the mark plenty of space"
+      ]
+    },
+    {
+      "file": "plugins/plugin-metaads-onDark.png",
+      "company": "Meta",
+      "product": "Meta Ads",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.meta.com/brand/resources/meta/company-brand/",
+      "termsSay": "All use of the Meta logo needs approval. Download needs acceptance of the guidelines.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-metaads-onLight.png",
+      "company": "Meta",
+      "product": "Meta Ads",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.meta.com/brand/resources/meta/company-brand/",
+      "termsSay": "All use of the Meta logo needs approval. Download needs acceptance of the guidelines.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-notion-onDark.png",
+      "company": "Notion Labs",
+      "product": "Notion",
+      "sourcePage": "https://notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4",
+      "sourceUrl": "https://notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4",
+      "sourceFile": "notion-logos-2024/SVG/notion-logo-block-sticker-white.svg",
+      "sourceSha256": "085af4d63596fe35bf0d9215a3d86ec1db2674702f483548f09b2484273820e4",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b",
+      "termsSay": "The marks may be used to describe accurately how a product relates to Notion, for example an integration that works with it. The brand page sets the sticker variant for non-light backgrounds.",
+      "termsRequire": [
+        "Do not imply endorsement, sponsorship, partnership or affiliation",
+        "Attribute the marks to Notion Labs, Inc."
+      ],
+      "sourceNote": "File notion-logos-2024.zip attached to the Logos page."
+    },
+    {
+      "file": "plugins/plugin-notion-onLight.png",
+      "company": "Notion Labs",
+      "product": "Notion",
+      "sourcePage": "https://notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4",
+      "sourceUrl": "https://notion.notion.site/Logos-6331ef1fc18241f8bae8a4b923b05ce4",
+      "sourceFile": "notion-logos-2024/SVG/notion-logo-block-main.svg",
+      "sourceSha256": "085af4d63596fe35bf0d9215a3d86ec1db2674702f483548f09b2484273820e4",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://notion.notion.site/Notion-Trademark-Usage-Guidelines-9826313c686a4f6e9d8a48347162714b",
+      "termsSay": "The marks may be used to describe accurately how a product relates to Notion, for example an integration that works with it. The brand page sets the sticker variant for non-light backgrounds.",
+      "termsRequire": [
+        "Do not imply endorsement, sponsorship, partnership or affiliation",
+        "Attribute the marks to Notion Labs, Inc."
+      ],
+      "sourceNote": "File notion-logos-2024.zip attached to the Logos page."
+    },
+    {
+      "file": "plugins/plugin-quickbooks-onDark.png",
+      "company": "Intuit",
+      "product": "QuickBooks",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.intuit.com/legal/trademark/",
+      "termsSay": "Product logos need a written licence from Intuit.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-quickbooks-onLight.png",
+      "company": "Intuit",
+      "product": "QuickBooks",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.intuit.com/legal/trademark/",
+      "termsSay": "Product logos need a written licence from Intuit.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-resend-onDark.png",
+      "company": "Resend",
+      "product": "Resend",
+      "sourcePage": "https://resend.com/brand",
+      "sourceUrl": "https://cdn.resend.com/brand/resend-brand-assets.zip",
+      "sourceFile": "resend-brand-assets/resend-icon-white.svg",
+      "sourceSha256": "9d3d93b78239bcd86a7e741d7abb9c8a7151bf0d8c3afa59941e11307b4b6a30",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://resend.com/brand",
+      "termsSay": "The brand page supplies the icon and says the files must not be altered. The terms of service at https://resend.com/legal/terms-of-service separately say trademarks may not be used with a product or service without prior written consent.",
+      "termsRequire": [
+        "Do not alter the files"
+      ]
+    },
+    {
+      "file": "plugins/plugin-resend-onLight.png",
+      "company": "Resend",
+      "product": "Resend",
+      "sourcePage": "https://resend.com/brand",
+      "sourceUrl": "https://cdn.resend.com/brand/resend-brand-assets.zip",
+      "sourceFile": "resend-brand-assets/resend-icon-black.svg",
+      "sourceSha256": "9d3d93b78239bcd86a7e741d7abb9c8a7151bf0d8c3afa59941e11307b4b6a30",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://resend.com/brand",
+      "termsSay": "The brand page supplies the icon and says the files must not be altered. The terms of service at https://resend.com/legal/terms-of-service separately say trademarks may not be used with a product or service without prior written consent.",
+      "termsRequire": [
+        "Do not alter the files"
+      ]
+    },
+    {
+      "file": "plugins/plugin-revenuecat-onDark.png",
+      "company": "RevenueCat",
+      "product": "RevenueCat",
+      "sourcePage": "https://www.revenuecat.com/press-kit",
+      "sourceUrl": "https://cdn.sanity.io/images/c3qnx9b0/production/dbb5ddee17e5d661713478d794d011bf866e9de9-512x512.svg",
+      "sourceSha256": "2fdbe7f5b1e2d9c22605dfc702bbb9ed653469cbae83c9297fad142c93ae8586",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.revenuecat.com/press-kit",
+      "termsSay": "The press kit offers the logomark for tight layouts and logo-only grids and states no limits. The terms of service have no logo clause. Download links are the ones published in the press kit.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-revenuecat-onLight.png",
+      "company": "RevenueCat",
+      "product": "RevenueCat",
+      "sourcePage": "https://www.revenuecat.com/press-kit",
+      "sourceUrl": "https://cdn.sanity.io/images/c3qnx9b0/production/6940e8485397ac3de7a605e296a1b9e7decbe202-512x512.svg",
+      "sourceSha256": "6e4e8b6a198647adda9b0f53956401d9a9f8c176e062d36d9fad7308c7f11e8e",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.revenuecat.com/press-kit",
+      "termsSay": "The press kit offers the logomark for tight layouts and logo-only grids and states no limits. The terms of service have no logo clause. Download links are the ones published in the press kit.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-sentry-onDark.png",
+      "company": "Functional Software, Inc.",
+      "product": "Sentry",
+      "sourcePage": "https://sentry.io/branding/",
+      "sourceUrl": "https://sentry.io/branding/",
+      "sourceSha256": "505ab8462f544b3ab7dd7657c14cbb0069a4eaa3a89b10b59a194aa07fd29f87",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://sentry.io/branding/",
+      "termsSay": "The public logo page offers the glyph for download and states no conditions. The full brand guide at brand.getsentry.com needs a login and was not read.",
+      "termsRequire": [],
+      "sourceNote": "Glyph from the page's logo generator, in the generator's colour for each theme.",
+      "fill": "#FFFFFF"
+    },
+    {
+      "file": "plugins/plugin-sentry-onLight.png",
+      "company": "Functional Software, Inc.",
+      "product": "Sentry",
+      "sourcePage": "https://sentry.io/branding/",
+      "sourceUrl": "https://sentry.io/branding/",
+      "sourceSha256": "505ab8462f544b3ab7dd7657c14cbb0069a4eaa3a89b10b59a194aa07fd29f87",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://sentry.io/branding/",
+      "termsSay": "The public logo page offers the glyph for download and states no conditions. The full brand guide at brand.getsentry.com needs a login and was not read.",
+      "termsRequire": [],
+      "sourceNote": "Glyph from the page's logo generator, in the generator's colour for each theme.",
+      "fill": "#181225"
+    },
+    {
+      "file": "plugins/plugin-shopify-onDark.png",
+      "company": "Shopify",
+      "product": "Shopify",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.shopify.com/brand-assets",
+      "termsSay": "Use of brand assets must be expressly authorised in writing. Minimum digital width is 80 pixels.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-shopify-onLight.png",
+      "company": "Shopify",
+      "product": "Shopify",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://www.shopify.com/brand-assets",
+      "termsSay": "Use of brand assets must be expressly authorised in writing. Minimum digital width is 80 pixels.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-slack.png",
+      "company": "Slack Technologies (Salesforce)",
+      "product": "Slack",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://slack.com/terms-of-service/slack-brand",
+      "termsSay": "Most uses need a specific written licence. Applications may say they integrate with Slack in text.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-stripe-onDark.png",
+      "company": "Stripe",
+      "product": "Stripe",
+      "sourcePage": "https://stripe.com/legal/marks",
+      "sourceUrl": "https://images.stripeassets.com/fzn2n1nzq965/2phuvRabuaCNWJGPHi7EFY/c74b44260751b74905cf417e5886d757/parallelogram.svg",
+      "sourceSha256": "7253e3eb4657773723a696a1f4ad9c8f62794191b9f09c1359db74a51d2d3ae5",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://stripe.com/legal/marks",
+      "termsSay": "Marks may be used to convey truthful information about your goods or services, on the part of an application that directly relates to Stripe services. Permission can be ended at any time.",
+      "termsRequire": [
+        "Do not modify the marks",
+        "Do not imply endorsement",
+        "Do not show them more prominently than your own marks",
+        "Do not add a registered or trademark symbol"
+      ]
+    },
+    {
+      "file": "plugins/plugin-stripe-onLight.png",
+      "company": "Stripe",
+      "product": "Stripe",
+      "sourcePage": "https://stripe.com/legal/marks",
+      "sourceUrl": "https://images.stripeassets.com/fzn2n1nzq965/2phuvRabuaCNWJGPHi7EFY/c74b44260751b74905cf417e5886d757/parallelogram.svg",
+      "sourceSha256": "7253e3eb4657773723a696a1f4ad9c8f62794191b9f09c1359db74a51d2d3ae5",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://stripe.com/legal/marks",
+      "termsSay": "Marks may be used to convey truthful information about your goods or services, on the part of an application that directly relates to Stripe services. Permission can be ended at any time.",
+      "termsRequire": [
+        "Do not modify the marks",
+        "Do not imply endorsement",
+        "Do not show them more prominently than your own marks",
+        "Do not add a registered or trademark symbol"
+      ]
+    },
+    {
+      "file": "plugins/plugin-supabase-onDark.png",
+      "company": "Supabase",
+      "product": "Supabase",
+      "sourcePage": "https://supabase.com/brand",
+      "sourceUrl": "https://supabase.com/brand-assets.zip",
+      "sourceFile": "brand-assets/supabase-icon-green-transparent.svg",
+      "sourceSha256": "415c489f8273716a453e95a7ecbab33faba334f35f86d9fb8a0e9f40545d8b02",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://supabase.com/brand",
+      "termsSay": "Logos may be used only to refer to Supabase. The customer terms at https://supabase.com/terms separately require prior written approval to use the other party's logo.",
+      "termsRequire": [
+        "Do not change the files or the logo colours"
+      ]
+    },
+    {
+      "file": "plugins/plugin-supabase-onLight.png",
+      "company": "Supabase",
+      "product": "Supabase",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://supabase.com/brand",
+      "termsSay": "Logos may be used only to refer to Supabase. Files and logo colours must not be changed. The kit has no one-colour symbol on its own.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-unity-onDark.png",
+      "company": "Unity Technologies",
+      "product": "Unity",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://unity.com/legal/branding-trademarks",
+      "termsSay": "Without separate permission the cube logo is limited to promoting Unity alone or to non-commercial community use.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-unity-onLight.png",
+      "company": "Unity Technologies",
+      "product": "Unity",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://unity.com/legal/branding-trademarks",
+      "termsSay": "Without separate permission the cube logo is limited to promoting Unity alone or to non-commercial community use.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-unreal-onDark.png",
+      "company": "Epic Games",
+      "product": "Unreal Engine",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://brand.epicgames.com/d/tq4oRCzEhhpK/home",
+      "termsSay": "Use of the trademarks needs a form and a trademark licence, plus a trademark notice.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-unreal-onLight.png",
+      "company": "Epic Games",
+      "product": "Unreal Engine",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://brand.epicgames.com/d/tq4oRCzEhhpK/home",
+      "termsSay": "Use of the trademarks needs a form and a trademark licence, plus a trademark notice.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-vercel-onDark.png",
+      "company": "Vercel",
+      "product": "Vercel",
+      "sourcePage": "https://vercel.com/geist/brands",
+      "sourceUrl": "https://k2mkucxia43oc7fa.public.blob.vercel-storage.com/front/press/vercel-assets.zip",
+      "sourceFile": "Vercel/icon/dark/vercel-icon-dark.svg",
+      "sourceSha256": "2243f5d67b7e5465f8630500fd1e9164d8bdcf664c16210be678caf430c47ad4",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://vercel.com/geist/brands",
+      "termsSay": "Marks may be used to describe Vercel products truthfully. The symbol is for tight spaces and for displays of brand symbols only. Other uses need prior written permission. Download link is the one published on the brands page.",
+      "termsRequire": [
+        "Do not modify the marks",
+        "Do not imply sponsorship or endorsement"
+      ]
+    },
+    {
+      "file": "plugins/plugin-vercel-onLight.png",
+      "company": "Vercel",
+      "product": "Vercel",
+      "sourcePage": "https://vercel.com/geist/brands",
+      "sourceUrl": "https://k2mkucxia43oc7fa.public.blob.vercel-storage.com/front/press/vercel-assets.zip",
+      "sourceFile": "Vercel/icon/light/vercel-icon-light.svg",
+      "sourceSha256": "2243f5d67b7e5465f8630500fd1e9164d8bdcf664c16210be678caf430c47ad4",
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://vercel.com/geist/brands",
+      "termsSay": "Marks may be used to describe Vercel products truthfully. The symbol is for tight spaces and for displays of brand symbols only. Other uses need prior written permission. Download link is the one published on the brands page.",
+      "termsRequire": [
+        "Do not modify the marks",
+        "Do not imply sponsorship or endorsement"
+      ]
+    },
+    {
+      "file": "plugins/plugin-vidiq.png",
+      "company": "vidIQ",
+      "product": "vidIQ",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://vidiq.com/terms/",
+      "termsSay": "Trademarks may not be copied, imitated or used without prior written permission. No public logo kit was found.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-x-onDark.png",
+      "company": "X Corp",
+      "product": "X",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://about.x.com/content/dam/about-twitter/x/brand-toolkit/x-brand-guidelines.pdf",
+      "termsSay": "The X brands may be used solely for purposes X has expressly authorised. The logo is black or white only.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-x-onLight.png",
+      "company": "X Corp",
+      "product": "X",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://about.x.com/content/dam/about-twitter/x/brand-toolkit/x-brand-guidelines.pdf",
+      "termsSay": "The X brands may be used solely for purposes X has expressly authorised. The logo is black or white only.",
+      "termsRequire": []
+    },
+    {
+      "file": "plugins/plugin-youtube.png",
+      "company": "Google",
+      "product": "YouTube",
+      "sourcePage": null,
+      "sourceUrl": null,
+      "retrieved": "2026-11-05",
+      "termsUrl": "https://developers.google.com/youtube/terms/branding-guidelines",
+      "termsSay": "A logo in an application must be clickable and link back to YouTube. The icon alone is for attribution next to mixed content in tight space or in a panel of social icons. Colours must not change.",
+      "termsRequire": []
+    }
+  ]
+}

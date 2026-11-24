@@ -1,0 +1,26 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),esbuild=require('esbuild');
+const source=process.argv[2]||path.join(__dirname,'../src/renderer/lib/right-panel-owners.ts');
+(async()=>{
+ const {code}=await esbuild.transform(fs.readFileSync(source,'utf8'),{loader:'ts',format:'esm',target:'es2022'});
+ const m=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ const checks=[];const check=(name,actual)=>{assert.ok(actual,name);checks.push(name);console.log('PASS '+name)};
+ let release;const gate=new Promise(r=>release=r);let first=0,late=0;
+ const off=m.registerRightPanelCloseGuard('row:late',async()=>{first++;await gate;return true},()=>true);
+ const pending=m.confirmRightPanelClose('row:late');
+ const offLate=m.registerRightPanelCloseGuard('row:late',async()=>{late++;return false},()=>true);
+ release();check('guard added during confirmation is checked before approval',!(await pending)&&late===1&&!m.consumeRightPanelCloseApproval('row:late'));offLate();off();
+ let editRelease;const editGate=new Promise(r=>editRelease=r);let editCalls=0;
+ const offEdit=m.registerRightPanelCloseGuard('row:edit',async()=>{editCalls++;if(editCalls===1){await editGate;return true}return false},()=>true);
+ const editing=m.confirmRightPanelClose('row:edit');m.invalidateRightPanelCloseApproval('row:edit');editRelease();check('new draft version cannot inherit a pending answer',!(await editing)&&editCalls===2);offEdit();
+ let dirty=true,saves=0,saveChecks=0;
+ const offSave=m.registerRightPanelCloseGuard('row:save',async()=>{saveChecks++;if(dirty){saves++;dirty=false;m.invalidateRightPanelCloseApproval('row:save')}return true},()=>dirty);
+ check('Save revalidates clean state without repeating the write',await m.confirmRightPanelClose('row:save')&&saves===1&&saveChecks===2&&m.consumeRightPanelCloseApproval('row:save'));offSave();
+ let churn=0;const offChurn=m.registerRightPanelCloseGuard('row:churn',async()=>{churn++;m.invalidateRightPanelCloseApproval('row:churn');return true},()=>true);
+ check('continually changing owner stops after bounded rechecks',!(await m.confirmRightPanelClose('row:churn'))&&churn>1&&churn<20);offChurn();
+ let next=0;const offCleanup1=m.registerRightPanelCleanup('row:cleanup',async()=>{m.invalidateRightPanelCloseApproval('row:cleanup');return true});const offCleanup2=m.registerRightPanelCleanup('row:cleanup',async()=>{next++;return true});
+ await m.confirmRightPanelClose('row:cleanup');check('invalidation after one cleanup prevents the next callback',!(await m.runRightPanelCleanup('row:cleanup'))&&next===0);offCleanup2();offCleanup1();
+ let projectRelease;const projectGate=new Promise(r=>projectRelease=r);const offProject=m.registerRightPanelCloseGuard('row:project-a',async()=>{await projectGate;return true});const project=m.confirmAllRightPanelClose();let newOwnerChecks=0;const offNewOwner=m.registerRightPanelCloseGuard('row:project-b',async()=>{newOwnerChecks++;return false},()=>true);projectRelease();check('new workspace during project confirmation cannot bypass its guard',!(await project)&&newOwnerChecks===1);offNewOwner();offProject();
+ let further=0;const cleanupA=m.registerRightPanelCleanup('row:project-a',async()=>{m.invalidateRightPanelCloseApproval('row:project-b');return true});const cleanupA2=m.registerRightPanelCleanup('row:project-a',async()=>{further++;return true});const cleanupB=m.registerRightPanelCleanup('row:project-b',async()=>{further++;return true});
+ await m.confirmAllRightPanelClose();check('changed project witness stops before every remaining resource callback',!(await m.runAllRightPanelCleanup())&&further===0);cleanupB();cleanupA2();cleanupA();
+ console.log(JSON.stringify({pass:true,checks:checks.length}));
+})().catch(e=>{console.error(e);process.exitCode=1});

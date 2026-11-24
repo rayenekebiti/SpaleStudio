@@ -1,0 +1,74 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+module.exports = async function runTerminalWheel({client,check,until,delay,results,mountLoadingSession,screenshot}) {
+  await mountLoadingSession('wheel-codex',{},'f.followOnShow=true;');
+  await client.evaluate(String.raw`__fixture.output(Array.from({length:160},(_,i)=>'Codex transcript row '+i+'\r\n').join(''));__fixture.frames()`);
+  await until('__fixture.term().buffer.active.baseY>100','Codex scrollback ready');
+  await client.evaluate(`(()=>{const f=__fixture;f.term().focus();f.term().scrollToBottom();f.writes=[];f.atBottom=()=>{const b=f.term().buffer.active;return b.viewportY===b.baseY;};f.top=()=>{const b=f.term().buffer.active;return b.getLine(b.viewportY).translateToString(true);};})()`);
+  const wheel = async (deltaY, modifiers=0) => {
+    const point=await client.evaluate('(()=>{const r=__fixture.term().element.querySelector(".xterm-screen").getBoundingClientRect();return{x:r.left+50,y:r.top+80};})()');
+    await client.call('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY,modifiers});
+    await client.evaluate('__fixture.frames()');
+    await delay(40);
+  };
+  await wheel(-400);
+  await check('plain wheel scrolls active Codex transcript without mouse reporting','!__fixture.atBottom()&&__fixture.writes.length===0');
+  await client.evaluate(String.raw`__fixture.term().scrollToBottom();__fixture.output('\x1b[?1000h\x1b[?1006h');__fixture.frames()`);
+  await until('__fixture.term().modes.mouseTrackingMode==="vt200"','normal-buffer mouse reporting enabled');
+  await wheel(-400);
+  await check('plain wheel scrolls live normal history even while Codex owns mouse reporting','!__fixture.atBottom()');
+  await check('normal history wheel never sends mouse escape sequences or arrow keys to Codex','__fixture.writes.length===0');
+  await client.evaluate('__fixture.readTop=__fixture.top();__fixture.readY=__fixture.term().buffer.active.viewportY');
+  await client.evaluate(String.raw`__fixture.output('NEW CODEX OUTPUT WHILE READING\r\n');__fixture.frames()`);
+  await check('new output preserves the plain-wheel reading anchor','__fixture.top()===__fixture.readTop&&!__fixture.atBottom()');
+  await wheel(120);
+  await check('plain wheel also scrolls down through live history','__fixture.term().buffer.active.viewportY>__fixture.readY');
+  await wheel(50000);
+  await check('plain wheel returns to the latest Codex row','__fixture.atBottom()');
+  await wheel(120);
+  await check('downward wheel at the bottom remains local and cannot type into Codex','__fixture.atBottom()&&__fixture.writes.length===0');
+  await client.evaluate(String.raw`__fixture.output('LATEST CODEX OUTPUT\r\n');__fixture.frames()`);
+  await check('returning to bottom resumes following new output','__fixture.atBottom()');
+  await wheel(-50000);
+  await wheel(-120);
+  await check('upward wheel at the oldest row stays local','__fixture.term().buffer.active.viewportY===0&&__fixture.writes.length===0');
+  await client.evaluate('__fixture.term().select(0,0,5);__fixture.selected=__fixture.term().getSelection()');
+  await wheel(120);
+  await check('wheel scrolling preserves selected terminal text','__fixture.term().getSelection()===__fixture.selected&&__fixture.selected==="Codex"');
+  await client.evaluate('__fixture.term().clearSelection();__fixture.term().scrollToBottom()');
+  await wheel(-400,8);
+  await check('Shift wheel keeps the local-history override','!__fixture.atBottom()&&__fixture.writes.length===0');
+  await screenshot('codex-normal-wheel-history');
+  await client.evaluate(String.raw`__fixture.output('\x1b[?1049h\x1b[2J\x1b[HFull-screen mouse application\x1b[?1003h');__fixture.frames()`);
+  await until('__fixture.term().buffer.active.type==="alternate"&&__fixture.term().modes.mouseTrackingMode==="any"','alternate-screen application');
+  await client.evaluate('__fixture.writes=[]');
+  await wheel(-120);
+  await check('alternate-screen application still receives plain wheel reports','__fixture.writes.some(write=>write.data.startsWith(String.fromCharCode(27)+"[<64;"))&&__fixture.term().buffer.active.baseY===0');
+  await client.evaluate('__fixture.writes=[]');
+  await wheel(-120,8);
+  await check('Shift wheel still bypasses the alternate-screen application','__fixture.writes.length===0');
+  await client.evaluate(String.raw`__fixture.output('\x1b[?1049l');__fixture.frames()`);
+  await until('__fixture.term().buffer.active.type==="normal"','return to normal history');
+  await client.evaluate('__fixture.term().scrollToBottom();__fixture.writes=[]');
+  await wheel(-120);
+  await check('normal scrollback works after leaving a mouse-enabled alternate screen','!__fixture.atBottom()&&__fixture.writes.length===0');
+  await mountLoadingSession('wheel-empty-normal',{},'f.followOnShow=false;');
+  await client.evaluate(String.raw`__fixture.output('\x1b[?1000h\x1b[?1006hSmall mouse application');__fixture.frames()`);
+  await until('__fixture.term().modes.mouseTrackingMode==="vt200"','empty normal-buffer mouse application');
+  await client.evaluate('__fixture.writes=[]');
+  await wheel(-120);
+  await check('application retains plain wheel when the normal buffer has no history','__fixture.term().buffer.active.baseY===0&&__fixture.writes.some(write=>write.data.startsWith(String.fromCharCode(27)+"[<64;"))');
+  await client.evaluate('__fixture.root.unmount();__fixture.frames()');
+  await check('wheel fixture releases terminal instances on unmount','__fixture.instances.size===0');
+  assert.deepEqual(results.errors,[],'No browser runtime exceptions');
+  assert.deepEqual(results.failures,[],'All wheel checks passed');
+  results.pass=true;
+};
+
+if(require.main===module){
+  const {spawnSync}=require('node:child_process');
+  const run=spawnSync(process.execPath,[path.join(__dirname,'check-terminal-panel-browser.cjs'),'--terminal-wheel',...process.argv.slice(2)],{stdio:'inherit',windowsHide:true});
+  process.exitCode=run.status??1;
+}

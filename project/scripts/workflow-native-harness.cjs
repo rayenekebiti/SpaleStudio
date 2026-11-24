@@ -1,0 +1,8 @@
+﻿const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),readline=require('node:readline');
+exports.start=async repo=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'spale-workflow-browser-native-'));const profile=path.join(root,'profile');fs.mkdirSync(profile);const workspace=path.join(root,'workspace');fs.mkdirSync(workspace);
+ const deps=path.join(repo,'src-tauri/target/debug/deps');const exe=fs.readdirSync(deps).filter(f=>/^spale_shell-.*\.exe$/.test(f)).map(f=>path.join(deps,f)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs)[0];
+ const child=cp.spawn(exe,['swarm_workflow::authority::tests::renderer_native_bridge','--exact','--ignored','--nocapture','--test-threads=1'],{cwd:repo,windowsHide:true,env:{...process.env,APPDATA:profile,SPALE_WORKFLOW_INTEGRATION:'1'},stdio:['pipe','pipe','pipe']});let seq=0,errors='';const waiters=new Map(),calls=[];
+ readline.createInterface({input:child.stdout}).on('line',line=>{const i=line.indexOf('BRIDGE_RESULT=');if(i<0)return;const m=JSON.parse(line.slice(i+14)),p=waiters.get(m.id);if(p){waiters.delete(m.id);clearTimeout(p.timer);p.resolve(m.result)}});child.stderr.on('data',d=>errors+=d);child.on('exit',code=>{for(const p of waiters.values()){clearTimeout(p.timer);p.reject(Error('native fixture exited '+code+errors))}waiters.clear()});
+ return {root,workspace,calls,call(method,args=[]){calls.push({method,args});return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{waiters.delete(id);reject(Error('native fixture timeout '+method))},15000);waiters.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({id,method,args})+'\n')})},stop(){child.stdin.end();setTimeout(()=>child.kill(),1000).unref()}};
+};

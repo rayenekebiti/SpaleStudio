@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-jslog"
+description = "Enables the jslog command without any pre-configured scope."
+commands.allow = ["jslog"]
+
+[[permission]]
+identifier = "deny-jslog"
+description = "Denies the jslog command without any pre-configured scope."
+commands.deny = ["jslog"]

@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Only SpaleStudio documents may access native commands. Embedded websites do not inherit permissions from their parent window.",
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "allow-bridge",
+    "allow-jslog",
+    "allow-call-summary",
+    "allow-terminal-subscribe",
+    "allow-events-subscribe",
+    "allow-frames-subscribe",
+    "allow-frames-unsubscribe",
+    "allow-frames-ack"
+  ],
+  "webviews": [
+    "main",
+    "float-*",
+    "overlay"
+  ]
+}

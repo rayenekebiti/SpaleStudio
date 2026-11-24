@@ -1,0 +1,23 @@
+{
+  "operations": [
+    {
+      "name": "claude_teleport_plan",
+      "domain": "history",
+      "effect": "read",
+      "adapter": "teleport",
+      "handler": "claude_teleport_plan",
+      "description": "Inspect a fixed installed Claude runtime and already-cached normal permission capabilities for its official interactive Teleport picker in this approved fully trusted project. Returns exact runtime identities, argv, effects and revision. Does not run a provider, refresh capabilities, access cloud sessions or authenticate. Native Windows and the standard installed Claude npm/Node entry are supported; other wrappers require the app workflow.",
+      "inputSchema": {"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":2048,"x-project-path":true}},"required":["path"],"additionalProperties":false}
+    },
+    {
+      "name": "claude_teleport_open",
+      "domain": "history",
+      "effect": "mutate",
+      "adapter": "teleport",
+      "handler": "claude_teleport_open",
+      "confirmation": "always",
+      "description": "Open the exact reviewed official Claude Teleport interactive picker with cached manual/default permissions and a fresh local terminal history. Uses the ordinary resource queue, one-use native ticket and pinned runtime. User/provider selection may fetch and check out a cloud branch, prompt to stash edits and continue paid provider work under existing account/configuration. No cloud ID, prompt, shell, environment, credentials, auto-approval, new trust, Agent Access attachment or persistent MCP/hooks setup is accepted. Starting the picker does not prove selection, authentication or cloud transfer.",
+      "inputSchema": {"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":2048,"x-project-path":true},"expectedRevision":{"type":"string","minLength":64,"maxLength":64}},"required":["path","expectedRevision"],"additionalProperties":false}
+    }
+  ]
+}

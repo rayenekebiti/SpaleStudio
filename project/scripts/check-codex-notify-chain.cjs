@@ -1,0 +1,35 @@
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'spale-codex-notify-chain-'));
+const source=path.resolve(__dirname,'../src-tauri/src/codex_notify_chain.mjs');
+const chain=path.join(root,'spalecontest-codex-notify-chain.mjs');fs.copyFileSync(source,chain);
+const files={previous:path.join(root,'previous.json'),legacy:path.join(root,'legacy.json'),spale:path.join(root,'spale.json')};
+const previous=path.join(root,'previous wrapper.cjs'),legacy=path.join(root,'legacy custom.cjs'),hook=path.join(root,'spalecontest-agent-hook.mjs');
+fs.writeFileSync(legacy,`require('node:fs').writeFileSync(${JSON.stringify(files.legacy)},JSON.stringify(process.argv.slice(2)));`);
+fs.writeFileSync(previous,`const fs=require('node:fs');const{spawnSync}=require('node:child_process');const args=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(files.previous)},JSON.stringify(args));const command=JSON.parse(args[2]);spawnSync(command[0],[...command.slice(1),args.at(-1)],{shell:false,windowsHide:true,stdio:'ignore'});`);
+const normalHook=`import{writeFileSync}from'node:fs';writeFileSync(${JSON.stringify(files.spale)},JSON.stringify(process.argv.slice(2)));`;
+fs.writeFileSync(hook,normalHook);
+const payload=JSON.stringify({type:'agent-turn-complete','thread-id':'isolated-thread','turn-id':'isolated-turn','input-messages':['quotes " and newline\n?'],'last-assistant-message':'fixture only'});
+const old=[process.execPath,legacy,'--body','literal spaces & "quotes"'];
+const original=[process.execPath,previous,'turn-ended','--previous-notify',JSON.stringify(old)];
+const clear=()=>Object.values(files).forEach(file=>{if(fs.existsSync(file))fs.unlinkSync(file)});
+const read=file=>JSON.parse(fs.readFileSync(file,'utf8'));
+const run=(command,body=payload)=>spawnSync(process.execPath,[chain,'--previous-notify',JSON.stringify(command),body],{encoding:'utf8',timeout:12000,windowsHide:true});
+let checks=0;const check=(name,fn)=>{fn();checks++;console.log('PASS '+name)};
+let result=run(original);
+check('wrapper forwards untouched original CUA-style argv and exact final payload',()=>{assert.equal(result.status,0);assert.deepEqual(read(files.previous),[...original.slice(2),payload]);});
+check('nested previous notification still receives its original argv and payload',()=>assert.deepEqual(read(files.legacy),[...old.slice(2),payload]));
+check('Studio receives one canonical Stop event with the same exact payload',()=>assert.deepEqual(read(files.spale),['--agent','codex','--event','Stop',payload]));
+clear();fs.writeFileSync(previous,'process.exit(7)');result=run(original);
+check('failed previous notification cannot prevent Studio delivery',()=>{assert.equal(result.status,0);assert.ok(fs.existsSync(files.spale));});
+clear();fs.writeFileSync(hook,'process.exit(8)');fs.writeFileSync(previous,`require('node:fs').writeFileSync(${JSON.stringify(files.previous)},'[]');`);result=run(original);
+check('failed Studio notification cannot prevent previous integration',()=>{assert.equal(result.status,0);assert.ok(fs.existsSync(files.previous));});
+clear();fs.writeFileSync(hook,normalHook);result=run([path.join(root,'missing.exe')]);
+check('missing previous executable settles safely and still delivers to Studio',()=>{assert.equal(result.status,0);assert.ok(fs.existsSync(files.spale));});
+fs.writeFileSync(previous,`require('node:fs').writeFileSync(${JSON.stringify(files.previous)},JSON.stringify(process.argv.slice(2)));`);
+for(const raw of ['{}','not JSON','[]',JSON.stringify({type:'agent-turn-started','thread-id':'thread','turn-id':'turn'}),JSON.stringify({type:'agent-turn-complete','thread-id':'thread'}),JSON.stringify({type:'agent-turn-complete','thread-id':'thread','turn-id':' '})]){clear();result=run(original,raw);assert.equal(result.status,0);assert.equal(fs.existsSync(files.spale),false);assert.equal(read(files.previous).at(-1),raw);}
+check('non-final or incomplete payloads reach previous integration unchanged without a Studio Stop',()=>assert.equal(fs.existsSync(files.spale),false));
+clear();result=run(original,JSON.stringify({type:'agent-turn-complete','thread-id':'thread','turn-id':'turn','last-assistant-message':null}));
+check('real completion with no assistant text still reaches Studio',()=>assert.equal(fs.existsSync(files.spale),true));
+for(const invalid of [[],[null],[''],['node','bad\u0000argument']]){clear();result=run(invalid);assert.equal(result.status,0);assert.equal(fs.existsSync(files.spale),false);}
+check('malformed command vectors cannot launch either integration',()=>assert.equal(fs.existsSync(files.spale),false));
+console.log(`${checks} notification chain checks passed; fake child scripts only. Artifacts: ${root}`);

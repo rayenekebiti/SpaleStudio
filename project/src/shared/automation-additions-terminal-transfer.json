@@ -1,0 +1,33 @@
+[
+  {
+    "name":"terminal_transfer_plan","handler":"terminal_transfer_plan","domain":"terminals","effect":"read","confirmation":"always",
+    "description":"Inspect an exact private source and mounted target draft before transfer: recorded terminal prompts (up to 500 complete rows/20,000 characters; verified local account mapping required), available terminal buffer tail (20,000 characters/1,000 lines), or current/selected loaded Swarm messages in this project. Returns reviewable source text/revisions and configured summary provider/model/runtime. No provider request, paste, input, submission or draft change. Copy refuses partial/over-12,000-byte sources; summary labels partial sources. Requires live terminals with retained archives and the target panel mounted in the main window. Summary requires full saved execution trust and installed cached normal provider permissions.",
+    "inputSchema":{"type":"object","properties":{
+      "mode":{"type":"string","enum":["copy","summary"]},
+      "sourceKind":{"type":"string","enum":["terminal-prompts","terminal-buffer","swarm-conversation"]},
+      "sourceId":{"type":"string","minLength":1,"maxLength":256},
+      "targetSessionId":{"type":"string","minLength":1,"maxLength":256},
+      "messageIds":{"type":"array","maxItems":100,"items":{"type":"string","minLength":1,"maxLength":256}}
+    },"required":["mode","sourceKind","sourceId","targetSessionId"],"additionalProperties":false}
+  },
+  {
+    "name":"terminal_transfer_apply","handler":"terminal_transfer_apply","domain":"terminals","effect":"mutate","confirmation":"always",
+    "description":"After exact native review, copy the source or send its exact reviewed text to the configured native summary provider, then insert into the unchanged target draft through the existing draft controller. Preserves existing text; never pastes, writes to a PTY, submits, or replaces a draft. Requires every source/target/provider revision from terminal_transfer_plan and matching text/labels/paths. Summary pins the installed native/fixed npm runtime, uses advertised manual/default permissions and finite OS environment, may incur costs, and is limited to 12,000 output bytes. Existing provider libraries/configuration/authentication remain its approved authority. Changed/revoked target discards insertion although accepted provider work may complete. No credentials, saved permissions or provider settings are changed.",
+    "inputSchema":{"type":"object","properties":{
+      "mode":{"type":"string","enum":["copy","summary"]},
+      "sourceKind":{"type":"string","enum":["terminal-prompts","terminal-buffer","swarm-conversation"]},
+      "sourceId":{"type":"string","minLength":1,"maxLength":256},
+      "targetSessionId":{"type":"string","minLength":1,"maxLength":256},
+      "messageIds":{"type":"array","maxItems":100,"items":{"type":"string","minLength":1,"maxLength":256}},
+      "sourcePath":{"type":"string","minLength":1,"maxLength":2048,"x-project-path":true},
+      "targetPath":{"type":"string","minLength":1,"maxLength":2048,"x-project-path":true},
+      "sourceText":{"type":"string","minLength":1,"maxLength":80000},
+      "sourceLabel":{"type":"string","minLength":1,"maxLength":320},
+      "sourceRevision":{"type":"string","minLength":64,"maxLength":64},
+      "expectedTargetRevision":{"type":"string","minLength":1,"maxLength":128},
+      "expectedNativeTargetRevision":{"type":"string","minLength":64,"maxLength":64},
+      "expectedNativeSourceRevision":{"oneOf":[{"type":"string","minLength":64,"maxLength":64},{"type":"null"}]},
+      "expectedProviderRevision":{"type":"string","minLength":64,"maxLength":64}
+    },"required":["mode","sourceKind","sourceId","targetSessionId","sourcePath","targetPath","sourceText","sourceLabel","sourceRevision","expectedTargetRevision","expectedNativeTargetRevision","expectedNativeSourceRevision","expectedProviderRevision"],"additionalProperties":false}
+  }
+]

@@ -1,0 +1,186 @@
+[
+  {
+    "name": "android_install_catalogue",
+    "handler": "android_install_catalogue",
+    "domain": "android",
+    "effect": "read",
+    "description": "Read only cached public vendor catalogue metadata for the current account, project generation and SDK root. No network, CLI, file writes or software installation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_install_catalogue_refresh",
+    "handler": "android_install_catalogue_refresh",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "After native confirmation, fetch bounded public repository XML from a closed Google Android SDK or system-image source. Fixed HTTPS origin, no redirects, proxy, credentials, custom URL or process. Cache exact versions, archive size/checksum, dependencies and full licence text for 30 minutes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "sdk",
+            "google_apis",
+            "google_apis_playstore",
+            "android"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_install_plan",
+    "handler": "android_install_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Resolve one exact cached package key and its complete dependency closure (at most 16 packages and 16 GiB compressed) from selected cached catalogues. Bind existing dependency package metadata, missing destination ancestors, account/project/SDK root and complete licence identities. Existing package destinations are refused; no automatic upgrade or software execution.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "catalogueIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "packageKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        }
+      },
+      "required": [
+        "catalogueIds",
+        "packageKey"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_install_status",
+    "handler": "android_install_status",
+    "domain": "android",
+    "effect": "read",
+    "description": "Read the current exact install-plan revision, licence decision, staging manifest summary and any partial publication outcome. The plan is account/project/SDK scoped, expires after inactivity and grants no authority.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "planId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_install_licences_accept",
+    "handler": "android_install_licences_accept",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Ask a human in the native app to accept the complete untruncated licence texts for this exact package plan. This separate legal decision cannot be asserted by an automation client or inferred from download approval. Records plan-specific acceptance; writes no SDK-manager licence hash files and starts no download.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "planId",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_install_stage",
+    "handler": "android_install_stage",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "After separate native human licence acceptance and action confirmation, download exact vendor archives to create-only named staging. Verify upstream size and SHA-1/SHA-256, compute SHA-256, reject unsafe ZIP paths, links, aliases or ambiguous layouts, and validate package identity/revision. Keep read guards until separate publication. No executable, SDK manager, bootstrap, environment edit, driver or device action. Network and extraction each have a 15-minute phase bound; failures retain named staging.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "planId",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_install_publish",
+    "handler": "android_install_publish",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "After native confirmation, publish only the reviewed staged new SDK package directories. Recheck original account/project, exact dependency metadata, missing destinations, idle project/terminals and stopped emulators. Copy to a unique sibling with SDK metadata hidden until activation, verify exact bytes, then use a same-parent no-replacement held-directory rename and post-validation; copy/validation phases have 180-second quotas; rollback never overwrites concurrent work. Publication is per package and may return partial success with named staging/recovery retained. No bytes are deleted, existing package replaced, executable started, host environment changed or driver installed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "planId",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  }
+]

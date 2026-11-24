@@ -1,0 +1,45 @@
+[
+  {
+    "name": "android_aab_sign_plan",
+    "handler": "android_aab_sign_plan",
+    "domain": "android",
+    "effect": "read",
+    "confirmation": "always",
+    "native": true,
+    "description": "Review postbuild Android App Bundle signing without passwords or process execution. Binds a local project AAB (512 MiB), bounded protobuf package/non-debuggable manifest and nonsignature payload, selected project JKS/PKCS12 keystore (16 MiB), alias, absent output path and exact installed JDK 17+ with compiler/JarSigner modules. Private keystore/runtime-config witnesses are process-keyed; no secret bytes or raw private-file hash. Requires full saved project/output/staging trust. No SDK installation, Gradle execution, signing, key setup, network or device action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type":"string","minLength":1,"maxLength":4096,"x-project-path":true},
+        "destination": {"type":"string","minLength":1,"maxLength":4096,"x-project-path":true},
+        "keystorePath": {"type":"string","minLength":1,"maxLength":4096},
+        "keyAlias": {"type":"string","minLength":1,"maxLength":128},
+        "storeType": {"type":"string","enum":["JKS","PKCS12"]}
+      },
+      "required":["path","destination","keystorePath","keyAlias","storeType"],
+      "additionalProperties":false
+    }
+  },
+  {
+    "name": "android_aab_sign",
+    "handler": "android_aab_sign",
+    "domain": "android",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "description": "After native review of the unchanged AAB plan, collect store/key passwords in two one-use native masked prompts and send them only by private stdin to the fixed held JDK JarSigner helper. No MCP/renderer/PTY/argv/environment/config/log password fields. Sign with the selected existing RSA/EC alias, independently read/verify every nonsignature entry and selected certificate, compare exact package/payload, and publish only to a new destination. Recheck grant/account/project/full saved trust before secret handoff/publication. No-follow held source/key/JDK/ancestors; 180-second processes, 1 GiB JVM heap, 20,000 ZIP entries/1 GiB expanded limit. Retain protected project staging with helper/config and artifact recovery copies only, never passwords/keystore copies. Runtime internal secret copies cannot be guaranteed erased; diagnostics are suppressed. Does not run Gradle overrides, create keys, timestamp, install, upload or sign APK.",
+    "inputSchema": {
+      "type":"object",
+      "properties": {
+        "path":{"type":"string","minLength":1,"maxLength":4096,"x-project-path":true},
+        "destination":{"type":"string","minLength":1,"maxLength":4096,"x-project-path":true},
+        "keystorePath":{"type":"string","minLength":1,"maxLength":4096},
+        "keyAlias":{"type":"string","minLength":1,"maxLength":128},
+        "storeType":{"type":"string","enum":["JKS","PKCS12"]},
+        "expectedRevision":{"type":"string","minLength":64,"maxLength":64}
+      },
+      "required":["path","destination","keystorePath","keyAlias","storeType","expectedRevision"],
+      "additionalProperties":false
+    }
+  }
+]

@@ -1,0 +1,109 @@
+{
+  "operations": [
+    {
+      "name": "wsl_provider_plan",
+      "handler": "wsl_provider_plan",
+      "adapter": "wsl",
+      "domain": "terminals",
+      "effect": "mutate",
+      "description": "Inspect one existing named WSL distro and installed Claude, Codex or OpenCode CLI. May start that distro and its configured boot services. Runs a bounded fixed provider --help probe under its normal default Linux user; no install, auth, trust or persistent configuration. Returns a 15-minute account-bound data plan, never an execution grant.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "distro": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "x-project-path": true
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ]
+          }
+        },
+        "required": [
+          "distro",
+          "path",
+          "provider"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": "always"
+    },
+    {
+      "name": "wsl_provider_plan_read",
+      "handler": "wsl_provider_plan_read",
+      "adapter": "wsl",
+      "domain": "terminals",
+      "effect": "read",
+      "description": "Read one unexpired account-bound WSL provider plan. Checks registered distro identity and project trust without starting WSL or executing a provider.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "planId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "wsl_provider_launch",
+      "handler": "wsl_provider_launch",
+      "adapter": "wsl",
+      "domain": "terminals",
+      "effect": "mutate",
+      "description": "Launch one fresh installed Linux provider from the exact approved WSL plan. Uses normal permissions, exact distro/default user/mapped project folder/executable digest and a closed native argv recipe. Optional model, effort and initial prompt are data; no caller command, user, shell, environment, resume, credentials or persistent configuration. Uses the ordinary resource queue. Windows cannot certify Linux descendants, history, resident message delivery or completion.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "effort": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384
+          }
+        },
+        "required": [
+          "planId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": "always"
+    }
+  ]
+}

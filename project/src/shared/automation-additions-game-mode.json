@@ -1,0 +1,74 @@
+[
+  {
+    "name": "game_mode_configuration",
+    "domain": "system",
+    "effect": "read",
+    "native": true,
+    "description": "Read existing OS-profile Game Mode notification-suppression watchlists and executable basenames, at most 100 of each, with an exact account/runtime/file revision. Omits the current foreground title, process IDs and paths. Does not enumerate windows, open or execute programs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "handler": "game_mode_configuration"
+  },
+  {
+    "name": "game_mode_configuration_update",
+    "domain": "system",
+    "effect": "mutate",
+    "native": true,
+    "confirmation": "always",
+    "description": "After native review, replace the exact Game Mode title watchlist and executable-basename list with up to 100 entries each. Changes persistent Studio notification suppression only; titles match case-insensitively and .exe basenames are normalized to lowercase. Preserves enabled state and unrelated saved fields; rejects stale runtime/file/account revisions and linked files. Resets current detection and may release held notifications. Does not enumerate, launch or execute any program.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "watchlist": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 100
+        },
+        "exes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "watchlist",
+        "exes"
+      ],
+      "additionalProperties": false
+    },
+    "handler": "game_mode_configuration_update"
+  },
+  {
+    "name": "game_mode_open_windows",
+    "domain": "system",
+    "effect": "read",
+    "native": true,
+    "confirmation": "always",
+    "handler": "game_mode_open_windows",
+    "description": "After explicit native approval, read up to 100 visible other-app window titles and executable basenames in the current Windows session for Game Mode selection. Titles can reveal private document names. Bounded to 2,000 windows/500 ms, with truncation; omits full paths, process arguments, IDs, handles and content. Does not control windows, launch programs or change settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+]

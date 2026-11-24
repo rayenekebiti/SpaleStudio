@@ -1,0 +1,66 @@
+[package]
+name = "spale-shell"
+version = "1.8.65"
+edition = "2021"
+authors = ["spixyy7"]
+license-file = "../LICENSE"
+publish = false
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+automation-acceptance = []
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 16
+
+[profile.dev.package.jpeg-encoder]
+opt-level = 3
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-ico", "unstable"] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1.13.1"
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
+aes-gcm = "0.11.0"
+base64 = "0.23.1"
+sha2 = "0.11.0"
+sha1 = "0.11.0"
+getrandom = "0.4.3"
+dunce = "1.0.5"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+windows = { version = "0.62.2", features = ["Foundation", "System", "Win32_Storage_Packaging_Appx", "Win32_System_WinRT", "Win32_Security_Cryptography", "Win32_Security_Authorization", "Win32_Foundation", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinInet", "Win32_System_SystemInformation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_Storage_FileSystem", "Win32_System_Time", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_Input_KeyboardAndMouse", "Foundation_Collections", "Media", "Media_Control", "Win32_Security_Credentials"] }
+portable-pty = "0.9.0"
+toml_edit = "0.25"
+url = "2"
+icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+zip = "8.6.0"
+quick-xml = "0.41.0"
+tauri-plugin-dialog = "2.7.2"
+tauri-plugin-clipboard-manager = "2.3.2"
+ureq = { version = "3.4.0", default-features = false, features = ["rustls", "json"] }
+png = "0.18.1"
+jpeg-encoder = { version = "0.6", features = ["simd"] }
+tonic = { version = "0.14.6", default-features = false, features = ["channel", "codegen"] }
+tonic-prost = "0.14.6"
+prost = "0.14"
+tokio = { version = "1", features = ["time", "sync", "net", "io-util", "macros"] }
+tauri-plugin-notification = "2.3.3"
+tauri-plugin-global-shortcut = "2.3.2"
+hmac = "0.13.0"
+rsa = { version = "0.9.10", features = ["sha2"] }
+notify = "8"
+
+[target."cfg(windows)".dependencies]
+tauri-winrt-notification = "0.7.3"
+webview2-com = "0.38"
+windows061 = { package = "windows", version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
+
+[patch.crates-io]
+tao = { git = "https://github.com/tauri-apps/tao", rev = "c704261c519c58cfdd0bc2d58ba24e06a0b71c92" }

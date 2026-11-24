@@ -1,0 +1,103 @@
+.cdk, .cdk-carry {
+  --cdk-pane: var(--bg-primary, #141414);
+  --cdk-bar: color-mix(in srgb, var(--bg-surface, #1c1c1c) 46%, var(--cdk-pane));
+  --cdk-ink: var(--text-primary, #fafafa);
+  --cdk-ink-2: var(--text-secondary, #a1a1a1);
+  --cdk-ink-3: var(--text-tertiary, #7c7c7c);
+  --cdk-line: var(--border-primary, #ffffff1a);
+  --cdk-hover: var(--bg-hover, #ffffff0d);
+  --cdk-shown: color-mix(in srgb, var(--cdk-ink) 10%, transparent);
+  --cdk-running: var(--success, #4ade80);
+  --cdk-waiting: var(--warning, #fbbf24);
+  --cdk-done: var(--info, var(--info-400, #7ba7f5));
+  --cdk-move: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cdk {
+  container-type: inline-size;
+  display: flex; flex-direction: column; box-sizing: border-box;
+  width: calc(100% - 6px); height: calc(100% - 6px); min-width: 0; min-height: 0; margin: 3px; overflow: hidden;
+  border: 1px solid var(--cdk-line); border-radius: var(--radius-lg, 13px);
+  background: var(--cdk-pane); color: var(--cdk-ink);
+  font-family: var(--font-sans, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); font-size: 13px;
+}
+.cdk--arriving { animation: cdk-rise var(--dur-normal, 300ms) var(--ease-out, ease-out) both; }
+.cdk *, .cdk *::before, .cdk *::after { box-sizing: border-box; }
+.cdk button { font: inherit; }
+.cdk button:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 2px var(--cdk-done)); }
+
+.cdk-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--border-secondary, var(--cdk-line)); background: var(--cdk-bar); user-select: none; }
+.cdk-tabs { position: relative; flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.cdk-tabs::-webkit-scrollbar { display: none; }
+.cdk-glider { position: absolute; z-index: 0; left: 0; top: 6px; width: 0; height: 28px; border-radius: 8px; background: var(--cdk-shown); opacity: 0; pointer-events: none; }
+.cdk-glider[data-on] { opacity: 1; }
+.cdk-glider[data-ready] { transition: transform var(--cdk-move), width var(--cdk-move), opacity var(--dur-fast, 140ms) var(--ease-out, ease-out); }
+.cdk-tabs.is-carrying .cdk-glider { opacity: 0; transition: none; }
+
+.cdk-tab { position: relative; z-index: 1; flex: 0 1 auto; display: flex; align-items: center; min-width: 58px; max-width: 220px; height: 28px; border-radius: 8px; }
+.cdk--arriving .cdk-tab { animation: cdk-tab-in var(--dur-normal, 300ms) var(--ease-out, ease-out) both; animation-delay: calc(var(--cdk-i, 0) * var(--stagger, 26ms) + 60ms); }
+.cdk-tab-main { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 26px 0 9px; border: 0; border-radius: 8px; background: transparent; color: var(--cdk-ink-3); font-size: 12.5px; text-align: left; cursor: pointer; transition: color var(--dur-fast, 140ms) var(--ease-out, ease-out), background var(--dur-fast, 140ms) var(--ease-out, ease-out); }
+.cdk-tab:hover .cdk-tab-main { background: var(--cdk-hover); color: var(--cdk-ink); }
+.cdk-tab.is-shown .cdk-tab-main { color: var(--cdk-ink); }
+.cdk-tab.is-shown:hover .cdk-tab-main { background: transparent; }
+.cdk-tab-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+.cdk-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cdk-tab.is-done .cdk-tab-name { font-weight: 600; color: var(--cdk-ink); }
+
+.cdk-tab--room { flex: none; min-width: 0; margin-right: 9px; }
+.cdk-tab--room .cdk-tab-main { padding-right: 10px; }
+.cdk-tab--room .cdk-tab-mark { color: var(--cdk-ink-2); }
+.cdk-tab--room.is-shown .cdk-tab-mark { color: var(--cdk-ink); }
+.cdk-tab--room::after { content: ''; position: absolute; top: 7px; bottom: 7px; right: -5px; width: 1px; background: var(--cdk-line); }
+
+.cdk-tab-state { flex: none; width: 6px; height: 6px; margin-left: 1px; border-radius: 50%; background: currentColor; }
+.cdk-tab.is-working .cdk-tab-state { width: 9px; height: 9px; border: 1.5px solid color-mix(in srgb, var(--cdk-running) 28%, transparent); border-top-color: var(--cdk-running); background: none; animation: cdk-turn 1s linear infinite; }
+.cdk-tab.is-asking .cdk-tab-state { background: var(--cdk-waiting); animation: cdk-breathe 1.4s ease-in-out infinite; }
+.cdk-tab.is-done .cdk-tab-state { background: var(--cdk-done); }
+.cdk-tab.is-ended .cdk-tab-state { border: 1.5px solid var(--cdk-ink-3); background: none; }
+.cdk-tab.is-ended .cdk-tab-name { color: var(--cdk-ink-3); }
+
+.cdk-tab-out { position: absolute; z-index: 1; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cdk-ink-3); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast, 140ms) var(--ease-out, ease-out), color var(--dur-fast, 140ms) var(--ease-out, ease-out), background var(--dur-fast, 140ms) var(--ease-out, ease-out); }
+.cdk-tab:hover .cdk-tab-out, .cdk-tab-out:focus-visible { opacity: 1; }
+.cdk-tab-out:hover { color: var(--cdk-ink); background: var(--cdk-hover); }
+.cdk-tabs.is-carrying .cdk-tab-out { opacity: 0; }
+
+.cdk-tab.is-carried { z-index: 6; }
+.cdk-tab.is-carried .cdk-tab-main { background: var(--bg-raised, var(--cdk-bar)); color: var(--cdk-ink); box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--cdk-line); cursor: grabbing; }
+.cdk-carry { position: fixed; z-index: var(--z-overlay, 150); display: flex; align-items: center; margin: 0; border-radius: 8px; font-family: var(--font-sans, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); pointer-events: none; will-change: transform; }
+.cdk-carry .cdk-tab-main { flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding: 0 12px 0 9px; border: 0; border-radius: 8px; background: var(--bg-raised, var(--cdk-bar)); color: var(--cdk-ink); font: inherit; font-size: 12.5px; box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border-focus, var(--cdk-done)); }
+.cdk-carry .cdk-tab-out { display: none; }
+.cdk:has(.cdk-tabs.is-pulling) .cdk-body::before { content: var(--i18n-own-tile, 'Let go: a tile of its own'); position: absolute; z-index: 4; top: 12px; left: 50%; padding: 6px 12px; border: 1px solid var(--cdk-line); border-radius: 999px; background: var(--bg-raised, var(--cdk-bar)); color: var(--cdk-ink); font-size: 12px; white-space: nowrap; box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.6); transform: translateX(-50%); animation: cdk-hint var(--dur-quick, 200ms) var(--ease-out, ease-out) both; pointer-events: none; }
+.cdk:has(.cdk-tabs.is-pulling) .cdk-slot.is-shown { opacity: 0.55; transition: opacity var(--dur-quick, 200ms) var(--ease-out, ease-out); }
+
+.cdk-tools { flex: none; display: flex; align-items: center; gap: 6px; }
+.cdk-tools .terminal-view-switch { margin-right: 0; }
+.cdk-back { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--cdk-line); border-radius: 7px; background: transparent; color: var(--cdk-ink-2); font-size: 12px; white-space: nowrap; cursor: pointer; transition: color var(--dur-fast, 140ms) var(--ease-out, ease-out), background var(--dur-fast, 140ms) var(--ease-out, ease-out); }
+.cdk-back:hover { color: var(--cdk-ink); background: var(--cdk-hover); }
+@container (max-width: 520px) { .cdk-back span { display: none; } .cdk-back { padding: 0 7px; } }
+
+.cdk-body { position: relative; flex: 1; min-height: 0; }
+.cdk-slot { position: absolute; inset: 0; display: flex; visibility: hidden; pointer-events: none; }
+.cdk-slot.is-shown { z-index: 1; visibility: visible; pointer-events: auto; }
+.cdk-slot.is-shown[data-direction="next"] { animation: cdk-in-next var(--dur-quick, 200ms) var(--ease-out, ease-out); }
+.cdk-slot.is-shown[data-direction="previous"] { animation: cdk-in-previous var(--dur-quick, 200ms) var(--ease-out, ease-out); }
+.cdk-slot.is-leaving { z-index: 0; visibility: visible; animation: cdk-out 170ms var(--ease-out, ease-out) both; }
+.cdk-slot > .terminal-panel { flex: 1; min-width: 0; min-height: 0; margin: 0; }
+.cdk-room > .cth-shell { flex: 1; min-width: 0; min-height: 0; }
+
+.cdk-ghost { position: fixed; z-index: var(--z-overlay, 150); border: 1px solid color-mix(in srgb, var(--text-primary, #fafafa) 34%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--text-primary, #fafafa) 7%, transparent); box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.6); pointer-events: none; transform-origin: 0 0; will-change: transform, opacity; }
+
+@keyframes cdk-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes cdk-tab-in { from { opacity: 0; transform: translateY(5px); } }
+@keyframes cdk-in-next { from { opacity: 0; transform: translateX(14px); } }
+@keyframes cdk-in-previous { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes cdk-out { to { opacity: 0; } }
+@keyframes cdk-hint { from { opacity: 0; transform: translate(-50%, -4px); } }
+@keyframes cdk-turn { to { transform: rotate(360deg); } }
+@keyframes cdk-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.42; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk { --cdk-move: 1ms linear; animation: none !important; }
+  .cdk-tab, .cdk-tab-state, .cdk-slot, .cdk-body::before { animation: none !important; }
+}
+:root[data-low-cpu] .cdk { --cdk-move: 1ms linear; animation: none !important; }
+:root[data-low-cpu] .cdk-tab, :root[data-low-cpu] .cdk-tab-state, :root[data-low-cpu] .cdk-slot, :root[data-low-cpu] .cdk-body::before { animation: none !important; }

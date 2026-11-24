@@ -1,0 +1,50 @@
+[
+  {
+    "name": "android_gpu_adapters",
+    "handler": "android_gpu_adapters",
+    "domain": "android",
+    "effect": "read",
+    "native": true,
+    "description": "Read selectable Vulkan GPU adapters through the existing isolated Android inventory helper: fixed system Vulkan loader, at most 64 adapters, bounded 128 KiB reply and eight-second helper timeout. Does not select a GPU, start an emulator or change host settings. Driver discovery can fail; reports the existing inventory error.",
+    "inputSchema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+  },
+  {
+    "name": "android_emulator_graphics_path",
+    "handler": "android_emulator_graphics_path",
+    "domain": "android",
+    "effect": "read",
+    "native": true,
+    "description": "Read the actual headless emulator renderer path selected by the existing Android SDK resolver, equivalent to Android Settings' graphics-path action with open=false. Reports a missing emulator without guessing a launcher. Does not launch Settings, change GPU selection or inspect credentials.",
+    "inputSchema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+  },
+  {
+    "name": "android_host_settings_plan",
+    "handler": "android_host_settings_plan",
+    "domain": "android",
+    "effect": "read",
+    "native": true,
+    "description": "Review one fixed Windows host-settings page without opening it. Windows Features binds GetSystemDirectoryW/OptionalFeatures.exe with no arguments. Graphics requires the selected emulator renderer and exact installed Windows Settings package at the OS ImmersiveControlPanel folder, held SystemSettings.exe/AppxManifest.xml identities and hashes, and a fixed targeted graphics URI. Returns revision, receiver and manual-choice disclosure. Missing/changed/nonstandard package registration fails closed; no protocol-handler fallback.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "page": { "type": "string", "enum": ["windows-features", "graphics"] } },
+      "required": ["page"], "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_host_settings_open",
+    "handler": "android_host_settings_open",
+    "domain": "android",
+    "effect": "mutate",
+    "confirmation": "always",
+    "native": true,
+    "description": "After exact native review, request opening the unchanged fixed Windows Features or Graphics settings page. Holds reviewed runtime files/ancestors through activation and rechecks Graphics package registration immediately before targeted WinRT launch. Never enables/disables a Windows feature, chooses a GPU, installs a driver, elevates automatically or restarts. Returns launch request/result only; page display and manual changes are not verified. Graphics waits at most ten seconds for the activation result, then requests cancellation and reports uncertainty. Existing OS servicing/package-registration authority remains trusted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": { "type": "string", "enum": ["windows-features", "graphics"] },
+        "expectedRevision": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": ["page", "expectedRevision"], "additionalProperties": false
+    }
+  }
+]

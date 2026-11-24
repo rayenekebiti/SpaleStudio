@@ -1,0 +1,104 @@
+{
+  "claude": {
+    "resourceConfigFiles": [
+      "~/.claude.json",
+      "~/.claude/settings.json",
+      ".claude/settings.json",
+      ".claude/settings.local.json",
+      ".mcp.json"
+    ],
+    "resourceConfigJsonPointers": {
+      "~/.claude.json": [
+        "/mcpServers",
+        "/projects/{cwd}/mcpServers",
+        "/projects/{cwd}/enabledMcpjsonServers",
+        "/projects/{cwd}/disabledMcpjsonServers"
+      ]
+    }
+  },
+  "codex": {
+    "resourceConfigFiles": [
+      "~/.codex/config.toml",
+      ".codex/config.toml"
+    ]
+  },
+  "opencode": {
+    "resourceConfigFiles": [
+      "~/.config/opencode/opencode.json",
+      "~/.config/opencode/opencode.jsonc",
+      "opencode.json",
+      "opencode.jsonc"
+    ]
+  },
+  "kimi": {
+    "resourceConfigFiles": [
+      "~/.kimi-code/config.toml",
+      "~/.kimi/mcp.json",
+      ".kimi-code/mcp.json"
+    ]
+  },
+  "grok-build": {
+    "resourceConfigFiles": [
+      "~/.grok/user-settings.json",
+      ".grok/settings.json"
+    ]
+  },
+  "antigravity": {
+    "resourceConfigFiles": [
+      "~/.gemini/antigravity/mcp_config.json"
+    ]
+  },
+  "gemini": {
+    "resourceConfigFiles": [
+      "~/.gemini/settings.json",
+      ".gemini/settings.json"
+    ]
+  },
+  "aider": {
+    "resourceConfigFiles": [
+      "~/.aider.conf.yml",
+      ".aider.conf.yml"
+    ]
+  },
+  "cline": {
+    "resourceConfigFiles": [
+      "~/.cline/data/settings/cline_mcp_settings.json",
+      "~/.cline/data/settings/providers.json"
+    ],
+    "resourceConfigJsonPointers": {
+      "~/.cline/data/settings/providers.json": [
+        "/version",
+        "/lastUsedProvider",
+        "/modes",
+        "/providers/*/settings",
+        "/providers/*/tokenSource"
+      ]
+    }
+  },
+  "qwen-coder": {
+    "resourceConfigFiles": [
+      "~/.qwen/settings.json",
+      ".qwen/settings.json"
+    ]
+  },
+  "cursor": {
+    "resourceConfigFiles": [
+      "~/.cursor/mcp.json",
+      ".cursor/mcp.json",
+      "~/.cursor/cli-config.json"
+    ]
+  },
+  "droid": {
+    "resourceConfigFiles": [
+      "~/.factory/mcp.json",
+      ".factory/mcp.json",
+      "~/.factory/settings.json"
+    ]
+  },
+  "copilot": {
+    "resourceConfigFiles": [
+      "~/.copilot/mcp-config.json",
+      "~/.copilot/config.json"
+    ]
+  }
+}

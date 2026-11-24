@@ -1,0 +1,93 @@
+[
+  {
+    "name": "android_avd_creation_options",
+    "handler": "android_avd_creation_options",
+    "domain": "android",
+    "effect": "read",
+    "description": "Read only installed image package metadata and bounded device profiles bundled in the selected modern SDK library. No CLI, network, writes, downloads or device actions. User and SDK extras profiles are not imported.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_avd_create_plan",
+    "handler": "android_avd_create_plan",
+    "domain": "android",
+    "effect": "read",
+    "description": "Review exact installed image, bundled or selected-image profile, SDK library, JDK runtime, account/project generation and create-only AVD destination. Stream hashes with finite entry/byte/time bounds; disclose temporary copy size. No CLI or file writes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
+        "systemImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^system-images;android-[A-Za-z0-9._-]+;[A-Za-z0-9._-]+;[A-Za-z0-9._-]+$"
+        },
+        "deviceProfile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name",
+        "systemImage",
+        "deviceProfile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_avd_create",
+    "handler": "android_avd_create",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "After native confirmation, stage only the reviewed installed SDK library and image, invoke fixed Java AvdManagerCli with cleared environment and private Android homes, validate generated metadata, then publish a new AVD without replacement. No shell, force overwrite, SDK manager, downloads, SD-card utility, emulator start or task termination. Original project/account and idle state are rechecked before publication. Copy/validation phases have 180-second quotas; SDK command has a 120-second quota. Failed staging is retained; successful temporary copies are removed only by exact identity and bytes. Requires a modern cmdline-tools/latest SDK, installed JDK, and a profile bundled in those reviewed inputs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+        },
+        "systemImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^system-images;android-[A-Za-z0-9._-]+;[A-Za-z0-9._-]+;[A-Za-z0-9._-]+$"
+        },
+        "deviceProfile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "systemImage",
+        "deviceProfile",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  }
+]

@@ -1,0 +1,391 @@
+[
+  {
+    "name": "android_artifact_inspect",
+    "handler": "android_artifact_inspect",
+    "domain": "android",
+    "effect": "read",
+    "description": "Fingerprint one regular APK/AAB file inside the approved project (maximum 512 MiB). Returns size and SHA-256, no file bytes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "native": true
+  },
+  {
+    "name": "android_artifact_copy",
+    "handler": "android_artifact_copy",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Copy this exact reviewed APK/AAB to a NEW same-format project file, under exclusive source/destination guards. Source remains. Never overwrites; a failed new partial file is kept for inspection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "destination",
+        "expectedSha256"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "native": true
+  },
+  {
+    "name": "android_artifact_delete",
+    "handler": "android_artifact_delete",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Delete exactly this reviewed APK/AAB inside build/outputs using its content hash and exclusive file handle. Does not delete a directory or other outputs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedSha256"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "native": true
+  },
+  {
+    "name": "android_build_config",
+    "handler": "android_build_config",
+    "domain": "android",
+    "effect": "read",
+    "description": "Read projected nonsecret Android configuration, app-wide saved preset metadata, selection state and revision. Signing paths, aliases and passwords are excluded. Does not build or persist changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "android_build_config_select",
+    "handler": "android_build_config_select",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Select this approved Android project with fresh default build settings. Replaces the in-memory build form and clears former signing fields; requires no active build. Does not build, sign or install.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_build_config_update",
+    "handler": "android_build_config_update",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Change named nonsecret fields of the selected Android build form. No build starts. These options affect a later manually started advanced build: clean/cache rebuilding, automatic device installation and OS folder reveal have their usual app effects. Signing credentials are never accepted or returned; output folders stay inside the approved project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "changes": {
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "outputType": {
+              "type": "string",
+              "enum": [
+                "apk",
+                "aab"
+              ]
+            },
+            "buildVariant": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "signingMode": {
+              "type": "string",
+              "enum": [
+                "debug",
+                "release"
+              ]
+            },
+            "outputDir": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "outputNameTemplate": {
+              "type": "string",
+              "maxLength": 140
+            },
+            "cleanBefore": {
+              "type": "boolean"
+            },
+            "rebuildFromScratch": {
+              "type": "boolean"
+            },
+            "useGradleDaemon": {
+              "type": "boolean"
+            },
+            "parallelBuild": {
+              "type": "boolean"
+            },
+            "verboseLogs": {
+              "type": "boolean"
+            },
+            "autoInstall": {
+              "type": "boolean"
+            },
+            "openFolderAfterBuild": {
+              "type": "boolean"
+            },
+            "renameOutput": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_build_preset_save",
+    "handler": "android_build_preset_save",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Save a named preset of the current nonsecret Android build form using the existing preset store. Excludes signing credentials/paths and never starts a build.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_build_preset_apply",
+    "handler": "android_build_preset_apply",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Apply safe fields of this exact saved Android preset to the selected build form. Refuses presets carrying signing configuration or output folders outside this root; does not build.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "android_build_preset_delete",
+    "handler": "android_build_preset_delete",
+    "domain": "android",
+    "effect": "mutate",
+    "description": "Remove exactly one saved Android preset. Does not stop builds or change the active configuration.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        },
+        "expectedRevision": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "path",
+        "expectedRevision",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always"
+  },
+  {
+    "name": "file_reveal",
+    "domain": "files",
+    "effect": "mutate",
+    "description": "Ask Windows Explorer to reveal this approved-project path using the existing app operation. Opens an OS window; does not execute the selected file or read the clipboard.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-project-path": true
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "method": "fsReveal",
+    "args": [
+      "path"
+    ]
+  },
+  {
+    "name": "clipboard_write",
+    "domain": "system",
+    "effect": "mutate",
+    "description": "Replace the Windows clipboard with exactly this text, up to 64 KiB. Explicit OS-wide side effect; does not paste, execute, read clipboard contents or change access permissions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "confirmation": "always",
+    "method": "clipboardWriteText",
+    "args": [
+      "text"
+    ]
+  }
+]

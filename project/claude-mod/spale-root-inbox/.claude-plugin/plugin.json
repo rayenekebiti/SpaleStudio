@@ -1,0 +1,1 @@
+{ "name": "spale-root-inbox", "version": "0.1.0", "description": "SpaleStudio bus messages for this tile into its main conversation via $.prompt.submit (repo copy; the dev instance publishes a JS build of it)", "types": "./types/index.d.ts" }

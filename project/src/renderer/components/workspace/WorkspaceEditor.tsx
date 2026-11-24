@@ -1,0 +1,224 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { FolderOpen, MessageSquareText, SlidersHorizontal, SquareTerminal, X } from 'lucide-react';
+import { AgentAllocator, FillBar, isCustomBucket, type CustomCommand } from './AgentAllocator';
+import { SshSidePanel } from './SshSidePanel';
+import { useAgentAvailability } from './use-agent-availability';
+import { ensureStageStyles } from './workspace-stage-styles';
+import { NameTaken } from '../common/NameTaken';
+import { useSshPanelStore } from '../../stores/ssh-panel-store';
+import { gridShape } from '../../stores/dock-store';
+import { getAgentCli } from '../../../shared/agent-clis';
+import { planSpaceEdit, type LiveShell } from '../../lib/space-edit-plan';
+import './workspace-editor.css';
+
+
+const TILE_COUNTS = [1, 2, 4, 6, 8, 12];
+const SHELLS_MAX = 24;
+
+export interface WorkspaceEditorProps {
+  name: string;
+  onNameChange: (name: string) => void;
+  nameError: string | null;
+  nameSuggestion: string | null;
+  folder: string;
+  onChangeFolder: () => void;
+  layout: number;
+  onLayoutChange: (count: number) => void;
+  allocation: Record<string, number>;
+  onAllocationChange: (next: Record<string, number>) => void;
+  customCommands: CustomCommand[];
+  onCustomCommandsChange: (next: CustomCommand[]) => void;
+  live: LiveShell[];
+  skipPermissions: boolean;
+  onSkipPermissionsChange: (on: boolean) => void;
+  approval: 'ask' | 'edits' | 'auto';
+  onApprovalChange: (value: 'ask' | 'edits' | 'auto') => void;
+  agentView: 'terminal' | 'chat';
+  onAgentViewChange: (view: 'terminal' | 'chat') => void;
+  progress: string | null;
+  error: string | null;
+  onApply: () => void;
+  onCancel: () => void;
+}
+
+function basename(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || path;
+}
+
+const MiniGrid: React.FC<{ count: number }> = ({ count }) => {
+  const { cols, rows } = gridShape(Math.max(1, count));
+  return (
+    <span className="stg-mini" aria-hidden="true"
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+      {Array.from({ length: cols * rows }, (_, i) => (i < count ? <i key={i} /> : <span key={i} style={{ visibility: 'hidden' }} />))}
+    </span>
+  );
+};
+
+export const WorkspaceEditor: React.FC<WorkspaceEditorProps> = ({
+  name, onNameChange, nameError, nameSuggestion, folder, onChangeFolder,
+  layout, onLayoutChange, allocation, onAllocationChange, customCommands, onCustomCommandsChange, live,
+  skipPermissions, onSkipPermissionsChange, approval, onApprovalChange, agentView, onAgentViewChange,
+  progress, error, onApply, onCancel,
+}) => {
+  useEffect(() => { ensureStageStyles(); }, []);
+  const available = useAgentAvailability();
+  const count = Math.max(1, layout);
+  const shape = gridShape(count);
+  const busy = !!progress;
+
+  const countRef = useRef(count);
+  useEffect(() => { countRef.current = count; }, [count]);
+  const setCount = (next: number) => {
+    const clamped = Math.max(1, Math.min(SHELLS_MAX, Math.floor(next)));
+    if (!Number.isFinite(clamped) || clamped === countRef.current) return;
+    countRef.current = clamped;
+    onLayoutChange(clamped);
+  };
+
+  const sshPanel = useSshPanelStore((s) => s.panel);
+  useEffect(() => () => useSshPanelStore.getState().close(), []);
+
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameRef.current?.select(); }, []);
+
+  const plan = useMemo(() => planSpaceEdit(live, count, allocation, customCommands), [live, count, allocation, customCommands]);
+  const opens = plan.open.length + plan.plain;
+  const closes = plan.close.length;
+  const level = skipPermissions ? 'skip' : approval;
+  const pick = (value: 'ask' | 'edits' | 'auto' | 'skip') => {
+    if (value === 'skip') { onSkipPermissionsChange(true); return; }
+    onSkipPermissionsChange(false);
+    onApprovalChange(value);
+  };
+  const added = plan.open.filter((bucket) => {
+    const row = isCustomBucket(bucket) ? customCommands.find((c) => c.id === bucket) : undefined;
+    return !!(row ? row.ssh && getAgentCli(row.ssh.cli) : getAgentCli(bucket));
+  }).length;
+  const LEVELS: Array<{ id: 'ask' | 'edits' | 'auto' | 'skip'; label: string; what: string }> = [
+    { id: 'ask', label: 'Safe', what: 'Agents ask before privileged file or command actions.' },
+    { id: 'edits', label: 'Accept edits', what: 'File edits go through; commands still ask.' },
+    { id: 'auto', label: 'Auto', what: 'The CLI’s own reviewer approves safe actions and asks about risky ones.' },
+    { id: 'skip', label: 'Skip', what: 'Skip Permissions: each CLI starts with its own approval bypass. Trusted folders only.' },
+  ];
+  const canApply = !busy && !nameError;
+
+  return (
+    <div className="wed-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
+      <div className="wed" role="dialog" aria-modal="true" aria-labelledby="wed-title" aria-busy={busy}>
+        <header className="wed-hd">
+          <span className="wed-hd-mark" aria-hidden="true"><SlidersHorizontal size={16} strokeWidth={2} /></span>
+          <span className="wed-hd-txt">
+            <h2 id="wed-title">Edit SpaleSpace</h2>
+            <span>Shells that already match stay open, with what they are doing.</span>
+          </span>
+          <button type="button" className="wed-x" onClick={onCancel} disabled={busy} aria-label="Close"><X size={16} strokeWidth={2} /></button>
+        </header>
+
+        {sshPanel ? (
+          <div className="wed-task"><SshSidePanel panel={sshPanel} /></div>
+        ) : (
+          <div className="wed-body">
+            <fieldset className="wed-fields" disabled={busy}>
+            <div className="wed-side">
+              <div className="wed-sec">
+                <label className="wed-label" htmlFor="wed-name">Name</label>
+                <input id="wed-name" ref={nameRef} className="wed-input" value={name} spellCheck={false} autoComplete="off"
+                  placeholder="Not named yet" onChange={(e) => onNameChange(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && canApply) { e.preventDefault(); onApply(); } }}
+                  aria-invalid={!!nameError || undefined} aria-describedby={nameError ? 'wed-name-taken' : undefined} />
+                <NameTaken id="wed-name-taken" message={nameError} suggestion={nameSuggestion} onUse={onNameChange} />
+              </div>
+
+              <div className="wed-sec">
+                <span className="wed-label">Working folder</span>
+                <div className="wed-folder">
+                  <FolderOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+                  {folder
+                    ? <span className="wed-folder-txt" title={folder}><b>{basename(folder)}</b><span><bdi>{folder}</bdi></span></span>
+                    : <span className="wed-folder-txt"><span>No folder yet</span></span>}
+                  <button type="button" className="wed-btn" onClick={onChangeFolder}>Change…</button>
+                </div>
+              </div>
+
+              <div className="wed-sec">
+                <span className="wed-label">Shells <em>{shape.cols}×{shape.rows}</em></span>
+                <div className="wed-tiles" role="radiogroup" aria-label="How many shells">
+                  {TILE_COUNTS.map((n) => (
+                    <button key={n} type="button" role="radio" aria-checked={n === count} aria-label={`${n} shell${n === 1 ? '' : 's'}`}
+                      className={`stg-tile wed-tile${n === count ? ' is-on' : ''}`} onClick={() => setCount(n)}>
+                      <MiniGrid count={n} />
+                      <span className="stg-n">{n}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="wed-count">
+                  <span>Any number, up to {SHELLS_MAX}</span>
+                  <span className="stg-step">
+                    <button type="button" onClick={() => setCount(countRef.current - 1)} disabled={count <= 1} aria-label="One fewer shell">−</button>
+                    <input className="stg-count-input" type="number" inputMode="numeric" min={1} max={SHELLS_MAX} value={count} aria-label="Number of shells"
+                      onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n)) setCount(n); }} />
+                    <button type="button" onClick={() => setCount(countRef.current + 1)} disabled={count >= SHELLS_MAX} aria-label="One more shell">+</button>
+                  </span>
+                </div>
+              </div>
+
+              <div className="wed-sec">
+                <span className="wed-label">Agents added now start</span>
+                <div className="wed-seg" role="radiogroup" aria-label="Permissions for agents added now">
+                  {LEVELS.map((l) => (
+                    <button key={l.id} type="button" role="radio" aria-checked={level === l.id} title={l.what}
+                      className={`wed-seg-btn${level === l.id ? ' is-on' : ''}${l.id === 'skip' ? ' is-warn' : ''}`} onClick={() => pick(l.id)}>
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+                <p className={`wed-note${level === 'skip' ? ' is-warn' : ''}`}>
+                  {LEVELS.find((l) => l.id === level)?.what}
+                  {added === 0 ? ' Nothing here starts a new agent yet; the ones running keep how they started.' : ' The ones running keep how they started.'}
+                </p>
+                <div className="wed-seg" role="radiogroup" aria-label="Agents added now open as">
+                  <button type="button" role="radio" aria-checked={agentView !== 'chat'} className={`wed-seg-btn${agentView !== 'chat' ? ' is-on' : ''}`}
+                    title="Each agent works in its own terminal." onClick={() => onAgentViewChange('terminal')}>
+                    <SquareTerminal size={13} aria-hidden="true" />Terminal
+                  </button>
+                  <button type="button" role="radio" aria-checked={agentView === 'chat'} className={`wed-seg-btn${agentView === 'chat' ? ' is-on' : ''}`}
+                    title="Each agent opens as a chat. Any tile switches to its terminal from its header." onClick={() => onAgentViewChange('chat')}>
+                    <MessageSquareText size={13} aria-hidden="true" />Chat
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="wed-main">
+              <FillBar terminals={count} allocation={allocation} onChange={onAllocationChange} customCommands={customCommands} available={available} />
+              <AgentAllocator terminals={count} allocation={allocation} onChange={onAllocationChange}
+                customCommands={customCommands} onCustomCommandsChange={onCustomCommandsChange} available={available} />
+            </div>
+            </fieldset>
+          </div>
+        )}
+
+        <footer className="wed-ft">
+          <span className="wed-change" role="status">
+            {error ? <span className="wed-error" role="alert">{error}</span>
+              : progress ? progress
+              : opens === 0 && closes === 0 ? 'The shells stay as they are.'
+              : (
+                <>
+                  {opens > 0 && <b>Opens {opens}</b>}
+                  {opens > 0 && closes > 0 && ' · '}
+                  {closes > 0 && <b className="is-closing">{opens > 0 ? 'closes' : 'Closes'} {closes}, the newest first</b>}
+                </>
+              )}
+          </span>
+          <button type="button" className="stg-btn is-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" className="stg-btn is-primary" onClick={onApply} disabled={!canApply} title={nameError ?? undefined}>
+            {busy ? 'Working…' : 'Apply changes'}
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+};

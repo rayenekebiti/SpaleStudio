@@ -1,0 +1,92 @@
+import { useSettingsStore } from './settings-store';
+import { computerId, parseDestination, sshCommand, type Destination, type SshComputer } from '../lib/ssh-computers';
+import type { SecureKeyName } from '../../shared/secure-keys';
+import type { SshKeyMade } from '../../shared/types';
+
+const NONE: SshComputer[] = [];
+
+export function useSshComputers(): SshComputer[] {
+  return useSettingsStore((s) => s.settings.sshComputers ?? NONE);
+}
+
+export function sshComputers(): SshComputer[] {
+  return useSettingsStore.getState().settings.sshComputers ?? NONE;
+}
+
+export function sshComputer(id: string | undefined): SshComputer | undefined {
+  return id ? sshComputers().find((computer) => computer.id === id) : undefined;
+}
+
+export type SaveSshComputerResult = { computer: SshComputer } | { error: string };
+
+export async function saveSshComputer(input: { name: string; address: string; password: string }): Promise<SaveSshComputerResult> {
+  const destination = parseDestination(input.address);
+  if (!destination) return { error: 'Write the address the way you type it after ssh, such as me@192.168.1.20 or a name like office-pc.' };
+  const all = sshComputers();
+  const name = input.name.trim() || destination.host;
+  if (all.some((computer) => computer.name.toLowerCase() === name.toLowerCase())) {
+    return { error: `A computer called ${name} is already saved. Give this one another name.` };
+  }
+  const id = computerId(name, all.map((computer) => computer.id));
+  let password = false;
+  if (input.password) {
+    let status: string;
+    try { status = await window.spalestudio.sshPasswordSet?.(id, destination.host, destination.user, input.password) ?? 'invalid'; }
+    catch { status = 'invalid'; }
+    if (status !== 'set') return { error: 'The password could not be kept safely on this computer, so nothing was saved. Save it without one and type the password when ssh asks.' };
+    password = true;
+  }
+  const computer: SshComputer = { id, name, ...destination, ...(password ? { password: true } : {}) };
+  await useSettingsStore.getState().updateSettings({ sshComputers: [...all, computer] });
+  return { computer };
+}
+
+export async function setSshComputerAdmin(id: string, admin: boolean): Promise<void> {
+  const all = sshComputers();
+  if (!all.some((computer) => computer.id === id)) return;
+  await useSettingsStore.getState().updateSettings({ sshComputers: all.map((computer) => (computer.id === id
+    ? (admin ? { ...computer, admin: true } : (({ admin: _drop, ...rest }) => rest)(computer)) : computer)) });
+}
+
+export async function setSshComputerUser(id: string, user: string): Promise<void> {
+  const all = sshComputers();
+  const target = all.find((computer) => computer.id === id);
+  if (!target || target.user === user || !user) return;
+  const keepPassword = !target.user;
+  await useSettingsStore.getState().updateSettings({ sshComputers: all.map((computer) => (computer.id !== id ? computer
+    : keepPassword ? { ...computer, user } : (({ password: _drop, ...rest }) => ({ ...rest, user }))(computer))) });
+}
+
+export async function forgetSshAdminChoice(key: string): Promise<void> {
+  const all = { ...(useSettingsStore.getState().settings.sshAdminChoices ?? {}) };
+  if (!(key in all)) return;
+  delete all[key];
+  await useSettingsStore.getState().updateSettings({ sshAdminChoices: all });
+}
+
+export async function forgetSshComputer(id: string): Promise<void> {
+  const computer = sshComputer(id);
+  if (!computer) return;
+  if (computer.password) {
+    try { await window.spalestudio.spaleSettingsDeleteKey(`sshPassword:${id}` as SecureKeyName); } catch { }
+  }
+  await useSettingsStore.getState().updateSettings({ sshComputers: sshComputers().filter((other) => other.id !== id) });
+}
+
+export async function rememberSshKey(key: SshKeyMade): Promise<void> {
+  const file = key.found ? '' : key.privateKeyFile;
+  if ((useSettingsStore.getState().settings.sshKeyFile ?? '') === file) return;
+  await useSettingsStore.getState().updateSettings({ sshKeyFile: file });
+}
+
+export function sshLine(computer: Destination & { admin?: boolean }): string {
+  return sshCommand(computer, useSettingsStore.getState().settings.sshKeyFile);
+}
+
+declare module '../../shared/types' {
+  interface AppSettings {
+    sshComputers?: SshComputer[];
+    sshKeyFile?: string;
+    sshAdminChoices?: Record<string, 'allow' | 'deny'>;
+  }
+}

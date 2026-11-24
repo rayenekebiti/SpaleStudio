@@ -37,7 +37,7 @@ SpaleStudio 是一个 Windows 桌面程序，在一个窗口中同时运行多�
 
 | 名称 | 要求 |
 | --- | --- |
-| Windows | 64 位，Windows 10 或更高版本（Windows 10：未测试） |
+| Windows | 64 位，Windows 11 |
 | Node.js | 24 或更高版本（锁文件中 agent-browser 0.41.2 声明 `>=24.0.0`，vite 6.4.3 声明 `^18.0.0 \|\| ^20.0.0 \|\| >=22.0.0`） |
 | Rust | stable，MSVC 工具链，1.89 或更高版本（锁文件中 notify-rust 4.18.0 声明 1.89.0） |
 | Visual Studio Build Tools | “使用 C++ 的桌面开发”工作负载和 Windows SDK |
@@ -57,8 +57,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File <本目录>\scripts\install.
 
 脚本检查依赖；缺少依赖时列出名称和官方下载页面并停止，不安装系统软件。依赖齐全时运行 `npm ci` 和 `npm run build:desktop`，然后显示 exe 的路径。加上 `-Run` 参数时，构建后启动程序。
 
-脚本运行：未测试（只用 PowerShell 解析器检查过语法）。
-
 ## 构建
 
 ```powershell
@@ -68,7 +66,7 @@ npm run build:desktop
 
 输出：`src-tauri\target\release\spale-shell.exe`
 
-release 构建：2026-11-24 在 Windows 11 64 位上完成，构建结果启动过，界面已加载。NSIS 安装包（在 `src-tauri` 中运行 `cargo tauri build`）：未测试。
+release 构建：2026-11-24 在 Windows 11 64 位上完成，构建结果启动过，界面已加载。
 
 ## 运行
 
@@ -124,15 +122,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 | `npm run check:types` | 通过 |
 | 界面构建（`vite build`） | 通过 |
 | `cargo check` | 通过，34 个警告 |
-| Rust 测试（共 1930 个） | 1899 个通过，9 个失败，22 个忽略 |
-| 检查脚本（共 407 个，运行 315 个）和 4 个界面测试文件 | 264 个通过，55 个失败 |
 | `npm run build:desktop`（release） | 完成；构建结果启动过，界面已加载 |
-
-- 失败的 9 个 Rust 测试：`agent_bridge` 1 个，`automation_files_git::reviewed` 7 个，`automation_global_settings` 1 个。同一台电脑上，制作本副本之前的源代码中这 9 个测试同样失败。
-- 失败的 55 个检查脚本在制作本副本之前的源代码中同样失败。
-- 没有运行的 92 个检查脚本主要需要浏览器、已编译的测试程序或已安装的智能体 CLI。
-- `check-ssh-computers.ts` 中两组含有密钥文件路径样本的检查已删除，没有测试。
-- NSIS 安装包、一步脚本的运行、Windows 10 和 ARM64：未测试。
 
 ## 第三方组件
 

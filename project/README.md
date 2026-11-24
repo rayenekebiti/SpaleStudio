@@ -1,5 +1,7 @@
 # SpaleStudio Competition
 
+运行、更改语言、与另一个程序连接：见 [使用说明](使用说明.md)。
+
 SpaleStudio 是一个 Windows 桌面程序，在一个窗口中同时运行多个编码智能体的命令行工具（CLI）。每个智能体在自己的伪终端中运行，程序识别智能体的权限提示，在智能体之间传递消息，并保存项目的窗口布局和终端内容。程序由 Rust 外壳（Tauri 2 + WebView2）和 React + TypeScript 界面组成。
 
 - 产品名称：SpaleStudio Competition
@@ -66,7 +68,7 @@ npm run build:desktop
 
 输出：`src-tauri\target\release\spale-shell.exe`
 
-release 构建：2026-11-24 在 Windows 11 64 位上完成，构建结果没有启动过。NSIS 安装包（在 `src-tauri` 中运行 `cargo tauri build`）：未测试。
+release 构建：2026-11-24 在 Windows 11 64 位上完成，构建结果启动过，界面已加载。NSIS 安装包（在 `src-tauri` 中运行 `cargo tauri build`）：未测试。
 
 ## 运行
 
@@ -124,13 +126,13 @@ cargo test --manifest-path src-tauri/Cargo.toml
 | `cargo check` | 通过，34 个警告 |
 | Rust 测试（共 1930 个） | 1899 个通过，9 个失败，22 个忽略 |
 | 检查脚本（共 407 个，运行 315 个）和 4 个界面测试文件 | 264 个通过，55 个失败 |
-| `npm run build:desktop`（release） | 完成；构建结果没有启动过 |
+| `npm run build:desktop`（release） | 完成；构建结果启动过，界面已加载 |
 
 - 失败的 9 个 Rust 测试：`agent_bridge` 1 个，`automation_files_git::reviewed` 7 个，`automation_global_settings` 1 个。同一台电脑上，制作本副本之前的源代码中这 9 个测试同样失败。
 - 失败的 55 个检查脚本在制作本副本之前的源代码中同样失败。
 - 没有运行的 92 个检查脚本主要需要浏览器、已编译的测试程序或已安装的智能体 CLI。
 - `check-ssh-computers.ts` 中两组含有密钥文件路径样本的检查已删除，没有测试。
-- 构建结果的启动、界面操作、NSIS 安装包、一步脚本的运行、Windows 10 和 ARM64：未测试。
+- NSIS 安装包、一步脚本的运行、Windows 10 和 ARM64：未测试。
 
 ## 第三方组件
 

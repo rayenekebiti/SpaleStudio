@@ -515,7 +515,7 @@ export const useOpenWorkspacesStore = create<OpenWorkspacesStore>((set, get) => 
         }
       }
       for (const window of e.toolWindows ?? []) if (!dock.model.getNodeById(window.id) && !useFloatingStore.getState().floatingPanels[window.id]) {
-        dock.addDockTab(window.id,window.title || KIND_LABEL[window.kind],`spale-${window.kind}`,{ownerRowKey:e.key,toolInstanceId:window.id,toolWindowState:window.state});
+        dock.addDockTab(window.id,window.title || KIND_LABEL[window.kind],window.kind === 'memory' ? 'spalecontest-memory' : `spale-${window.kind}`,{ownerRowKey:e.key,toolInstanceId:window.id,toolWindowState:window.state});
       }
     } finally { suspended--; refreshTrackingBaseline?.(); }
   };
@@ -659,7 +659,7 @@ export const useOpenWorkspacesStore = create<OpenWorkspacesStore>((set, get) => 
         commit(entries.map(entry=>entry.key===row.key?next:entry),activeKey);
         const dock=useDockStore.getState();
         for (const window of next.toolWindows ?? []) if (!dock.model.getNodeById(window.id) && !useFloatingStore.getState().floatingPanels[window.id]) {
-          dock.addDockTab(window.id,window.title || KIND_LABEL[window.kind],`spale-${window.kind}`,{ownerRowKey:row.key,toolInstanceId:window.id,toolWindowState:window.state});
+          dock.addDockTab(window.id,window.title || KIND_LABEL[window.kind],window.kind === 'memory' ? 'spalecontest-memory' : `spale-${window.kind}`,{ownerRowKey:row.key,toolInstanceId:window.id,toolWindowState:window.state});
         }
       } finally { suspended--; refreshTrackingBaseline?.(); }
 

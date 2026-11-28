@@ -159,7 +159,6 @@ async function main() {
  '/components/layout/open-items.ts':"export const toolOfTab=id=>/^dock_spale_(board|memory|swarm|chat)/.exec(id)?.[1]||null,sessionOfTab=id=>id.startsWith('dock_terminal_')?id.slice(14):null;",
  '/lib/explorer-rail.ts':"export const noteManualExplorerToggle=()=>{},getExplorerAnimator=()=>null;",
  '/components/dashboard/DashboardPane.tsx':"import React from'react';export const DashboardPane=()=>React.createElement('p',null,'Fixture Dashboard');",
- '/components/routines/RoutinesPane.tsx':"export const RoutinesPane=()=>null;",
  '/components/plugins/PluginsPane.tsx':"export const PluginsPane=()=>null;",
  '/components/addons/AddonsPage.tsx':"export default ()=>null;",
  };

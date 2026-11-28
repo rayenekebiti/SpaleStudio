@@ -9,11 +9,6 @@ import { elapsedShare, formatDuration, headline as limitWindows, isExhausted, re
 import { accountName, chosenAccount, useCliAccountsStore } from '../../stores/cli-accounts-store';
 import { useDestinationStore } from '../../stores/destination-store';
 import { useUsageLimits, useUsageLimitsStore } from '../../stores/usage-limits-store';
-import { BudPicture } from '../routines/BudPicture';
-import { budById, budFromName, type BudId } from '../routines/buds';
-import { momentWords, problemKind } from '../routines/agenda';
-import { cadenceWords, untilWords, type Routine } from '../routines/cadence';
-import { useRoutinesStore } from '../routines/routines-store';
 import type { BoardRow, MemoryRow, UsageStripModel } from './dashboard-model';
 import type { RosterFilter, RosterSummary } from './dashboard-roster';
 import '../chat/usage-limits.css';
@@ -28,9 +23,7 @@ export interface RailAgent {
   scope?: string;
 }
 
-const ARRIVAL = { hero: 0, limits: 1, board: 3, memory: 4, buds: 5, week: 6 } as const;
-
-const BUDS_HUE = 20;
+const ARRIVAL = { hero: 0, limits: 1, board: 3, memory: 4, week: 5 } as const;
 
 type Vars = React.CSSProperties & Record<`--${string}`, string | number>;
 
@@ -419,76 +412,6 @@ export const MemoryCard: React.FC<{
           ))}
         </div>
       ) : <p className="dsh-quiet">Nothing written down yet.</p>}
-    </Card>
-  );
-};
-
-
-const BudFace: React.FC<{ bud: BudId }> = ({ bud }) => (
-  <span className="dsh-bud-face" style={{ '--bud': budById(bud).tone } as Vars} aria-hidden="true">
-    <BudPicture bud={bud} className="dsh-bud-pic" />
-  </span>
-);
-
-const BudRow: React.FC<{ routine: Routine; now: number; next: boolean; onOpen: () => void }> = ({ routine: r, now, next, onOpen }) => {
-  const bud = budFromName(r.name);
-  return (
-    <button
-      type="button"
-      className={`dsh-item dsh-bud${next ? ' is-next' : ''}`}
-      data-bud={r.id}
-      style={{ '--bud': budById(bud).tone } as Vars}
-      onClick={onOpen}
-    >
-      <BudFace bud={bud} />
-      <span className="dsh-item-title">{r.name}</span>
-      <span className="dsh-item-sub">{cadenceWords(r.cadence)}</span>
-      <span className="dsh-item-when dsh-num">{untilWords(r.nextRunAtMs, now)}</span>
-      {next ? <span className="dsh-bud-at dsh-num">{momentWords(r.nextRunAtMs, now, false)}</span> : null}
-      {next && r.prompt.trim() ? <span className="dsh-bud-brief">{r.prompt.trim()}</span> : null}
-    </button>
-  );
-};
-
-export const BudsCard: React.FC<{ now: number }> = ({ now }) => {
-  const collection = useRoutinesStore((s) => s.collection);
-  const unsupported = useRoutinesStore((s) => s.unsupported);
-  const refresh = useRoutinesStore((s) => s.refresh);
-  useEffect(() => { void refresh().catch(() => { }); }, [refresh]);
-  if (unsupported || !collection) return null;
-  const list = collection.routines;
-  const on = list.filter((r) => r.enabled).length;
-  const coming = list
-    .filter((r) => r.enabled && r.nextRunAtMs > 0)
-    .sort((a, b) => a.nextRunAtMs - b.nextRunAtMs)
-    .slice(0, 3);
-  const trouble = list.filter((r) => problemKind(r.lastError) === 'failed').length;
-  const open = () => useDestinationStore.getState().show('routines');
-  return (
-    <Card
-      sec="buds"
-      hue={BUDS_HUE}
-      mark={<KindMark kind="routines" size={17} />}
-      title="Buds"
-      note={trouble > 0
-        ? <span className="dsh-card-note is-near dsh-num">{trouble === 1 ? '1 failed' : `${trouble} failed`}</span>
-        : on > 0 ? <span className="dsh-card-note dsh-num">{on} scheduled</span> : undefined}
-      onOpen={open}
-    >
-      {coming.length > 0 ? (
-        <div className="dsh-items dsh-buds">
-          {coming.map((r, n) => <BudRow key={r.id} routine={r} now={now} next={n === 0} onOpen={open} />)}
-        </div>
-      ) : (
-        <div className="dsh-buds-none">
-          <BudFace bud="postie" />
-          <p className="dsh-quiet">
-            {list.length === 0
-              ? 'A Bud does one job for you on a schedule, like a summary every morning. Open Buds to give one its first job.'
-              : 'Nothing is scheduled to run. Open Buds to switch one back on.'}
-          </p>
-        </div>
-      )}
     </Card>
   );
 };

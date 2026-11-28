@@ -31,7 +31,7 @@ f.root=createRoot(document.getElementById('root'));f.mount=()=>f.root.render(Rea
 f.pointer=(type,x=.5,y=.5)=>{const c=document.querySelector('canvas');const r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,button:0,clientX:r.left+r.width*x,clientY:r.top+r.height*y}));};
 </script></body></html>`;
 const androidStub=`import{create}from'zustand';export const useAndroidStore=create(()=>({devices:[{id:'emulator-5554',name:'Fixture',status:'online'}]}));`;
-const settingsStub=`import{create}from'zustand';export const useSettingsStore=create(()=>({settings:{privacy:{analytics:false}}}));`;
+const settingsStub=`import{create}from'zustand';export const useSettingsStore=create(()=>({settings:{}}));`;
 async function connect(target){const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});let seq=0;const pending=new Map();
 ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown')results.errors.push(m.params.exceptionDetails.text+':'+m.params.exceptionDetails.exception?.description);};
 const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
@@ -138,9 +138,7 @@ await client.evaluate('__fixture.png(640,320)');await until('document.querySelec
 await check('rotation swaps touch dimensions with the frame','(()=>{const t=__fixture.calls.find(c=>c.op==="touch");return t.x===1080&&t.y===540})()');
 await client.evaluate('__fixture.png(100,100,"stale-session")');await delay(70);
 await check('late frames from a replaced session are ignored','document.querySelector("canvas").width===640');
-await check('analytics off sends no reports','__fixture.reports.length===0');
-await client.evaluate('__fixture.settings.setState({settings:{privacy:{analytics:true}}});true');await delay(50);await client.evaluate('__fixture.png(640,320)');await delay(750);
-await check('analytics on reports only bounded performance numbers','__fixture.reports.length>0&&Object.values(__fixture.reports[0]).every(v=>typeof v==="number")&&!JSON.stringify(__fixture.reports).includes("emulator-5554")');
+await check('the preview sends no reports','__fixture.reports.length===0');
 await client.evaluate('document.querySelector("[aria-label=\\"Quality settings\\"]").click();true');await delay(60);
 await check('developer control is present in a development renderer','!!document.querySelector("[aria-label=\\"Developer diagnostics\\"]")');
 const shot=await client.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifact,'android-preview.png'),Buffer.from(shot.data,'base64'));

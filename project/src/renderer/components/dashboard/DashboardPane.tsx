@@ -18,7 +18,7 @@ import { RemoteComputers } from '../workspace/RemoteComputers';
 import { useSshComputers } from '../../stores/ssh-computers-store';
 import { useTerminalRemoteStore } from '../../stores/terminal-remote-store';
 import {
-  BoardCard, BudsCard, DashboardHero, MemoryCard, PlanLimitsCard, WeekCard, type RailAgent,
+  BoardCard, DashboardHero, MemoryCard, PlanLimitsCard, WeekCard, type RailAgent,
 } from './DashboardPanels';
 import { acquireSpaceLive, useSpaceLiveStore } from './space-live';
 import { useWorkspaceAccents } from './workspace-accent';
@@ -349,7 +349,6 @@ export const DashboardPane: React.FC = () => {
         <div className="dsh-area dsh-area-context">
           <BoardCard tasks={boardTasks !== null ? tasks : null} openWord={openWord} onOpenBoard={onOpenBoard} />
           <MemoryCard memories={memory !== null ? memoryRows : null} showHub={showHub} onOpenMemory={onOpenMemory} />
-          <BudsCard now={now} />
           <WeekCard strip={strip} />
         </div>
       </div>

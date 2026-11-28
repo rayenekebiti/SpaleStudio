@@ -23,7 +23,7 @@ SpaleStudio 是一个 Windows 桌面程序，在一个窗口中同时运行多�
 | SpaleSwarm | 多个智能体按角色处理同一个目标；有计划、消息、动态、Git、记忆和终端视图；两个智能体且没有 coordinator 时为结对形式 | `src/renderer/lib/swarm/`、`src/renderer/components/swarm/` |
 | 看板 | 五种状态：todo、doing、review、done、cancelled | `src-tauri/src/board.rs` |
 | SpaleMemory | Markdown 笔记，用 `[[标题]]` 互相链接；通过本地 MCP 服务器提供给智能体 | `src-tauri/src/memmcp.rs`、`src-tauri/src/memvault.rs` |
-| 聊天与定时任务 | 聊天面板接入 Claude、Codex、OpenCode、Kimi、Cline、Antigravity；定时任务 | `src-tauri/src/chat_providers/`、`src-tauri/src/routines.rs` |
+| 聊天 | 聊天面板接入 Claude、Codex、OpenCode、Kimi、Cline、Antigravity | `src-tauri/src/chat_providers/` |
 | 文件与编辑器 | 文件树；CodeMirror 6 编辑器；查看 PDF、图片、Markdown、CSV、Office 文档、HTML、ZIP、音频和视频 | `src/renderer/components/files/` |
 | Git | 状态、暂存、提交、分支、差异、历史、stash | `src-tauri/src/fsgit.rs`、`src/renderer/components/git/` |
 | 笔记 | 笔记、日记、模板、学习计时器 | `src-tauri/src/notes.rs`、`src/renderer/components/notes/` |
@@ -150,7 +150,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 - 智能体 CLI 程序、账号和密钥
 - 许可证密钥、账号系统
-- 作者的许可、更新、遥测和反馈服务器
+- 作者的许可、更新和反馈服务器
+- 遥测和使用分析：程序不收集也不发送任何遥测或分析数据，设置中也没有相关选项
 - 构建产物和安装包
 - `node_modules`
 

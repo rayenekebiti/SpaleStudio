@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Key, Lock, X } from 'lucide-react';
+import { Key, KeyRound, Lock, X } from 'lucide-react';
 import { useSuppressNativeOverlay } from '../browser/browser-store';
-import { BudPicture } from '../routines/BudPicture';
-import { budById } from '../routines/buds';
 import { nativeNotifyUnlessMuted } from '../../stores/notification-store';
 import { agentSecretSubscribe, agentSecretView, answerAgentSecret, askerName, clearAgentSecretError, forgetAgentSecret, loadAgentSecrets } from '../../lib/agent-secrets';
 import type { AgentSecretAnswer, AgentSecretRequest, AgentSecretSavedKey } from '../../../shared/agent-secret-types';
@@ -11,7 +9,7 @@ import './agent-secret-card.css';
 
 const closesAt = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-const POSTIE_TONE = { '--tone': budById('postie').tone } as React.CSSProperties;
+const KEY_TONE = { '--tone': '#FFB26B' } as React.CSSProperties;
 
 const STEP_HOLD_MS = 800;
 
@@ -144,10 +142,10 @@ function SecretForm({ request, open, saved, busy, error, onGone }: { request: Ag
 
   const problem = (refused || error) ? <div ref={reveal} className="agent-secret-error" role="alert">{refused || error}</div> : null;
 
-  return <div ref={card} className="agent-secret-card" style={POSTIE_TONE} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="agent-secret-title" onClickCapture={dropRepeatClick} onKeyDown={trapTab}>
+  return <div ref={card} className="agent-secret-card" style={KEY_TONE} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="agent-secret-title" onClickCapture={dropRepeatClick} onKeyDown={trapTab}>
     <div className="agent-secret-scroll">
       <header>
-        <div className="agent-secret-disc"><BudPicture bud="postie" moving className="agent-secret-bud" /></div>
+        <div className="agent-secret-disc" aria-hidden="true"><KeyRound size={28} className="agent-secret-icon" /></div>
         <div>
           <h2 id="agent-secret-title"><bdi>{asker}</bdi> needs a key</h2>
           <p className="agent-secret-project"><bdi>{request.project}</bdi>{request.workspace ? <> in <bdi>{request.workspace}</bdi></> : null}</p>

@@ -16,7 +16,7 @@ fn restore_component(node:&Value,ids:&[Value])->Result<(),String>{
                     "terminal"|"agent"=>{if !ids.iter().any(|id|id==&config["sessionId"]){return Err("Saved terminal panel has no matching terminal slot.".into());}},
                     "editor"=>{if config["filePath"].as_str().is_none(){return Err("Saved editor has no exact file path.".into());}},
                     "spale-browser"|"spale-swarm"=>(),
-                    "explorer"|"problems"|"playlist"|"queue"|"source-control"|"git-panel"|"git-diff"|"git-history"|"git-branches"|"notes-browser"|"note-editor"|"journal"|"study-timer"|"android-preview"|"android-toolchain"|"extensions-manager"|"spale-assist"|"claude-sessions"|"agent-history"|"spale-chat"|"spale-board"|"spalecontest-memory"|"spale-skills"|"spale-dashboard"|"spale-routines"|"spale-plugins"=>(),
+                    "explorer"|"problems"|"playlist"|"queue"|"source-control"|"git-panel"|"git-diff"|"git-history"|"git-branches"|"notes-browser"|"note-editor"|"journal"|"study-timer"|"android-preview"|"android-toolchain"|"extensions-manager"|"spale-assist"|"claude-sessions"|"agent-history"|"spale-chat"|"spale-board"|"spalecontest-memory"|"spale-skills"|"spale-dashboard"|"spale-plugins"=>(),
                     _=>return Err(format!("Extension component '{component}' has no reviewed mount contract.")),
                 }
             }
@@ -180,7 +180,7 @@ fn project_snapshot(input:&Value,root:&str)->Result<Value,String>{
     if let Some(rows)=data.pointer("/openRows/entries").and_then(Value::as_array){
         if rows.len()>100{return Err("Project contains too many open rows for reviewed restoration.".into());}
         if let Some(active)=data.pointer("/openRows/activeKey").and_then(Value::as_str){
-            if rows.iter().find(|r|r["key"]==active).is_some_and(|r|!matches!(r["kind"].as_str(),Some("terminals"|"windows"|"board"|"memory"|"skills"|"dashboard"|"routines"|"plugins"|"swarm"))){return Err("The saved active row restores a separate live runtime (Chat or emulator). Open that runtime through its own reviewed lifecycle before switching to the row.".into());}
+            if rows.iter().find(|r|r["key"]==active).is_some_and(|r|!matches!(r["kind"].as_str(),Some("terminals"|"windows"|"board"|"memory"|"skills"|"dashboard"|"plugins"|"swarm"))){return Err("The saved active row restores a separate live runtime (Chat or emulator). Open that runtime through its own reviewed lifecycle before switching to the row.".into());}
         }
     }
     let mut workspace=data.clone();workspace["id"]=json!(workspace_id);workspace["projectId"]=json!(id);workspace["name"]=data["metadata"]["name"].clone();workspace["terminalConfigs"]=data["terminals"].clone();

@@ -81,7 +81,7 @@ function fixture() {
       commit: async () => {}, cancel: async () => {}, progress: async () => {}, snapshot: async () => ({ byLabel: {} }), suppressedText: async () => undefined,
     }; })(),
     stopSwarmAgent: async (...args: unknown[]) => { effects.stops.push(args.slice(0, 3)); await stopGate; return true; },
-    reportSwarmLaunchFailure: noop, reportSwarmStopSurvivors: noop, finishSwarmLaunch: noop, launchCarried: noop, swarmFailureCode: noop,
+    reportSwarmLaunchFailure: noop, reportSwarmStopSurvivors: noop, launchCarried: noop,
     teardownSwarmMailbox: async (...args: unknown[]) => { effects.mailbox.push(args); await mailboxGate; },
     ...Object.fromEntries(['Mail', 'Plan', 'Status', 'Choice'].map(kind => ['create' + kind + 'Watcher', () => { effects.watcherStarts.push(kind); return watcher(kind); }])),
   };

@@ -133,7 +133,7 @@ test('every source file still parses after the change and nothing is said twice'
     assert.doesNotMatch(out, /__i18n(Text|Node)\(__i18n/, relative(file));
     edited += 1;
   }
-  assert.ok(edited > 300, String(edited));
+  assert.ok(edited > 250, String(edited));
 });
 
 test('the cold start and the workspace split the locale between them', () => {

@@ -20,7 +20,7 @@ import { openEmulatorPanel, useRightPanelStore } from '../components/right-panel
 import { requestExplorerFocus } from '../components/files/explorer-focus';
 
 
-export type DockPanelType = 'terminal' | 'agent' | 'editor' | 'explorer' | 'problems' | 'playlist' | 'queue' | 'git-panel' | 'git-diff' | 'git-history' | 'git-branches' | 'source-control' | 'notes-browser' | 'note-editor' | 'journal' | 'study-timer' | 'android-preview' | 'android-toolchain' | 'spale-board' | 'spalecontest-memory' | 'spale-skills' | 'spale-swarm' | 'spale-browser' | 'spale-dashboard' | 'spale-routines' | 'spale-plugins' | 'chat-deck' | (string & {});
+export type DockPanelType = 'terminal' | 'agent' | 'editor' | 'explorer' | 'problems' | 'playlist' | 'queue' | 'git-panel' | 'git-diff' | 'git-history' | 'git-branches' | 'source-control' | 'notes-browser' | 'note-editor' | 'journal' | 'study-timer' | 'android-preview' | 'android-toolchain' | 'spale-board' | 'spalecontest-memory' | 'spale-skills' | 'spale-swarm' | 'spale-browser' | 'spale-dashboard' | 'spale-plugins' | 'chat-deck' | (string & {});
 
 export interface DockTab {
   id: string;
@@ -746,7 +746,6 @@ interface DockStore {
   toggleSkills: () => void;
   toggleSwarm: () => void;
   toggleDashboard: () => void;
-  toggleRoutines: () => void;
   togglePlugins: () => void;
   toggleBrowser: () => void;
 
@@ -1603,15 +1602,6 @@ export const useDockStore = create<DockStore>((set, get) => {
         return;
       }
       addDockTab('dock_spale_dashboard', 'Dashboard', 'spale-dashboard');
-    },
-
-    toggleRoutines: () => {
-      const { model, addDockTab, activateTab } = get();
-      if (model.getNodeById('dock_spale_routines')) {
-        activateTab('dock_spale_routines');
-        return;
-      }
-      addDockTab('dock_spale_routines', 'Spale Buds', 'spale-routines');
     },
 
     togglePlugins: () => {

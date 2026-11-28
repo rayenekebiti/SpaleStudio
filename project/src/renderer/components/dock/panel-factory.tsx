@@ -30,7 +30,6 @@ const BoardPanel = lazyPanel(() => import('../panels/BoardPanel'), 'BoardPanel')
 const MemoryPanel = lazyPanel(() => import('../panels/MemoryPanel'), 'MemoryPanel');
 const SwarmPanel = lazyPanel(() => import('../panels/SwarmPanel'), 'SwarmPanel');
 const AddonsPage = lazyPanel(() => import('../addons/AddonsPage'), 'AddonsPage');
-const BudsPage = lazyPanel(() => import('../bots/BudsPage'), 'BudsPage');
 const DashboardPane = lazyPanel(() => import('../dashboard/DashboardPane'), 'DashboardPane');
 const PluginsPane = lazyPanel(() => import('../plugins/PluginsPane'), 'PluginsPane');
 const ChatDeck = lazyPanel(() => import('../terminal/ChatDeck'), 'ChatDeck');
@@ -70,7 +69,6 @@ const PANEL_TITLES = {
   'spale-swarm': 'Swarm',
   'spale-browser': 'Browser',
   'spale-dashboard': 'Dashboard',
-  'spale-routines': 'Spale Buds',
   'spale-plugins': 'Plugins',
   'chat-deck': 'Chat tabs',
 } as const;
@@ -222,9 +220,6 @@ function renderKnownPanel(
 
     case 'spale-dashboard':
       return <Lazy><DashboardPane /></Lazy>;
-
-    case 'spale-routines':
-      return <Lazy><BudsPage /></Lazy>;
 
     case 'spale-plugins':
       return <Lazy><PluginsPane /></Lazy>;

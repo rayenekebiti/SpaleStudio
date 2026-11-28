@@ -20,7 +20,7 @@ import { createAgentSession, createTerminalSession, resolveTerminalCwd } from '.
 import { startTerminalWithAdmission } from './resource-command';
 import { detectShellsOnce } from './detected-shells';
 import { activityTextForDisplay } from './swarm/activity-text';
-import { startAgentTile, typeAtAgent } from '../components/routines/run-terminal';
+import { startAgentTile, typeAtAgent } from './agent-tile';
 import { lastInformativeLine } from '../components/dashboard/dashboard-model';
 import type { HistoryMessage } from '../components/terminal/tile-chat-items';
 import { supportsNativeHistoryVerification } from './native-history-capabilities';

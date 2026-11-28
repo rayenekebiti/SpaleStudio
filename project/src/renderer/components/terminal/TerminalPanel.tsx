@@ -1,4 +1,3 @@
-import { terminalTechnicalMount } from '../../lib/terminal-technical-history';
 import { SwarmConversationRecovery } from './SwarmConversationRecovery';
 import { swarmTerminalReconnectArchive, validSwarmTerminalOperator, swarmTerminalDraft, registerSwarmTerminalInput, submitSwarmTerminalInput, type SwarmTerminalOperatorContext } from '../../lib/swarm/terminal-operator';
 import { prepareTerminalDisposal } from '../../lib/terminal-dispose';
@@ -226,11 +225,9 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const deckRef = useRef(deck);
   deckRef.current = deck;
   const liveSession = useTerminalStore((s) => s.sessions.find((ss) => ss.id === session.id)) || session;
-  const technicalMountRef = useRef<ReturnType<typeof terminalTechnicalMount> | null>(null);
   const resizeLivePty = useCallback((cols: number, rows: number, keep = false) => {
     const current = useTerminalStore.getState().sessions.find(s => s.id === session.id) ?? session;
     if (current.isActive) {
-      technicalMountRef.current?.record('resize-request', { cols, rows });
       resizePty(session.id, cols, rows, keep);
     }
   }, [session.id]);
@@ -522,10 +519,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     const releaseTail = followTerminalTail(term, containerRef.current);
     terminalInstances.set(session.id, term);
     terminalSerializeAddons.set(session.id, serializeAddon);
-    const technicalMount = terminalTechnicalMount(session.id, term, () => containerRef.current, () => presented.current);
-    technicalMountRef.current = technicalMount;
-    let firstPaintRecorded = false;
-    const paintListener = term.onRender(() => { if (!firstPaintRecorded) { firstPaintRecorded = true; technicalMount.record('first-paint'); } });
     const searchResultsListener = searchAddon.onDidChangeResults(result => {
       setSearchResults(result);
       const found = result.resultCount > 0 || term.hasSelection();
@@ -650,7 +643,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       term.write('', () => {
         if (cancelled) return;
         viewportReady.current = true;
-        technicalMount.record('history-ready');
         setSpaceViewReady(true);
         setHistoryBusy(false);
         checkStartup();
@@ -713,13 +705,11 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     const tryInitialFit = () => {
       if (cancelled || initialFitComplete) return;
       fitAttempts++;
-      technicalMount.record('initial-fit-attempt');
       try {
         const rect = containerRef.current?.getBoundingClientRect();
         if (rect && rect.width > 0 && rect.height > 0) {
           fitFontToPane();
           fitTerminalViewport(term, fitAddon, containerRef.current);
-          technicalMount.record('initial-fit');
           initialFitComplete = true;
           if (initialFitTimer) { clearTimeout(initialFitTimer); initialFitTimer = null; }
           const startingSession = useTerminalStore.getState().sessions.find(item => item.id === session.id);
@@ -729,7 +719,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
               return !cancelled && !startWaiter.signal.aborted && terminalInstances.get(session.id) === term
                 && current?.isActive && current.createdAt === startingSession.createdAt;
             };
-            technicalMount.record('start-request');
             void startTerminalOrRecover(session.id, term.cols, term.rows, {
               signal: startWaiter.signal,
               getDimensions: () => {
@@ -743,11 +732,10 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
                 } catch { }
                 return ownsPendingStart() ? { cols: term.cols, rows: term.rows } : undefined;
               },
-              onQueued: () => { if (ownsPendingStart()) { technicalMount.record('start-queued'); setSpaceStartFailed(false);
+              onQueued: () => { if (ownsPendingStart()) { setSpaceStartFailed(false);
                 publishLaunchState(useResourceStore.getState().snapshot?.managed === true ? 'queued' : 'starting'); } },
             }).then(() => {
               if (!ownsPendingStart()) return;
-              technicalMount.record('start-ack');
               try {
                 const latestRect = containerRef.current?.getBoundingClientRect();
                 if (latestRect && latestRect.width > 0 && latestRect.height > 0) {
@@ -759,7 +747,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
               setSpaceNativeStarted(true); publishLaunchState(undefined);
             }).catch(error => {
               if (ownsPendingStart() && (error as Error)?.name !== 'AbortError') {
-                technicalMount.record('start-failed');
                 publishLaunchState('failed');
                 setSpaceStartFailed(true); finishStartup();
                 reportDiagnostic('app-error', 'Could not start the terminal',
@@ -1187,7 +1174,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
           return initialFitComplete;
         }
         fitTerminalViewport(term, fitAddon, containerRef.current);
-        technicalMount.record('fit');
         return true;
       } catch {
         return false;
@@ -1263,8 +1249,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     }
 
     return () => {
-      technicalMount.close();
-      if (technicalMountRef.current === technicalMount) technicalMountRef.current = null;
       cancelled = true;
       startWaiter.abort();
       if (initialFitTimer) clearTimeout(initialFitTimer);
@@ -1285,7 +1269,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       operatorReadinessListener.dispose();
       stopBusyWatch();
       if (insertOperatorDraft.current === insertFromStudio) insertOperatorDraft.current = null;
-      paintListener.dispose();
       searchResultsListener.dispose();
       startupParserListener.dispose();
       removeStartupListener();
@@ -1679,7 +1662,6 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   }, [fontFamily, fontSize, lineHeight, cursorStyle, cursorBlink, scrollback, session.id,
     lowCpu, retention, resourceSnapshot?.settings.backgroundScrollback]);
 
-  useEffect(() => { technicalMountRef.current?.record('visibility'); }, [visible]);
 
   useEffect(() => {
     if (visible && isFocused && termRef.current && fitAddonRef.current) {

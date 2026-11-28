@@ -419,15 +419,6 @@ fn validate_operation(op: &Value, input: &Value, root: &str, _session: &str) -> 
         let hub=crate::memjournal::resolve_hub(input["path"].as_str().unwrap()).ok_or("No project memory hub")?;
         check_path(&hub,root)?;
     }
-    if op["domain"] == "routines" && op["effect"] == "mutate" {
-        let list=crate::routines::list();
-        if input["expectedRevision"] != list["revision"] { return Err("Routines changed; read the current list".into()); }
-        if matches!(op["name"].as_str(),Some("routine_enabled"|"routine_run")) {
-            let row=list["routines"].as_array().and_then(|rows|rows.iter().find(|r|r["id"]==input["id"])).ok_or("Routine no longer exists")?;
-            let definition=json!({"name":row["name"],"prompt":row["prompt"],"cadence":row["cadence"],"target":row["target"]});
-            if input["routine"] != definition { return Err("Routine definition changed; review the exact saved definition".into()); }
-        }
-    }
     if op["domain"] == "git" && !matches!(op["name"].as_str(),Some("git_init"|"git_clone"|"git_repository_candidates")) && !crate::automation_files_git::owns_review(op["name"].as_str().unwrap_or("")) {
         let path=input["path"].as_str().ok_or("Repository path is required")?;
         let info=crate::fsgit::discover_repository(path);
@@ -1226,14 +1217,6 @@ mod tests {
         let empty=json!({"grant":null,"args":[]});let mut s=fixture_session();s.internal=Some(InternalTarget{history_key:"selected".into(),cli:"codex".into(),label:"Fixture".into(),attached_terminal:None});
         let value=internal_witness(&s).unwrap();assert!(!value.to_string().contains(&s.token));assert!(!value.to_string().contains(&s.pipe));assert!(check_attachment_witness(Some(&empty),&value).is_err());assert!(check_attachment_witness(Some(&value),&value).is_ok());
         s.mutations.push("swarm_send".into());assert!(check_attachment_witness(Some(&value),&internal_witness(&s).unwrap()).is_err());s.mutations.clear();claim_internal_attachment(s.internal.as_mut().unwrap(),"one").unwrap();assert!(check_attachment_witness(Some(&value),&internal_witness(&s).unwrap()).is_err());assert!(check_attachment_witness(Some(&value),&empty).is_err());
-    }
-    #[test] fn routine_definitions_are_closed_and_revision_is_a_string() {
-        let input=json!({"expectedRevision":"revision-fixture","draft":{"name":"Routine","prompt":"Review progress","target":{"kind":"swarm","workspaceId":"one","label":"Team"},"cadence":{"kind":"clock","hour":8,"minute":0,"second":0,"weekdays":null,"startDate":null}}});
-        let schema=&operation("routine_create").unwrap()["inputSchema"];
-        assert!(validate(schema,&input,"","input").is_ok());
-        let mut bad=input.clone();bad["draft"]["enabled"]=json!(true);assert!(validate(schema,&bad,"","input").is_err());
-        bad=input.clone();bad["expectedRevision"]=json!(1);assert!(validate(schema,&bad,"","input").is_err());
-        bad=input;bad["draft"]["cadence"]=json!({"kind":"interval","seconds":1});assert!(validate(schema,&bad,"","input").is_err());
     }
     #[test] fn automation_native_schema_enforces_patterns_and_unique_items() {
         let schema=json!({"type":"string","pattern":"^[a-f0-9]{64}$"});

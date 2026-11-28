@@ -9,14 +9,13 @@ import { motionIsReduced } from '../../lib/workspace-close-motion';
 import { closeSpaleChat } from '../../lib/open-spale-chat';
 
 const DashboardPane = React.lazy(() => import('../dashboard/DashboardPane').then(m => ({ default: m.DashboardPane })));
-const BudsPage = React.lazy(() => import('../bots/BudsPage').then(m => ({ default: m.BudsPage })));
 const PluginsPane = React.lazy(() => import('../plugins/PluginsPane').then(m => ({ default: m.PluginsPane })));
 const AddonsPage = React.lazy(() => import('../addons/AddonsPage'));
 const SpaleChatPanel = React.lazy(() => import('../panels/SpaleChatPanel').then(m => ({ default: m.SpaleChatPanel })));
 import '../chat/chat-destination.css';
 
 const TITLE: Record<DestinationKind, string> = {
-  dashboard: 'Dashboard', routines: 'Spale Buds', plugins: 'Plugins', skills: 'Addons', chat: 'Chat',
+  dashboard: 'Dashboard', plugins: 'Plugins', skills: 'Addons', chat: 'Chat',
 };
 
 const EXIT_MS = 120;
@@ -49,7 +48,6 @@ function paneFor(kind: DestinationKind): React.ReactNode {
   const pane = (() => {
     switch (kind) {
       case 'dashboard': return <DashboardPane />;
-      case 'routines': return <BudsPage />;
       case 'plugins': return <PluginsPane />;
       case 'skills': return <AddonsPage />;
       case 'chat': return <SpaleChatPanel />;

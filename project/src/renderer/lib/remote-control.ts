@@ -7,10 +7,8 @@ import { useOpenWorkspacesStore } from '../stores/open-workspaces-store';
 import { swarmController } from './swarm/controller';
 import { safeSwarm } from './automation-contract';
 import { prepareSwarmOptions } from './automation-swarm-options';
-import { useBots, sayToBot, createBot, startBot } from './bots/bots';
 import { recentRawOutput, tapTerminalOutput } from './terminal-io';
 import { writeTerminal } from './terminal-input';
-import { CREW, type BudId } from '../components/routines/buds';
 import { AGENT_CLIS } from '../../shared/agent-clis';
 import { remoteSessionMethods } from './remote-sessions';
 import { remoteStudioMethods } from './remote-studio';
@@ -152,7 +150,6 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
     return {
       providers, folders: await trustedFolders(), roles: ROLES,
       clis: AGENT_CLIS.filter((c) => !c.extra).map((c) => ({ id: c.id, name: c.name })),
-      buds: CREW.map((b) => ({ id: b.id, name: b.name, line: b.line })),
       shells: (await detectShellsOnce()).map((s) => ({ id: s.id, label: s.name, default: s.isDefault })),
     };
   },
@@ -165,16 +162,6 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
     const text = str(p.text);
     if (text.trim()) await useChatStore.getState().send(thread.id, text);
     return { id: thread.id };
-  },
-  'bud.create': async (p) => {
-    const name = str(p.name, 80).trim();
-    const job = str(p.job, 4000).trim();
-    if (!name || !job) throw new Error('A Bud needs a name and a job.');
-    const bud = (CREW.some((b) => b.id === p.bud) ? p.bud : CREW[0].id) as BudId;
-    const cwd = await requireTrusted(str(p.cwd, 1000));
-    const made = await createBot({ name, bud, job, about: '', provider: str(p.provider, 60) || 'claude', cwd, mode: 'ask' });
-    await startBot(made.id);
-    return { id: made.id };
   },
   'swarm.create': async (p) => {
     await swarmController.start();
@@ -220,10 +207,8 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
 
   overview: async () => {
     const swarms = Object.values(useSwarmStore.getState().swarms).map((s) => ({ ...safeSwarm(s), messages: undefined }));
-    const bots = useBots.getState();
-    const buds = bots.order.map((id) => bots.bots[id]).filter(Boolean).map((b) => ({ id: b.id, name: b.name, bud: b.bud, job: str(b.job, 400), threadId: b.threadId }));
     const chats = await appCall('chatThreads', 'list', { limit: 100 }).catch(() => null);
-    return { swarms, buds, chats: Array.isArray(chats?.threads) ? chats.threads : Array.isArray(chats) ? chats : [] };
+    return { swarms, chats: Array.isArray(chats?.threads) ? chats.threads : Array.isArray(chats) ? chats : [] };
   },
 
   'swarm.read': (p) => {
@@ -250,18 +235,6 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
     const swarm = swarmOf(str(p.id, 200));
     await swarmController.resumeMission(swarm.workspaceId, swarm.agents.map((a) => a.id), {});
     return safeSwarm(useSwarmStore.getState().swarms[swarm.workspaceId]);
-  },
-
-  'bud.read': async (p) => {
-    const bud = useBots.getState().bots[str(p.id, 200)];
-    if (!bud) throw new Error('That Bud is not here any more.');
-    return { id: bud.id, name: bud.name, items: bud.threadId ? items(await thread(bud.threadId).catch(() => null)) : [] };
-  },
-  'bud.say': async (p) => {
-    const text = str(p.text);
-    if (!text.trim()) throw new Error('Write something to say.');
-    await sayToBot(str(p.id, 200), text);
-    return true;
   },
 
   'chat.read': async (p) => {
@@ -299,6 +272,5 @@ export function installRemoteControl(): void {
     queued = setTimeout(() => { queued = null; void window.spalestudio.remoteControlNotify?.({ kind }); }, 600);
   };
   useSwarmStore.subscribe((state, prev) => { if (state.swarms !== prev.swarms) changed('swarm'); });
-  useBots.subscribe((state, prev) => { if (state.bots !== prev.bots || state.order !== prev.order) changed('buds'); });
   useChatStore.subscribe((state, prev) => { if (state.threads !== prev.threads) changed('chat'); });
 }

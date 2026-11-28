@@ -47,9 +47,7 @@ import { spawnSwarmAgentWithRetry, stopSwarmAgent, pasteInstruction, runWithConc
 import { reportSwarmLaunchFailure } from './launch-failure';
 import { launchFailureText } from './launch-failure-code';
 import { launchLog } from './launch-log';
-import { finishSwarmLaunch } from './launch-analytics';
-import { launchCarried } from '../launch-metrics';
-import { swarmFailureCode } from './launch-failure-code';
+import { launchCarried } from '../launch-timer';
 import { raise } from '../notify/centre';
 import { oneLine, swarmMailPhrase, toneForRole } from '../notify/phrasing';
 import { createActivityMonitor } from './activity-monitor';
@@ -85,7 +83,7 @@ import { captureMemory, ensureMemoryMcp, resolveMemoryMcpCli } from '../memory/c
 import {startReviewedLaunch,prepareReviewedLaunch} from '../automation-resume';
 import {agentEnv} from './command';
 import { resizePty } from '../pty-resize';
-import { reportSwarmStopSurvivors } from './stop-analytics';
+import { reportSwarmStopSurvivors } from './stop-report';
 import type { StopTerminalOutcome } from './stop-facts';
 
 const SPAWN_CONCURRENCY = 4;
@@ -1062,9 +1060,6 @@ class SwarmController {
         emitSwarmEvent({ type: 'preparing', workspaceId, step: 'spawn', state: 'failed', agentId, label: a.label, detail: 'stopped while starting' });
         return;
       }
-      const launchInfo = { agentCount: s.agents.length, role: a.role };
-      void r.verification.then(o => finishSwarmLaunch({ timer: r.launchTimer, attempts: r.attempts, allMs: r.launchAllMs, requeues: r.launchRequeues },
-        launchInfo, o.kind === 'failed' ? swarmFailureCode(o.reason) : undefined), () => {});
       store.updateAgent(workspaceId, agentId, {
         sessionId: r.sessionId, pid: r.pid, cwd: r.cwd, historyKey: r.historyKey ?? identity.historyKey, archiveId: r.archiveId ?? identity.archiveId,
         sessionSuspended: undefined, status: 'spawning', retryCount: r.attempts - 1,
@@ -1094,8 +1089,7 @@ class SwarmController {
       if (abort.signal.aborted) {
         const carried = launchCarried(e);
         const waited = carried?.timer?.totalMs ?? 0;
-        if (waited >= SLOW_CANCEL_MS) reportSwarmLaunchFailure(`Launch timed out: cancelled after ${Math.round(waited / 1000)} s`, a.label,
-          finishSwarmLaunch(carried, { agentCount: s.agents.length, role: a.role }, 'timeout'));
+        if (waited >= SLOW_CANCEL_MS) reportSwarmLaunchFailure(`Launch timed out: cancelled after ${Math.round(waited / 1000)} s`, a.label);
         return;
       }
       const msg = (e as Error)?.message ?? String(e);
@@ -1106,7 +1100,7 @@ class SwarmController {
       if (e instanceof SwarmSpawnError && e.trust) toast('warning', `${a.label} was not started: the folder is not trusted for running things.`);
       else {
         toast('error', `${a.label}: ${msg}`);
-        reportSwarmLaunchFailure(msg, a.label, finishSwarmLaunch(launchCarried(e), { agentCount: s.agents.length, role: a.role }, swarmFailureCode(msg)));
+        reportSwarmLaunchFailure(msg, a.label);
       }
     } finally {
       if(this.launchAborts.get(agentId)===abort) this.launching.delete(agentId);

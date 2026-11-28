@@ -43,8 +43,7 @@
    "LegalGate.tsx"
   ],
   "view": [
-   "MemoryPanel.tsx",
-   "RoutineSheet.tsx"
+   "MemoryPanel.tsx"
   ]
  },
  "Write": {

@@ -42,9 +42,6 @@ import {
   pairCapPhrase,
   pairReviewRequestedPhrase,
   pairVerdictPhrase,
-  routineFailedPhrase,
-  routineFiredPhrase,
-  routineRanPhrase,
   spaceAskPhrase,
   spaceExitPhrase,
   spaceFinishedPhrase,
@@ -165,23 +162,6 @@ function reason(d: NotifyDecision): string {
   check('emulator: a crash says crashed', emulatorCrashPhrase('qemu died').predicate === 'crashed');
   check('emulator: an unauthorised device is a question', emulatorUnauthorizedPhrase().kind === 'needs-input');
 
-  check('routine: firing is quiet information', routineFiredPhrase().kind === 'info' && routineFiredPhrase().predicate === 'fired');
-  const ranSwarm = routineRanPhrase({ kind: 'swarm', name: 'Kruševac' });
-  check('routine: a finished swarm run names the swarm it went to',
-    ranSwarm.kind === 'completed' && ranSwarm.predicate === 'sent its prompt to Kruševac', ranSwarm.predicate);
-  const ranSpace = routineRanPhrase({ kind: 'space', cliName: 'Claude Code' });
-  check('routine: a finished agent run names the CLI that ran',
-    ranSpace.kind === 'completed' && ranSpace.predicate === 'started Claude Code in the background', ranSpace.predicate);
-  const failedRun = routineFailedPhrase('The swarm was not running, so nothing was sent.');
-  check('routine: the failure is one readable sentence with the reason folded in',
-    failedRun.kind === 'error'
-      && failedRun.predicate === 'did not run — the swarm was not running, so nothing was sent',
-    failedRun.predicate);
-  check('routine: the failure carries no second line — the sentence is whole',
-    !('body' in failedRun));
-  check('routine: a failure with no reason still reads as a sentence',
-    routineFailedPhrase(undefined).predicate === 'did not run'
-      && routineFailedPhrase('   ').predicate === 'did not run');
   check('fold: an ordinary capital is lowered so the sentence reads on',
     foldIntoSentence('The agent did not start.') === 'the agent did not start');
   check('fold: a name keeps its capitals — it is not an ordinary word',
@@ -189,16 +169,6 @@ function reason(d: NotifyDecision): string {
       && foldIntoSentence('ENOENT: no such file') === 'ENOENT: no such file');
   check('fold: the trailing stop comes off and the line is flattened',
     foldIntoSentence('It  broke.\nBadly.') === 'it broke. Badly');
-  const failedCard = admit(
-    signal({ source: 'swarm', subject: 'routine:r1', actor: 'Morning sweep', ...routineFailedPhrase('The swarm was not running, so nothing was sent.') }),
-    world(1_000),
-    newGateState(),
-  );
-  check('routine: the card reads as the one sentence',
-    failedCard.deliver && failedCard.entry.title === 'Morning sweep did not run — the swarm was not running, so nothing was sent'
-      && failedCard.entry.body === undefined,
-    failedCard.deliver ? failedCard.entry.title : reason(failedCard));
-
   const everyPredicate = [
     swarmStatusPhrase('done')!.predicate,
     swarmStatusPhrase('error')!.predicate,
@@ -210,10 +180,6 @@ function reason(d: NotifyDecision): string {
     boardMovePhrase('done')!.predicate,
     emulatorCrashPhrase('x').predicate,
     emulatorUnauthorizedPhrase().predicate,
-    routineFiredPhrase().predicate,
-    routineRanPhrase({ kind: 'swarm', name: 'Kruševac' }).predicate,
-    routineRanPhrase({ kind: 'space', cliName: 'Claude Code' }).predicate,
-    routineFailedPhrase('The swarm was not running, so nothing was sent.').predicate,
   ];
   check('copy: no exclamation marks', everyPredicate.every((p) => !p.includes('!')), everyPredicate.find((p) => p.includes('!')));
   check('copy: no emoji', everyPredicate.every((p) => ![...p].some((c) => c.codePointAt(0)! > 0x2100)));

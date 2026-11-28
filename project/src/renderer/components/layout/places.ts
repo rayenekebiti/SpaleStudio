@@ -5,7 +5,7 @@ import { useDestinationStore } from '../../stores/destination-store';
 
 export type Place =
   | 'terminal' | 'board' | 'memory' | 'emulator'
-  | 'skills' | 'dashboard' | 'routines' | 'plugins'
+  | 'skills' | 'dashboard' | 'plugins'
   | 'swarm' | 'chat';
 
 export function currentPlace(): Place {
@@ -29,7 +29,6 @@ export function currentPlace(): Place {
   if (on('dock_spale_memory')) return 'memory';
   if (on('dock_spale_skills')) return 'skills';
   if (on('dock_spale_dashboard')) return 'dashboard';
-  if (on('dock_spale_routines')) return 'routines';
   if (on('dock_spale_plugins')) return 'plugins';
   if (on('dock_android_preview')) return 'emulator';
   if (on('dock_spale_swarm')) return 'swarm';

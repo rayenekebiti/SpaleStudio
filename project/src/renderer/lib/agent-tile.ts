@@ -1,11 +1,11 @@
-import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
-import { sessionHasOpenPrompt } from '../../lib/agent-gate';
-import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent, createTerminalExecutionIntent } from '../../lib/resource-client';
-import { startTerminalWithAdmission } from '../../lib/resource-command';
-import { waitForAgentScreen } from '../../lib/swarm/launcher';
-import { emitTerminalInput } from '../../lib/swarm/terminal-feed';
-import { applyTerminalRuntimeSnapshots } from '../../lib/terminal-runtime';
-import { useTerminalStore } from '../../stores/terminal-store';
+import { AGENT_CLI_BY_ID } from '../../shared/agent-clis';
+import { sessionHasOpenPrompt } from './agent-gate';
+import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent, createTerminalExecutionIntent } from './resource-client';
+import { startTerminalWithAdmission } from './resource-command';
+import { waitForAgentScreen } from './swarm/launcher';
+import { emitTerminalInput } from './swarm/terminal-feed';
+import { applyTerminalRuntimeSnapshots } from './terminal-runtime';
+import { useTerminalStore } from '../stores/terminal-store';
 
 
 const COLS = 120;
@@ -53,7 +53,7 @@ export async function typeAtAgent(sessionId: string, text: string, onSubmit?: ()
     emitTerminalInput(sessionId, `${text}\r`);
     return 'written';
   } catch (error) {
-    console.warn('[routines] the instruction was kept out of the terminal:', error);
+    console.warn('[agent] the message was kept out of the terminal:', error);
     return submitting ? 'unknown' : 'skipped';
   } finally {
     await cancelTerminalExecutionIntent(sessionId, intent).catch(() => {});

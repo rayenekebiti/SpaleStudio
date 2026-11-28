@@ -20,7 +20,7 @@ import { swarmPoppedOutElsewhere } from '../lib/swarm-popout-state';
 
 export type OpenKind =
   | 'terminals' | 'windows' | 'swarm' | 'chat' | 'board' | 'memory' | 'skills' | 'emulator'
-  | 'dashboard' | 'routines' | 'plugins';
+  | 'dashboard' | 'plugins';
 
 export interface SavedSpaceOpenToken {
   token: number;
@@ -46,7 +46,7 @@ export interface OpenEntry {
 }
 
 export type ToolKind = Exclude<OpenKind, 'terminals' | 'windows'>;
-export const DESTINATION_ROW_KINDS: ReadonlySet<OpenKind> = new Set(['dashboard', 'routines', 'plugins', 'skills']);
+export const DESTINATION_ROW_KINDS: ReadonlySet<OpenKind> = new Set(['dashboard', 'plugins', 'skills']);
 export const UNLISTED_ROW_KINDS: ReadonlySet<OpenKind> = new Set(['chat', 'emulator']);
 export const TOOL_KINDS: ToolKind[] = [
   'swarm', 'board', 'memory',
@@ -60,7 +60,6 @@ export const TOOL_TAB: Record<ToolKind, string> = {
   skills: 'dock_spale_skills',
   emulator: 'dock_android_preview',
   dashboard: 'dock_spale_dashboard',
-  routines: 'dock_spale_routines',
   plugins: 'dock_spale_plugins',
 };
 
@@ -68,7 +67,7 @@ const LS_KEY = 'spale.open-workspaces';
 export const KIND_LABEL: Record<OpenKind, string> = {
   terminals: 'SpaleSpace', windows: 'Workspace', swarm: 'SpaleSwarm', chat: 'SpaleChat', board: 'SpaleBoard',
   memory: 'SpaleMemory', emulator: 'Emulator',
-  skills: 'Addons', dashboard: 'Dashboard', routines: 'Spale Buds', plugins: 'Plugins',
+  skills: 'Addons', dashboard: 'Dashboard', plugins: 'Plugins',
 };
 
 export function newKey(): string {
@@ -443,7 +442,6 @@ export const useOpenWorkspacesStore = create<OpenWorkspacesStore>((set, get) => 
         skills: (dock as unknown as { toggleSkills?: () => void }).toggleSkills,
         emulator: (dock as unknown as { toggleAndroidPreview?: () => void }).toggleAndroidPreview,
         dashboard: dock.toggleDashboard,
-        routines: dock.toggleRoutines,
         plugins: dock.togglePlugins,
       };
       open[kind]?.();
@@ -898,7 +896,7 @@ export const useOpenWorkspacesStore = create<OpenWorkspacesStore>((set, get) => 
       }
       if (kind === 'emulator') { openEmulatorPanel(); return; }
       if (DESTINATION_ROW_KINDS.has(kind)) {
-        useDestinationStore.getState().show(kind as 'dashboard' | 'routines' | 'plugins' | 'skills');
+        useDestinationStore.getState().show(kind as 'dashboard' | 'plugins' | 'skills');
         return;
       }
       useDestinationStore.getState().close();

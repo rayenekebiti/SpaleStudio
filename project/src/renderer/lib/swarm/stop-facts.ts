@@ -1,4 +1,4 @@
-import { CLI_KINDS, enumIndex, whole } from '../launch-metrics';
+import { CLI_KINDS, enumIndex, whole } from '../launch-timer';
 import type { TerminalStopReport } from '../../../shared/types';
 
 export const STOP_MODES = ['hard', 'graceful'] as const;

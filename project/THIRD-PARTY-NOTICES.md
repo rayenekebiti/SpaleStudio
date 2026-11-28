@@ -1592,8 +1592,3 @@ SOFTWARE.
 
 - **agent-browser** 0.41.2 — Apache-2.0  
   Copyright Vercel, Inc. Ships unchanged with SpaleStudio; its licence is installed beside it.
-
-## Fonts
-
-Used in the Buds' worlds, each as a subset, all under the SIL Open Font License 1.1:
-Bricolage Grotesque, Fredoka, Alfa Slab One, Racing Sans One, Chango, Stardos Stencil, Caveat Brush, Playfair Display, Anton, Cherry Bomb One, Baloo 2.

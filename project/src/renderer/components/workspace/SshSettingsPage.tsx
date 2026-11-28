@@ -191,7 +191,7 @@ const SavedRow: React.FC<{ computer: SshComputer; found?: SshFound }> = ({ compu
         <span className="sss-acts">
           <button type="button" className={`sss-icon${open === 'page' ? ' is-on' : ''}`} onClick={() => toggle('page')} title="Open a page it serves on its own localhost" aria-label={`A page on ${computer.name}`}><Globe size={14} /></button>
           <button type="button" className="sss-icon" onClick={() => { useDestinationStore.getState().close(); useRemoteStudio.getState().open(computer); }}
-            title={`SpaleStudio there: its Swarms, Buds and Chats, and that computer’s programs and screen`} aria-label={`SpaleStudio on ${computer.name}`}><Users size={14} /></button>
+            title={`SpaleStudio there: its Swarms and Chats, and that computer’s programs and screen`} aria-label={`SpaleStudio on ${computer.name}`}><Users size={14} /></button>
           <button type="button" className={`sss-icon${open === 'files' ? ' is-on' : ''}`} onClick={() => toggle('files')} title="Its files" aria-label={`Files on ${computer.name}`}><Folder size={14} /></button>
           <button type="button" className={`sss-icon is-danger${confirm ? ' is-confirm' : ''}`}
             onClick={() => { if (!confirm) { setConfirm(true); return; } setConfirm(false); void forgetSshComputer(computer.id); }}

@@ -24,7 +24,6 @@ const resizeBand = process.argv.includes('--resize-band');
 const tileFollow = process.argv.includes('--tile-follow');
 const staleRetryBaseline = pendingStartGeometry && process.argv.includes('--baseline-retry');
 const originalResourceCommand = staleRetryBaseline ? execFileSync('git',['show','HEAD:src/renderer/lib/resource-command.ts'],{cwd:repo,encoding:'utf8'}) : null;
-const localHistory = process.argv.includes('--local-history');
 const terminalRuntime = process.argv.includes('--terminal-runtime');
 const operatorClipboard = process.argv.includes('--operator-clipboard');
 const swarmOperator = process.argv.includes('--swarm-operator') || operatorClipboard;
@@ -153,7 +152,7 @@ const store = (name, state) => `import {create} from 'zustand';export const ${na
 const stubs = {
   '/stores/project-store.ts': store('useProjectStore', `{currentProject:{metadata:{id:'project-fixture'}}}`),
   '/stores/terminal-store.ts': store('useTerminalStore', `{sessions:[],activeId:null,fullscreenId:null,draggingId:null,setActive:id=>set({activeId:id}),setDraggingId:id=>set({draggingId:id}),removeSession:()=>{},splitPanel:()=>{},toggleFullscreen:()=>{},minimizeSession:()=>{},toggleAutoAccept:()=>{}}`) + '\nexport const terminalInstances=new Map(),terminalSerializeAddons=new Map(),pendingScrollback=new Map(),pendingAdoptionRepaint=new Set();',
-  '/stores/settings-store.ts': store('useSettingsStore', `{settings:{terminal:{fontFamily:'monospace',fontSize:14,lineHeight:1.2,cursorStyle:'block',cursorBlink:false,scrollback:1000,terminalTheme:'spale-dark'},performance:{lowCpu:true},privacy:{analytics:false}}}`),
+  '/stores/settings-store.ts': store('useSettingsStore', `{settings:{terminal:{fontFamily:'monospace',fontSize:14,lineHeight:1.2,cursorStyle:'block',cursorBlink:false,scrollback:1000,terminalTheme:'spale-dark'},performance:{lowCpu:true}}}`),
   '/stores/floating-store.ts': store('useFloatingStore', `{floatingPanels:{}}`) + '\nexport const dockProjectFloatingPanels=()=>{};',
   '/stores/theme-store.ts': store('useThemeStore', `{resolved:'graphite'}`),
   '/stores/resource-store.ts': store('useResourceStore', `{snapshot:null}`) + '\nexport const reportResources=()=>{};',
@@ -1091,39 +1090,6 @@ async function runTerminalRuntime() {
   assert.deepEqual(results.errors,[],'No browser runtime errors');assert.deepEqual(results.failures,[],'All terminal runtime assertions passed');results.pass=true;
 }
 
-async function runLocalHistory() {
-  await client.evaluate('(async()=>{const f=__fixture;f.local=await import("/lib/local-technical-history.ts");f.local.configureLocalTechnicalHistory(true);f.local.clearLocalTechnicalHistory();})()');
-  await runPendingStartGeometry();
-  await check('actual terminal records mount, fit, queued request boundary and one successful start ACK','(()=>{const e=__fixture.local.readLocalTechnicalHistory().events;return e.filter(x=>x.stage==="mount").length===3&&e.some(x=>x.stage==="initial-fit")&&e.filter(x=>x.stage==="start-request").length===3&&e.filter(x=>x.stage==="start-ack").length===1;})()');
-  await check('latest post-ACK resize records exact final numeric geometry','(()=>{const e=__fixture.local.readLocalTechnicalHistory().events,a=e.find(x=>x.stage==="start-ack"),r=e.find(x=>x.seq>a.seq&&x.ref===a.ref&&x.stage==="resize-request"),n=__fixture.pendingGeometry;return r.geometry.cols===__fixture.nativeGrids.get("pending-geometry-resize").cols&&r.geometry.rows===__fixture.nativeGrids.get("pending-geometry-resize").rows;})()');
-  await check('unmounted and replaced starts cannot create false ACK events or retain live geometry','(()=>{const s=__fixture.local.readLocalTechnicalHistory();return s.latestGeometry.length===0&&s.events.filter(e=>e.stage==="mount").every(m=>s.events.some(e=>e.mount===m.mount&&e.stage==="unmount"))&&s.events.filter(e=>e.stage==="start-ack").length===1;})()');
-  await check('full local reader contains no transcript, terminal names, paths or native input','(()=>{const text=JSON.stringify(__fixture.local.readLocalTechnicalHistory());return !/GEOMETRY FIXTURE|pending-geometry|C:\\/|private|historyKey/.test(text)&&__fixture.writes.length===0&&__fixture.diagnosticReports.length===0;})()');
-  await client.evaluate('(async()=>{const f=__fixture;f.local.flushLocalTechnicalHistory();f.savedLocal=JSON.parse(localStorage.getItem("spale.local-technical-history.v1"));f.readCalls={starts:f.starts.length,resizes:f.resizes.length,diagnostics:f.diagnosticReports.length};f.local.readLocalTechnicalHistory();f.local.readLocalTechnicalHistory();f.local.configureLocalTechnicalHistory(false);f.settings.setState(s=>({loaded:true,settings:{...s.settings,privacy:{analytics:false,localDiagnostics:false}}}));await import("/styles/settings.css");await import("/styles/components.css");f.LocalSettings=(await import("/components/settings/LocalDiagnosticsSection.tsx")).LocalDiagnosticsSection;f.root=f.createRoot(document.getElementById("root"));f.root.render(f.React.createElement("div",{className:"settings-content",style:{width:"min(640px,calc(100vw - 40px))",padding:20,background:"var(--bg-primary)",color:"var(--text-primary)"}},f.React.createElement(f.LocalSettings)));f.saveCalls=[];window.spalestudio.saveSettings=async patch=>{f.saveCalls.push(patch);if(f.saveFail)return false;if(f.saveMalformed)return null;if(f.holdSave)await new Promise(resolve=>f.releaseSave=resolve);return true;};})()');
-  await until('!!document.querySelector("[role=switch]")','local settings mounted');
-  await check('reading/export preparation sends no native diagnostics or terminal operation','__fixture.starts.length===__fixture.readCalls.starts&&__fixture.resizes.length===__fixture.readCalls.resizes&&__fixture.diagnosticReports.length===__fixture.readCalls.diagnostics&&__fixture.savedLocal.events.length>0');
-  await client.evaluate('__fixture.saveFail=true;document.querySelector("[role=switch]").click();__fixture.frames()');
-  await check('failed local preference save keeps recording disabled','document.querySelector("[role=switch]").getAttribute("aria-checked")==="false"&&!__fixture.local.localTechnicalHistoryEnabled()&&document.querySelector("[role=status]").textContent.includes("could not be saved")');
-  await client.evaluate('__fixture.saveFail=false;__fixture.saveMalformed=true;document.querySelector("[role=switch]").click();__fixture.frames()');
-  await check('malformed local preference ACK cannot enable collection','!__fixture.local.localTechnicalHistoryEnabled()&&document.querySelector("[role=switch]").getAttribute("aria-checked")==="false"');
-  await client.evaluate('__fixture.saveMalformed=false');
-  await client.evaluate('__fixture.saveFail=false;__fixture.holdSave=true;document.querySelector("[role=switch]").click();__fixture.frames()');
-  await check('held save ACK keeps toggle disabled without premature collection','document.querySelector("[role=switch]").disabled&&!__fixture.local.localTechnicalHistoryEnabled()');
-  await client.evaluate('__fixture.releaseSave();__fixture.holdSave=false;__fixture.frames()');
-  await check('successful explicit local opt-in does not enable analytics','__fixture.local.localTechnicalHistoryEnabled()&&__fixture.settings.getState().settings.privacy.analytics===false&&__fixture.saveCalls.every(p=>Object.keys(p.privacy).join() === "localDiagnostics")');
-  await client.evaluate('(()=>{const f=__fixture;f.local.recordLocalTerminal(1,1,"mount",{cols:80,rows:24});f.downloads=[];URL.createObjectURL=blob=>{f.exportBlob=blob;return "blob:fixture";};URL.revokeObjectURL=()=>{};HTMLAnchorElement.prototype.click=function(){f.downloads.push({name:this.download,url:this.href});};[...document.querySelectorAll("button")].find(e=>e.textContent==="Export history").click();})()');
-  await check('Export creates only a local sanitized JSON download','(async()=>__fixture.downloads.length===1&&__fixture.downloads[0].name==="spalestudio-technical-history.json"&&JSON.parse(await __fixture.exportBlob.text()).events.length===1&&__fixture.diagnosticReports.length===0)()');
-  await screenshot('local-diagnostics-dark');
-  await client.evaluate('[...document.querySelectorAll("button")].find(e=>e.textContent==="Clear history").click();__fixture.frames()');
-  await check('Clear removes saved and in-memory events while leaving opt-in intact','__fixture.local.localTechnicalHistoryEnabled()&&__fixture.local.readLocalTechnicalHistory().events.length===0&&!localStorage.getItem("spale.local-technical-history.v1")');
-  await client.call('Emulation.setDeviceMetricsOverride',{width:640,height:760,deviceScaleFactor:1,mobile:false});
-  await client.evaluate('document.documentElement.dataset.theme="light";document.body.style.background="var(--bg-primary)";__fixture.frames()');await delay(70);await screenshot('local-diagnostics-light-narrow');
-  await check('local diagnostic controls fit a narrow light window','[...document.querySelectorAll(".settings-content button")].every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})');
-  await client.evaluate('document.querySelector("[role=switch]").click();__fixture.frames()');
-  await check('disabling local recording removes its saved history without altering analytics','!__fixture.local.localTechnicalHistoryEnabled()&&!localStorage.getItem("spale.local-technical-history.v1")&&__fixture.settings.getState().settings.privacy.analytics===false');
-  await client.evaluate('__fixture.root.unmount()');
-  assert.deepEqual(results.errors,[]);assert.deepEqual(results.failures,[]);results.pass=true;
-}
-
 async function runTileFollow() {
   await client.evaluate('__fixture.followOnShow=true;__fixture.render();__fixture.frames()');
   await client.evaluate(String.raw`__fixture.output(Array.from({length:160},(_,n)=>'Follow row '+n+'\r\n').join(''));__fixture.frames()`);
@@ -1727,7 +1693,6 @@ async function main() {
   if(terminalSearch){await runTerminalSearch();return;}
   if(spaceLoading){await runSpaceLoading();return;}
   if(terminalRuntime){await runTerminalRuntime();return;}
-  if(localHistory){await runLocalHistory();return;}
   if(pendingStartGeometry){await runPendingStartGeometry();return;}
   if(coldStartGeometry){await runColdStartGeometry();return;}
   if(process.argv.includes('--restore-scroll')){await require('./check-restore-scroll-browser.cjs')({client,check,until,delay,results,mountLoadingSession});return;}
@@ -1831,14 +1796,8 @@ async function main() {
     await assertPainted('WebGL context loss falls back to visible DOM text');
   } else results.webgl='Browser selected DOM renderer initially; fallback injection unavailable';
 
-  await check('analytics disabled sends no terminal performance reports','__fixture.diagnostics.every(e=>e.op!=="report")');
-  await client.evaluate('__fixture.settings.setState({settings:{...__fixture.settings.getState().settings,privacy:{analytics:true}}});__fixture.output("Opted in paint\\r\\n");__fixture.frames()');
-  await delay(120);
-  await client.evaluate('__fixture.clockAdvance+=30001;__fixture.tickResources();__fixture.frames()');
-  await check('opt in reports bounded numeric counters on the existing resource clock','(()=>{const r=__fixture.diagnostics.find(e=>e.op==="report")?.payload;return !!r&&r.paints>0&&r.mounts===0&&Object.values(r).every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100000000)})()');
-  await client.evaluate('__fixture.diagnostics=[];__fixture.settings.setState({settings:{...__fixture.settings.getState().settings,privacy:{analytics:false}}});__fixture.output("Private paint\\r\\n");__fixture.frames()');
-  await client.evaluate('__fixture.clockAdvance+=30001;__fixture.tickResources();__fixture.frames()');
-  await check('revoking analytics immediately stops performance reports','__fixture.diagnostics.every(e=>e.op!=="report")');
+  await client.evaluate('__fixture.output("Plain paint\\r\\n");__fixture.clockAdvance+=30001;__fixture.tickResources();__fixture.frames()');
+  await check('the terminal sends no performance reports','__fixture.diagnostics.every(e=>e.op!=="report")');
   await client.evaluate('__fixture.mounted=false;__fixture.render();__fixture.frames()');
   results.injectingOpenFailure=true;
   await client.evaluate('__fixture.diagnostics=[];__fixture.spawnedBeforeFailure=__fixture.spawned.size;__fixture.failOpenOnce=true;__fixture.mountKey++;__fixture.mounted=true;__fixture.render();__fixture.frames()');

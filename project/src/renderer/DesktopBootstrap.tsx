@@ -4,15 +4,11 @@ import { SplashScreen } from './components/common/SplashScreen';
 import { WindowDragStrip } from './components/common/WindowDragStrip';
 import { useThemeStore } from './stores/theme-store';
 import { hasStartupWorkspaceCommitted, markStartupWorkspaceCommitted } from './lib/startup-recovery';
-import { markStartup } from './lib/startup-metrics';
-
-markStartup('boot');
 
 const Workspace = React.lazy(async () => {
   await import('./extensions');
   const app = await import('./App');
   await app.workspaceLanguageReady?.();
-  markStartup('loaded');
   return { default: app.App };
 });
 

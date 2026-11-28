@@ -515,10 +515,6 @@ export interface GameModeSettings {
 export interface TerminalStopReport { ok: true; recorded: number; survivors: number; escaped: number; remaining: number; waitedMs: number }
 export type DiagnosticCode = 'history-restore-failed' | 'session-unavailable' | 'cli-unavailable' | 'history-replay-failed' | 'app-crash' | 'app-error';
 
-export interface PrivacySettings {
-  localDiagnostics?: boolean;
-}
-
 export interface ChatSettings {
   folder: string;
 }
@@ -543,7 +539,6 @@ export interface AppSettings {
   agentLog?: AgentLogSettings;
   gameMode?: GameModeSettings;
   performance?: PerformanceSettings;
-  privacy?: PrivacySettings;
   chat?: ChatSettings;
 
   providers?: ProviderSettings;
@@ -1483,7 +1478,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   checkCommand: (command: string) => Promise<CommandCheckResult>;
 
   getSettings: () => Promise<AppSettings>;
-  saveSettings: (settings: Omit<Partial<AppSettings>, 'privacy'> & { privacy?: Partial<PrivacySettings> }) => Promise<boolean>;
+  saveSettings: (settings: Partial<AppSettings>) => Promise<boolean>;
   swarmHistory?: (op: string, input: unknown) => Promise<{ ok: boolean; error?: string; [key: string]: unknown }>;
   terminalCheckAgentStart: (id: string) => Promise<{ ok: boolean; reason?: string }>;
   agentSessionHistory: (op: string, input: Record<string, unknown>) => Promise<AgentHistoryResult>;
@@ -1870,7 +1865,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   androidStopStreamMirror: (sessionId?: string) => Promise<{ success: boolean }>;
   androidDeviceTouch: (deviceId: string, phase: 'start' | 'move' | 'end', x: number, y: number) => Promise<{success: boolean}>;
   terminalDiagnostics: (operation: 'fault', payload: {code: string}) => Promise<{ok:boolean}>;
-  terminalDebug: (options: {enabled?:boolean}) => Promise<{enabled:boolean; analyticsEnabled:boolean; events?:unknown[]; summary?:unknown}>;
+  terminalDebug: (options: {enabled?:boolean}) => Promise<{enabled:boolean; events?:unknown[]}>;
   androidPreviewFault: (code:string) => Promise<{success:boolean}>;
   androidDebug: (options:{enabled?:boolean}) => Promise<{enabled:boolean;events?:unknown[];stream?:unknown}>;
   androidGetStreamStats: () => Promise<any>;

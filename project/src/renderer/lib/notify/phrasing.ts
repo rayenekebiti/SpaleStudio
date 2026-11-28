@@ -205,24 +205,6 @@ export function emulatorUnauthorizedPhrase(): { kind: NotifyKind; predicate: str
 }
 
 
-export function routineFiredPhrase(): { kind: NotifyKind; predicate: string } {
-  return { kind: 'info', predicate: 'fired' };
-}
-
-export function routineRanPhrase(
-  ran: { kind: 'swarm'; name: string } | { kind: 'space'; cliName: string },
-): { kind: NotifyKind; predicate: string } {
-  if (ran.kind === 'swarm') {
-    return { kind: 'completed', predicate: `sent its prompt to ${ran.name}` };
-  }
-  return { kind: 'completed', predicate: `started ${ran.cliName} in the background` };
-}
-
-export function routineFailedPhrase(reason: string | undefined): { kind: NotifyKind; predicate: string } {
-  const folded = foldIntoSentence(reason ?? '');
-  return { kind: 'error', predicate: folded ? `did not run — ${folded}` : 'did not run' };
-}
-
 export function foldIntoSentence(reason: string): string {
   const flat = oneLine(reason, 140).replace(/[.。]\s*$/, '');
   if (!flat) return '';

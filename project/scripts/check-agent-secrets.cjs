@@ -197,16 +197,13 @@ function run(args, answers = []) {
     assert.doesNotMatch(form, /setInterval|Date\.now/);
     assert.match(form, /<TimeLeft until=\{request\.closesAt\} \/>/);
   });
-  check('Postie asks, in its own colour', () => {
+  check('a key mark asks, in its own colour', () => {
     const card = read('src/renderer/components/agent-secrets/AgentSecretCard.tsx');
-    assert.match(card, /<BudPicture bud="postie" moving /);
-    assert.match(card, /budById\('postie'\)\.tone/);
+    assert.match(card, /<KeyRound size=\{28\} className="agent-secret-icon" \/>/);
+    assert.match(card, /'--tone': '#FFB26B'/);
   });
   check('Give is the tone fill of the go button, and hover stays gentle', () => {
     const css = read('src/renderer/components/agent-secrets/agent-secret-card.css');
-    const pane = read('src/renderer/components/routines/RoutinesPane.tsx');
-    assert.match(pane, /\.rt-btn-go \{[^}]*color-mix\(in srgb, var\(--bud\) 36%, var\(--bg-raised\)\)/);
-    assert.match(pane, /\.rt-btn-go:hover:not\(:disabled\) \{ background: color-mix\(in srgb, var\(--bud\) 28%, var\(--bg-raised\)\)/);
     assert.match(css, /\.agent-secret-give \{ background:color-mix\(in srgb,var\(--tone\) 36%,var\(--bg-raised\)\)/);
     assert.match(css, /\.agent-secret-give:hover:not\(:disabled\) \{ background:color-mix\(in srgb,var\(--tone\) 28%,var\(--bg-raised\)\) \}/);
     assert.match(css, /\.agent-secret-quiet, \.agent-secret-give \{[^}]*[\s;]color:var\(--text-primary\)/);

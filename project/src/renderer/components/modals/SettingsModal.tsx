@@ -60,7 +60,6 @@ import { SwarmPermissionsSection } from '../settings/SwarmPermissionsSection';
 import { InAppShortcutsSection } from '../settings/InAppShortcutsSection';
 import { AgentsMark } from '../settings/AgentsMark';
 import { DataHandlingNote } from '../settings/SecurityPrivacySection';
-import { LocalDiagnosticsSection } from '../settings/LocalDiagnosticsSection';
 import { McpServersSection } from '../settings/McpServersSection';
 import { AutomationSection } from '../settings/AutomationSection';
 import { MemoryClaudeSection } from '../settings/MemoryClaudeSection';
@@ -1776,8 +1775,6 @@ export const SettingsModal: React.FC = () => {
       case 'security':
         return (
           <div className="settings-section settings-section--readable">
-            <LocalDiagnosticsSection />
-
             <TrustedFoldersSection />
 
             <DataHandlingNote />

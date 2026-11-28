@@ -197,7 +197,6 @@
     onChatEvent: 'chat:event',
     onMemoryChanged: 'memory:changed',
     onResourceUpdate: 'resource:update',
-    onRoutineDue: 'routine:due',
     onGameModeChanged: 'gameMode:changed',
     onMenuAction: 'menu:action',
     onAgentMovedTo: 'agent:movedTo',

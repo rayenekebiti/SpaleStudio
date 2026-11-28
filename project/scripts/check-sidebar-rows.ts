@@ -193,7 +193,6 @@ const keys = (rows: ReturnType<typeof sidebarRows>) => rows.map((r) => r.key);
   }
   const DESTINATIONS: Destination[] = [
     { kind: 'dashboard', label: 'Dashboard', tabTitle: 'Dashboard', tab: 'dock_spale_dashboard', panel: 'spale-dashboard', toggle: 'toggleDashboard' },
-    { kind: 'routines', label: 'Spale Buds', tabTitle: 'Spale Buds', tab: 'dock_spale_routines', panel: 'spale-routines', toggle: 'toggleRoutines' },
     { kind: 'plugins', label: 'Plugins', tabTitle: 'Plugins', tab: 'dock_spale_plugins', panel: 'spale-plugins', toggle: 'togglePlugins' },
     { kind: 'skills', label: 'Addons', tabTitle: 'Addons', tab: 'dock_spale_skills', panel: 'spale-skills', toggle: 'toggleSkills' },
   ];
@@ -226,15 +225,8 @@ const keys = (rows: ReturnType<typeof sidebarRows>) => rows.map((r) => r.key);
       new RegExp(`^  ${d.kind}: \\(`, 'm').test(marks));
     check(`${d.kind}: MarkKind admits it`, /export type MarkKind =[\s\S]*?;/.exec(marks)?.[0]?.includes(`'${d.kind}'`) === true);
 
-    if (d.kind === 'routines') {
-      check(`${d.kind}: the sidebar has ONE way to it, the heading of its own section, and no second row among the destinations`,
-        !/\{ kind: 'routines',/.test(sidebar) && /<SidebarBots /.test(sidebar)
-        && /const openPage = showNewBud;/.test(file('renderer', 'components', 'bots', 'SidebarBots.tsx'))
-        && /const page = \(\): void => useDestinationStore\.getState\(\)\.show\('routines'\);/.test(file('renderer', 'components', 'bots', 'buds-view.ts')));
-    } else {
-      check(`${d.kind}: the sidebar has a row for it, named by kind`,
-        new RegExp(`\\{ kind: '${d.kind}', label: '${d.label}', mark: '${d.kind}' \\}`).test(sidebar));
-    }
+    check(`${d.kind}: the sidebar has a row for it, named by kind`,
+      new RegExp(`\\{ kind: '${d.kind}', label: '${d.label}', mark: '${d.kind}' \\}`).test(sidebar));
     check(`${d.kind}: pressing it toggles the overlay, not a dock tab`,
       sidebar.includes('useDestinationStore.getState().show(d.kind as DestinationKind)')
       && !new RegExp(`\\.${d.toggle}\\(\\)`).test(sidebar));

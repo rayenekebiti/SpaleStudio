@@ -352,7 +352,7 @@ export function pickAnswer(prompt: AgentPrompt, answer: string): AgentPromptOpti
   return answerable(found) ? found : `No choice matches "${oneLine(wanted, 60)}". Choices: ${choiceList(prompt)}`;
 }
 
-const UNLISTED_KINDS: ReadonlySet<OpenKind> = new Set(['chat', 'emulator', 'dashboard', 'routines', 'plugins', 'skills']);
+const UNLISTED_KINDS: ReadonlySet<OpenKind> = new Set(['chat', 'emulator', 'dashboard', 'plugins', 'skills']);
 
 function sharedFolder(sessions: readonly TerminalSession[]): string | null {
   const folders = new Map<string, string>();

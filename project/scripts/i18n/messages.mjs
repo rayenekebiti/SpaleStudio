@@ -33,7 +33,6 @@ const NAMED_TEXT = [
   [/modals[\\/]SetupWizard\.tsx$/, /^[a-z]+\.name$/],
   [/addons[\\/]AddonsPage\.tsx$/, /^(item\.name|name)$/],
   [/skills[\\/]SkillsPage\.tsx$/, /^name$/],
-  [/(routines|bots)[\\/][A-Za-z]+\.tsx$|workspace[\\/]RemoteStudio\.tsx$/, /(^|\.|\)|\b)(bud|character|member|b|selectedBud)?(\([^)]*\))?\.line$/],
   [/android[\\/]BuildConfigModal\.tsx$/, /^(preset|p|c|config|profile)\.name$/],
 ];
 const SKIP_CALLS = /^(map|filter|flatMap|slice|reduce|render[A-Z].*|createPortal|renderMarkdown|t|useT|require|cloneElement)$/;

@@ -4,7 +4,6 @@ import { chooseLanguage } from './lib/language';
 import { announceLanguageChanges } from './lib/language-notice';
 import { SwarmPermissionCenter } from './components/settings/SwarmPermissionsSection';
 import { autoUpdateOutdatedHooks } from './lib/addons/service';
-import { LifecycleJournalObserver } from './components/diagnostics/LifecycleJournalObserver';
 import { FLUSH_SESSION_EVENT, type SessionFlushRequest } from './lib/flush-session';
 import { confirmAllRightPanelClose, runAllRightPanelCleanup } from './lib/right-panel-owners';
 import { useTerminalRuntime } from './hooks/useTerminalRuntime';
@@ -35,7 +34,6 @@ import {
 import { useAgentMonitor } from './hooks/useAgentMonitor';
 import { startNotifications } from './lib/notify';
 import { startPairController } from './lib/pair/controller';
-import { startRoutineRunner } from './components/routines/routine-runner';
 import { useRunnerFeed } from './hooks/useRunnerFeed';
 import { TopBar } from './components/layout/TopBar';
 import { useDestinationStore } from './stores/destination-store';
@@ -85,7 +83,6 @@ function SettingsModalWhenOpened() {
   return opened ? <React.Suspense fallback={null}><SettingsModal /></React.Suspense> : null;
 }
 import { useResourceStore } from './stores/resource-store';
-import { markStartup } from './lib/startup-metrics';
 import { useCommandPaletteStore } from './stores/command-palette-store';
 import { useToastStore } from './stores/toast-store';
 import { agentBusWords } from './lib/agent-bus-text';
@@ -130,10 +127,6 @@ import { WindowDragStrip } from './components/common/WindowDragStrip';
 import { WorkspaceRail } from './components/workspace/WorkspaceRail';
 import { TerminalGridOverlay } from './components/layout/TerminalGridOverlay';
 import { backToGrid, openGroupRoom, showAllAsChatTabs, syncChatDeckBlock } from './lib/chat-deck';
-import { wireBots } from './lib/bots/bots';
-import { BotSheetHost } from './components/bots/BotSheet';
-
-wireBots();
 import { FloatingApp } from './FloatingApp';
 import { agentDisplayName, getAgentCli, permissionPatternFor, idlePatternFor, looksBusy, stripAnsi } from '../shared/agent-clis';
 import { parseAgentPrompt, pickAutoAcceptOption } from '../shared/agent-prompt';
@@ -340,7 +333,7 @@ export const App: React.FC = () => {
   if (window.spalestudio?.isFloatingWindow?.()) {
     return <FloatingApp />;
   }
-  return <><LifecycleJournalObserver sources={{ terminalCloses:subscribeTerminalCloses,rows:useOpenWorkspacesStore,terminals:useTerminalStore,dock:useDockStore,floating:useFloatingStore,project:useProjectStore,destination:useDestinationStore,launch:useSpaceLaunchStore,settings:useSettingsStore,swarm:useSwarmStore }} /><MainApp /></>;
+  return <MainApp />;
 };
 
 const MainApp: React.FC = () => {
@@ -362,8 +355,6 @@ const MainApp: React.FC = () => {
   const [projectReady, setProjectReady] = useState(false);
   const projectReadyRef = useRef(projectReady);
   projectReadyRef.current = projectReady;
-  useEffect(() => { markStartup('workspace', useResourceStore.getState().snapshot); }, []);
-  useEffect(() => { if (projectReady) markStartup('project'); }, [projectReady]);
   const hasRestoredSession = useRef(false);
   const projectRestoreEpoch = useRef(0);
   const projectRestorePending = useRef<Promise<void> | null>(null);
@@ -1188,8 +1179,6 @@ const MainApp: React.FC = () => {
   useEffect(() => startPairController(), []);
 
   useEffect(() => { void swarmController.adoptLiveSwarms(); }, []);
-
-  useEffect(() => startRoutineRunner(), []);
 
   const rootSetByHandAt = useRef(0);
   useEffect(() => {
@@ -2164,7 +2153,6 @@ const MainApp: React.FC = () => {
             onEditAgent={handleEditAgent}
           />
           <RightPanel />
-          <BotSheetHost />
           <SpaceLaunchScreen />
           <CliPreparationNotice />
           <WorkspaceRail />

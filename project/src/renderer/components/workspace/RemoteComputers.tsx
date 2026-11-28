@@ -70,7 +70,7 @@ const ComputerRow: React.FC<{ computer: SshComputer }> = ({ computer }) => {
             <Globe size={13} aria-hidden="true" />{busy ? 'Opening' : 'Open page'}
           </button>
           <button type="button" className="sshs-btn" onClick={() => { useDestinationStore.getState().close(); useRemoteStudio.getState().open(computer); }}
-            title={`Its Swarms, Buds and Chats, run on ${computer.name} and shown here, and that computer’s programs and screen`}>
+            title={`Its Swarms and Chats, run on ${computer.name} and shown here, and that computer’s programs and screen`}>
             <Users size={13} aria-hidden="true" />SpaleStudio there
           </button>
           <button type="button" className={`sshs-btn${files ? '' : ' is-ghost'}`} onClick={() => setFiles((v) => !v)} aria-expanded={files}>

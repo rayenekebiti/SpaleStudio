@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { AppWindow, Bot, MessagesSquare, Monitor, Pause, Play, Plus, RefreshCw, Send, SquareTerminal, Users, X } from 'lucide-react';
+import { AppWindow, MessagesSquare, Monitor, Pause, Play, Plus, RefreshCw, Send, SquareTerminal, Users, X } from 'lucide-react';
 import type { SshComputer } from '../../lib/ssh-computers';
 import { Terminal } from '@xterm/xterm';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -21,24 +21,22 @@ export const useRemoteStudio = create<RemoteStudioState>((set) => ({
 interface ScreenEvent { kind: 'terminal' | 'terminal-data'; sessionId: string; screen?: string; data?: string; cols?: number; rows?: number }
 const screenListeners = new Map<string, (event: ScreenEvent) => void>();
 
-type Tab = 'swarms' | 'buds' | 'chats' | 'terminals';
+type Tab = 'swarms' | 'chats' | 'terminals';
 interface Agent { id: string; label: string; role?: string; agentType?: string; status?: string; activityText?: string; sessionId?: string | null }
 interface SwarmRow { workspaceId: string; name: string; goal?: string; status?: string; agents: Agent[] }
-interface BudRow { id: string; name: string; job?: string }
 interface ChatRow { id: string; title?: string; provider?: string; status?: string }
 interface TerminalRow { id: string; name?: string; type?: string; cliId?: string | null; isActive?: boolean }
 interface Item { id: string; kind: string; text: string; title?: string | null }
-interface Overview { swarms: SwarmRow[]; buds: BudRow[]; chats: ChatRow[] }
-interface Options { providers: Array<{ id: string; name: string }>; folders: string[]; roles: string[]; clis: Array<{ id: string; name: string }>; buds: Array<{ id: string; name: string; line: string }> }
+interface Overview { swarms: SwarmRow[]; chats: ChatRow[] }
+interface Options { providers: Array<{ id: string; name: string }>; folders: string[]; roles: string[]; clis: Array<{ id: string; name: string }> }
 type Detail =
   | { kind: 'swarm'; swarm: SwarmRow & { messages: Array<{ id: string; fromAgentId?: string; toAgentId?: string; content: string; type?: string }> } }
-  | { kind: 'bud'; id: string; name: string; items: Item[] }
   | { kind: 'chat'; id: string; title?: string; status?: string; items: Item[] }
   | { kind: 'terminal'; id: string; name: string; cliId?: string }
-  | { kind: 'new'; what: 'swarm' | 'bud' | 'chat' }
+  | { kind: 'new'; what: 'swarm' | 'chat' }
   | { kind: 'desk'; what: 'programs' | 'screen' };
-type Selected = { kind: 'swarm' | 'bud' | 'chat' | 'terminal'; id: string; name?: string; cliId?: string }
-  | { kind: 'new'; what: 'swarm' | 'bud' | 'chat'; id?: undefined }
+type Selected = { kind: 'swarm' | 'chat' | 'terminal'; id: string; name?: string; cliId?: string }
+  | { kind: 'new'; what: 'swarm' | 'chat'; id?: undefined }
   | { kind: 'desk'; what: 'programs' | 'screen'; id?: undefined };
 
 const reason = (failure: unknown) => String((failure as Error)?.message ?? failure).replace(/^Error:\s*/, '');
@@ -76,7 +74,6 @@ const RemoteStudioWindow: React.FC<{ computer: SshComputer }> = ({ computer }) =
       else if (which.kind === 'desk') setDetail({ kind: 'desk', what: which.what });
       else if (which.kind === 'terminal') setDetail({ kind: 'terminal', id: which.id, name: which.name ?? 'Terminal', cliId: which.cliId });
       else if (which.kind === 'swarm') setDetail({ kind: 'swarm', swarm: await call('swarm.read', { id: which.id }) });
-      else if (which.kind === 'bud') setDetail({ kind: 'bud', ...(await call('bud.read', { id: which.id })) });
       else setDetail({ kind: 'chat', ...(await call('chat.read', { id: which.id })) });
     } catch (failure) { setError(reason(failure)); }
   }, [call, selected]);
@@ -121,7 +118,7 @@ const RemoteStudioWindow: React.FC<{ computer: SshComputer }> = ({ computer }) =
 
   const pick = (next: Selected) => { setError(''); setSelected(next); };
   const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); await readDetail(); await readOverview(); } catch (failure) { setError(reason(failure)); } };
-  const made = async (kind: 'swarm' | 'bud' | 'chat', id: string) => { await readOverview(); setTab(kind === 'swarm' ? 'swarms' : kind === 'bud' ? 'buds' : 'chats'); pick({ kind, id }); };
+  const made = async (kind: 'swarm' | 'chat', id: string) => { await readOverview(); setTab(kind === 'swarm' ? 'swarms' : 'chats'); pick({ kind, id }); };
   const isOn = (kind: string, id: string) => selected?.kind === kind && selected.id === id;
   const deskOn = (what: 'programs' | 'screen') => selected?.kind === 'desk' && selected.what === what;
 
@@ -139,13 +136,12 @@ const RemoteStudioWindow: React.FC<{ computer: SshComputer }> = ({ computer }) =
           <nav className="rst-side">
             <div className="rst-tabs" role="tablist">
               <button type="button" role="tab" aria-selected={tab === 'swarms'} className={tab === 'swarms' ? 'is-on' : ''} onClick={() => setTab('swarms')}><Users size={13} />Swarms</button>
-              <button type="button" role="tab" aria-selected={tab === 'buds'} className={tab === 'buds' ? 'is-on' : ''} onClick={() => setTab('buds')}><Bot size={13} />Buds</button>
               <button type="button" role="tab" aria-selected={tab === 'chats'} className={tab === 'chats' ? 'is-on' : ''} onClick={() => setTab('chats')}><MessagesSquare size={13} />Chats</button>
               <button type="button" role="tab" aria-selected={tab === 'terminals'} className={tab === 'terminals' ? 'is-on' : ''} onClick={() => setTab('terminals')} aria-label="Terminals"><SquareTerminal size={13} /></button>
             </div>
             {tab !== 'terminals' && phase === 'ready' && (
-              <button type="button" className="rst-new" onClick={() => pick({ kind: 'new', what: tab === 'swarms' ? 'swarm' : tab === 'buds' ? 'bud' : 'chat' })}>
-                <Plus size={13} />{tab === 'swarms' ? 'New Swarm' : tab === 'buds' ? 'New Bud' : 'New chat'} on {computer.name}
+              <button type="button" className="rst-new" onClick={() => pick({ kind: 'new', what: tab === 'swarms' ? 'swarm' : 'chat' })}>
+                <Plus size={13} />{tab === 'swarms' ? 'New Swarm' : 'New chat'} on {computer.name}
               </button>
             )}
             <ul className="rst-list">
@@ -154,10 +150,6 @@ const RemoteStudioWindow: React.FC<{ computer: SshComputer }> = ({ computer }) =
                 <li key={s.workspaceId}><button type="button" className={isOn('swarm', s.workspaceId) ? 'is-on' : ''} onClick={() => pick({ kind: 'swarm', id: s.workspaceId })}>
                   <b>{s.name || 'SpaleSwarm'}</b><i>{s.status ?? ''} · {s.agents.length} agents</i></button></li>
               )) : <li className="rst-quiet">No Swarm on {computer.name}.</li>)}
-              {overview && tab === 'buds' && (overview.buds.length ? overview.buds.map((b) => (
-                <li key={b.id}><button type="button" className={isOn('bud', b.id) ? 'is-on' : ''} onClick={() => pick({ kind: 'bud', id: b.id })}>
-                  <b>{b.name}</b><i>{b.job ?? ''}</i></button></li>
-              )) : <li className="rst-quiet">No Bud on {computer.name}.</li>)}
               {overview && tab === 'chats' && (overview.chats.length ? overview.chats.map((c) => (
                 <li key={c.id}><button type="button" className={isOn('chat', c.id) ? 'is-on' : ''} onClick={() => pick({ kind: 'chat', id: c.id })}>
                   <b>{c.title || 'Chat'}</b><i>{[c.provider, c.status].filter(Boolean).join(' · ')}</i></button></li>
@@ -178,9 +170,8 @@ const RemoteStudioWindow: React.FC<{ computer: SshComputer }> = ({ computer }) =
             )}
           </nav>
           <section className="rst-main">
-            {!detail && <p className="rst-quiet">Pick a Swarm, a Bud, a chat or a terminal, or make a new one. It runs on {computer.name}; what you write here is sent there. Programs and Screen show {computer.name} itself.</p>}
+            {!detail && <p className="rst-quiet">Pick a Swarm, a chat or a terminal, or make a new one. It runs on {computer.name}; what you write here is sent there. Programs and Screen show {computer.name} itself.</p>}
             {detail?.kind === 'swarm' && <SwarmView swarm={detail.swarm} run={run} call={call} onTerminal={(agent) => agent.sessionId && pick({ kind: 'terminal', id: agent.sessionId, name: agent.label, cliId: agent.agentType })} />}
-            {detail?.kind === 'bud' && <Conversation title={detail.name} items={detail.items} onSend={(text) => run(() => call('bud.say', { id: detail.id, text }))} />}
             {detail?.kind === 'chat' && <Conversation title={detail.title || 'Chat'} sub={detail.status} items={detail.items} onSend={(text) => run(() => call('chat.send', { id: detail.id, text }))} />}
             {detail?.kind === 'terminal' && <LiveTerminal key={detail.id} computer={computer.name} sessionId={detail.id} name={detail.name} cliId={detail.cliId} call={call} />}
             {detail?.kind === 'new' && <NewThing key={detail.what} what={detail.what} computer={computer.name} call={call} onMade={made} />}
@@ -355,7 +346,7 @@ const LiveTerminal: React.FC<{ computer: string; sessionId: string; name: string
   );
 };
 
-const NewThing: React.FC<{ what: 'swarm' | 'bud' | 'chat'; computer: string; call: Call; onMade: (kind: 'swarm' | 'bud' | 'chat', id: string) => Promise<void> }> = ({ what, computer, call, onMade }) => {
+const NewThing: React.FC<{ what: 'swarm' | 'chat'; computer: string; call: Call; onMade: (kind: 'swarm' | 'chat', id: string) => Promise<void> }> = ({ what, computer, call, onMade }) => {
   const [options, setOptions] = useState<Options | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -363,7 +354,6 @@ const NewThing: React.FC<{ what: 'swarm' | 'bud' | 'chat'; computer: string; cal
   const [provider, setProvider] = useState('');
   const [name, setName] = useState('');
   const [text, setText] = useState('');
-  const [bud, setBud] = useState('');
   const [agents, setAgents] = useState<Array<{ label: string; role: string; agentType: string; model: string }>>([
     { label: 'Lead', role: 'coordinator', agentType: 'claude', model: '' },
     { label: 'Builder', role: 'builder', agentType: 'claude', model: '' },
@@ -373,19 +363,17 @@ const NewThing: React.FC<{ what: 'swarm' | 'bud' | 'chat'; computer: string; cal
       setOptions(o);
       setFolder(o.folders[0] ?? '');
       setProvider(o.providers[0]?.id ?? '');
-      setBud(o.buds[0]?.id ?? '');
     }).catch((failure) => setError(reason(failure)));
   }, [call]);
   const make = async () => {
     setBusy(true); setError('');
     try {
       if (what === 'chat') { const r = await call('chat.create', { provider, cwd: folder, title: name, text }); await onMade('chat', r.id); }
-      else if (what === 'bud') { const r = await call('bud.create', { name, bud, job: text, provider, cwd: folder }); await onMade('bud', r.id); }
       else { const r = await call('swarm.create', { name, goal: text, rootPath: folder, agents }); await onMade('swarm', r.id); }
     } catch (failure) { setError(reason(failure)); } finally { setBusy(false); }
   };
   if (!options) return <div className="rst-detail"><p className="rst-quiet">{error || `Reading what ${computer} can run…`}</p></div>;
-  const title = what === 'swarm' ? 'New Swarm' : what === 'bud' ? 'New Bud' : 'New chat';
+  const title = what === 'swarm' ? 'New Swarm' : 'New chat';
   return (
     <div className="rst-detail">
       <div className="rst-detail-hd"><b>{title}</b><i>on {computer}</i></div>
@@ -400,13 +388,8 @@ const NewThing: React.FC<{ what: 'swarm' | 'bud' | 'chat'; computer: string; cal
             <select value={provider} onChange={(e) => setProvider(e.target.value)}>{options.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </label>
         )}
-        <label><span>{what === 'chat' ? 'Title (optional)' : 'Name'}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={what === 'swarm' ? 'SpaleSwarm' : what === 'bud' ? 'Its name' : ''} /></label>
-        {what === 'bud' && (
-          <label><span>Face</span>
-            <select value={bud} onChange={(e) => setBud(e.target.value)}>{options.buds.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.line}</option>)}</select>
-          </label>
-        )}
-        <label><span>{what === 'swarm' ? 'What it should do' : what === 'bud' ? 'Its job' : 'First message (optional)'}</span>
+        <label><span>{what === 'chat' ? 'Title (optional)' : 'Name'}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={what === 'swarm' ? 'SpaleSwarm' : ''} /></label>
+        <label><span>{what === 'swarm' ? 'What it should do' : 'First message (optional)'}</span>
           <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         {what === 'swarm' && (

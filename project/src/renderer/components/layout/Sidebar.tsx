@@ -69,7 +69,6 @@ import { changeWorkspaceFolder, duplicateWorkspace, EDIT_WORKSPACE_EVENT } from 
 import { SidebarNotice } from './SidebarNotice';
 import { SidebarFooter } from './SidebarFooter';
 import { SidebarChats } from '../chat/SidebarChats';
-import { SidebarBots } from '../bots/SidebarBots';
 import { dockFront } from './places';
 
 
@@ -1139,8 +1138,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, width, onCollapsedC
         })}
       </nav>
       <div className="sb-rule" role="presentation" />
-
-      <SidebarBots collapsed={collapsed} />
 
       {collapsed ? (
         <div className="sb-head sb-head--rail">

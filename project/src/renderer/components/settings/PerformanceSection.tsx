@@ -26,7 +26,7 @@ export const PerformanceSection: React.FC = () => {
   const connectionError = useResourceStore(s => s.error);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
-  const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(false);
   const startPending = useRef(false);
   const selectedSwarm = useSwarmStore(s => s.openedWorkspaceId ? s.swarms[s.openedWorkspaceId] : undefined);
   const settings = { ...DEFAULT_RESOURCE_SETTINGS, ...saved, ...snapshot?.settings };
@@ -109,8 +109,8 @@ export const PerformanceSection: React.FC = () => {
         {settings.completedTerminalRetention === 'recent' && number('completedTerminalMinutes', 'Keep completed terminal in memory (minutes)', 1, 1440)}
       </details>
       {toggle('lowCpu', 'Reduce CPU use and visual effects', 'Use a 60% system CPU target when admitting new work, and reduce animations and terminal cursor blinking. Running interactive work is preserved.')}
-      {snapshot && <details onToggle={e => setTelemetryOpen(e.currentTarget.open)}><summary>Governor telemetry</summary>
-        {telemetryOpen && <>
+      {snapshot && <details onToggle={e => setUsageOpen(e.currentTarget.open)}><summary>Resource usage</summary>
+        {usageOpen && <>
         <p>System CPU: {percent(snapshot.system.cpuPercent)} | new work target: {percent(snapshot.budgets.cpuTargetPercent)} | logical CPUs: {snapshot.system.logicalCpus}</p>
         <p>SpaleStudio process tree private commit: {amount(snapshot.processTreePrivateBytes)} (includes child processes).</p>
         <p>Shell private commit: {amount(snapshot.shellPrivateBytes)} | WebView2 processes: {amount(snapshot.rendererPrivateBytes)}. These are parts of the process tree total; do not add them to it.</p>

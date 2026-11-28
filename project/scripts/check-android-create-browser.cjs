@@ -94,7 +94,7 @@ if(${eventsMode}){const{NotificationContainer}=await import('/components/common/
 const stubs={
  '/stores/notification-store.ts':'export const nativeNotifyUnlessMuted=()=>{};',
  '/stores/file-explorer-store.ts':"import{create}from'zustand';export const useFileExplorerStore=create(()=>({rootPath:null}));",
- '/stores/settings-store.ts':"import{create}from'zustand';export const useSettingsStore=create(()=>({settings:{privacy:{analytics:false},shortcuts:[]}}));",
+ '/stores/settings-store.ts':"import{create}from'zustand';export const useSettingsStore=create(()=>({settings:{shortcuts:[]}}));",
  '/stores/runner-store.ts':"import{create}from'zustand';export const useRunnerStore=create(()=>({}));",
  '/lib/i18n.ts':"export const useT=()=>key=>key;",
  '/components/common/FolderPicker.tsx':"export const pickFolder=async()=>null;"

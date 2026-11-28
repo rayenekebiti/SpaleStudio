@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DIAGNOSTIC_SCHEMA, sanitizeDiagnosticDetails } from '../src/shared/diagnostic-details';
-import { CLI_KINDS } from '../src/renderer/lib/launch-metrics';
+import { CLI_KINDS } from '../src/renderer/lib/launch-timer';
 import { STOP_REASONS, stopLeftSomething, stopTerminalOutcome, swarmStopFacts, swarmStopLogLine } from '../src/renderer/lib/swarm/stop-facts';
 
 const clean = { mode: 'hard' as const, reason: 'close', outcomes: [

@@ -83,13 +83,6 @@ export async function executeExtended(c:AutomationContext):Promise<unknown> {
     if(useFileExplorerStore.getState().hasUnsavedFiles())throw Error('Save or close dirty editor files before changing projects or Spaces.');
     await active();
   };
-  const routineInScope=(r:Row)=>r.target?.kind==='space'?withinRoot(r.target.cwd??'',root):r.target?.kind==='swarm'&&!!useSwarmStore.getState().swarms[r.target.workspaceId]&&withinRoot(useSwarmStore.getState().swarms[r.target.workspaceId].rootPath,root);
-  const routineOutput=(r:Row)=>({...r,routines:r.routines?.filter(routineInScope)});
-  const routineTarget=async(t:Row)=>{
-    if(!routineInScope({target:t}))throw Error('Routine target is outside this approved project.');
-    await call('automationCheckPaths',job.sessionId,job.requestId,[t.kind==='space'?t.cwd:useSwarmStore.getState().swarms[t.workspaceId].rootPath]);
-    if(t.kind==='space'){const caps=await useCliCapsStore.getState().ensureLoaded(t.cli,30000,{final:true});if(!caps?.installed || caps.pending || caps.partial)throw Error('Routine CLI is not available.');}
-  };
   switch(name) {
     case 'project_recent': return (await call('projectGetRecent')).filter((p:Row)=>withinRoot(p.filePath??p.file_path??'',root));
     case 'project_create': {
@@ -174,21 +167,12 @@ export async function executeExtended(c:AutomationContext):Promise<unknown> {
       if(name==='media_playlist_play'&&(!(p.items.length) || (a.index??0)>=p.items.length))throw Error('Playlist has no item at this index.');
       if(name==='media_playlist_rename')s.renamePlaylist(a.id,a.name);else if(name==='media_playlist_delete')s.deletePlaylist(a.id);else s.playPlaylist(a.id,a.index??0);return {id:a.id};
     }
-    case 'routines_list': return routineOutput(checkResult(await call('routinesList')));
     case 'memory_hubs': return (await call('memoryHubsGet')).filter((h:Row)=>withinRoot(h.path,root));
     case 'memory_graph': {const g=await call('memoryGraph');const nodes=g.nodes.filter((n:Row)=>withinRoot(n.id,root));const ids=new Set(nodes.map((n:Row)=>n.id));return {nodes,edges:g.edges.filter((e:Row)=>ids.has(e.from)&&ids.has(e.to)),metadataPartial:g.metadataPartial};}
     case 'git_diff': return checkResult(await call('gitReviewDiffs',a.path,{staged:a.staged,includeUntracked:false,maxBytes:131072,maxFiles:100}));
     case 'memory_notes': return (await call('memoryNotesGet')).filter((n:Row)=>withinRoot(n.id,root));
     case 'memory_keep': return checkResult(await call('memoryCaptureNote',a.path,a.title,a.content));
     case 'memory_recall': return checkResult(await call('memoryRecall',a.path,a.limit));
-    case 'routine_create': await routineTarget(a.draft.target);await active();return routineOutput(checkResult(await call('routinesCreate',{expectedRevision:a.expectedRevision,draft:{...a.draft,enabled:false}})));
-    case 'routine_update': case 'routine_enabled': case 'routine_delete': case 'routine_run': {
-      const list=checkResult(await call('routinesList'));const r=list.routines.find((r:Row)=>r.id===a.id);if(!r||!routineInScope(r))throw Error('Routine is not in this project.');
-      if(a.expectedRevision!==list.revision)throw Error('Routines changed; read the current list.');
-      if(name==='routine_update')await routineTarget(a.update.target);else if(name==='routine_run'||a.enabled)await routineTarget(r.target);
-      await active();const method={routine_update:'routinesUpdate',routine_enabled:'routinesSetEnabled',routine_delete:'routinesDelete',routine_run:'routinesRunNow'}[name]!;
-      return routineOutput(checkResult(await call(method,{...a,requestId:`automation:${job.sessionId}:${job.requestId}`})));
-    }
     case 'swarm_goal': {const s=swarm();await swarmController.rebrief(s.workspaceId,a.goal);if(useSwarmStore.getState().swarms[s.workspaceId]?.goal!==a.goal.trim())throw Error('Goal was not updated.');return safeSwarm(useSwarmStore.getState().swarms[s.workspaceId]);}
     case 'swarm_agent_add': {const s=swarm();const config={...a.agent,autoApprove:false,launchMode:'normal' as const};validateModel(config,await useCliCapsStore.getState().ensureLoaded(config.agentType,30000,{final:true}));await active();const id=requireValue(await swarmController.addAgent(s.workspaceId,config,{signal}),'Agent was not added.');signal.throwIfAborted();return {agentId:id};}
     case 'swarm_agent_update': {const s=swarm(),agent=s.agents.find(t=>t.id===a.agentId);if(!agent)throw Error('Unknown agent.');const config={...agent,...a.settings};validateModel(config,await useCliCapsStore.getState().ensureLoaded(agent.agentType,30000,{final:true}));await active();swarmController.updateAgent(s.workspaceId,agent.id,a.settings);return {updated:agent.id,appliesOnNextLaunch:true};}

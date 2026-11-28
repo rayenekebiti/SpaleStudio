@@ -37,7 +37,6 @@ const AREA_DETAILS:Record<string,{label:string;scope:string;detail:string}>={
   browser:{label:'Browser',scope:'Current browser workspace',detail:'Supported tab and navigation information from the current browser workspace, including page addresses.'},
   media:{label:'Media',scope:'App-wide library and playback',detail:'Supported media library, playlist and playback metadata across projects.'},
   runner:{label:'Build and run',scope:'Approved project',detail:'Supported build targets, reviewed launch plans and current run-task state in the approved project.'},
-  routines:{label:'Routines',scope:'Approved project targets',detail:'Saved routine definitions and run state whose Space or Swarm target is inside the approved project.'},
   layout:{label:'Window layout',scope:'Reviewed project workspace owners',detail:'Panel, window and workspace ownership metadata. Closing or transferring panels requires exact review and preserves unsaved work.'},
 };
 const areaLabel=(domain:string)=>AREA_DETAILS[domain]?.label??domain;

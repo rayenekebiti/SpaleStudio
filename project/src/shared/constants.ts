@@ -536,7 +536,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   performance: { ...DEFAULT_RESOURCE_SETTINGS },
 
-  privacy: { localDiagnostics: false },
   chat: { folder: '' },
 
   gameMode: {

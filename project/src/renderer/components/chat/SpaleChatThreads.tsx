@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmChatDeletion } from '../../stores/chat-delete-confirmation-store';
 import { chatDefaultConfig, chatProviderLabel, sortedChatThreads, useChatStore } from '../../stores/chat-store';
-import { botThreadIds, useBots } from '../../lib/bots/bots';
 import { useProjectStore } from '../../stores/project-store';
 import { useToastStore } from '../../stores/toast-store';
 import { deleteCapturedChats } from '../../lib/bulk-chat-delete';
@@ -56,16 +55,14 @@ export const SpaleChatThreads: React.FC<{ children: React.ReactNode }> = ({ chil
     focusComposer();
   }, [focusComposer]);
 
-  const bots = useBots(s => s.bots);
-  const hidden = useBots(s => s.hidden);
-  const rows = useMemo<ThreadRow[]>(() => Object.values(threads).filter(thread => !botThreadIds(bots, hidden).has(thread.id)).map(thread => {
+  const rows = useMemo<ThreadRow[]>(() => Object.values(threads).map(thread => {
     const active = thread.status === 'running' || thread.status === 'waiting';
     const isUnseen = thread.id in unseen && !active;
     return {
       id: thread.id, title: thread.title, provider: thread.provider, cwd: thread.cwd, updatedAt: thread.updatedAt,
       pill: threadPill(thread, isUnseen), pinned: thread.id in pinned, unread: isUnseen,
     };
-  }), [threads, pinned, unseen, bots, hidden]);
+  }), [threads, pinned, unseen]);
   const providerLabel = useCallback((provider: string) => chatProviderLabel(providers, provider), [providers]);
 
   const openThread = useCallback((id: string) => { openSpaleChat(id); settle(); }, [settle]);

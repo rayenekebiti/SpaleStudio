@@ -64,8 +64,6 @@
     "check:chat-deck": "tsx scripts/check-chat-deck.ts",
     "check:group-chat": "tsx scripts/check-group-chat.ts",
     "check:group-chat-browser": "node scripts/check-group-chat-browser.cjs",
-    "check:bots": "tsx scripts/check-bots.ts",
-    "check:bots-browser": "node scripts/check-bots-browser.cjs",
     "check:chat-deck-browser": "node scripts/check-chat-deck-browser.cjs",
     "check:chat-deck-dock-browser": "node scripts/check-chat-deck-dock-browser.cjs",
     "check:chat-threads": "tsx scripts/check-chat-threads.ts",
@@ -122,9 +120,6 @@
     "check:skills-shelves": "tsx scripts/check-skills-shelves.ts",
     "check:dashboard": "tsx scripts/check-dashboard.ts",
     "check:plugins": "tsx scripts/check-plugins.ts && tsx scripts/check-plugin-configuration.ts",
-    "check:cadence": "tsx scripts/check-cadence.ts",
-    "check:routine-agents": "tsx src/renderer/components/routines/agenda.test.ts && tsx src/renderer/components/routines/run-signal.test.ts && tsx src/renderer/components/routines/buds.test.ts",
-    "check:routine-agents-browser": "node scripts/check-routine-agents-browser.cjs",
     "check:browser-bridge": "node scripts/check-browser-bridge.mjs",
     "check:browser-crew": "node scripts/check-browser-crew.mjs",
     "check:browser-build": "node scripts/check-browser-build.mjs",
@@ -191,8 +186,7 @@
     "check:automation-owner-browser": "node scripts/check-automation-owner-views-browser.cjs",
     "check:automation-workflows": "tsx scripts/check-automation-pair-interjection.ts && node scripts/check-automation-pair-browser.cjs && node scripts/check-automation-terminal-transfer.cjs && node scripts/check-automation-teleport.cjs && node scripts/check-automation-android-avds.cjs && node scripts/check-automation-mcp.cjs && node scripts/check-automation-host-settings.cjs && node scripts/check-automation-android-wifi.cjs && node scripts/check-automation-android-install.cjs && tsx scripts/check-automation-chat-folder.ts && node scripts/check-automation-cli-install.cjs && node scripts/check-automation-android-signing.cjs && node scripts/check-automation-android-aab-signing.cjs && node scripts/check-automation-mcp-probe.cjs && node scripts/check-automation-admin-console.cjs && tsx scripts/check-automation-terminal-insert.ts && node scripts/sync-automation-builtin-skills.cjs && node scripts/check-automation-provider-settings.cjs",
     "check:swarm-refusal-facts": "tsx scripts/check-swarm-refusal-facts.ts",
-    "check:swarm-launch-failure": "tsx scripts/check-swarm-launch-failure.ts",
-    "check:launch-metrics": "tsx scripts/check-launch-metrics.ts"
+    "check:swarm-launch-failure": "tsx scripts/check-swarm-launch-failure.ts"
   },
   "dependencies": {
     "dompurify": "^3.4.5"

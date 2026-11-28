@@ -53,7 +53,7 @@ async function main() {
   const TOOL_TAB: Record<string, string> = {
     swarm: 'dock_spale_swarm', chat: 'dock_spale_chat', board: 'dock_spale_board', memory: 'dock_spale_memory',
     skills: 'dock_spale_skills', emulator: 'dock_android_preview',
-    dashboard: 'dock_spale_dashboard', routines: 'dock_spale_routines', plugins: 'dock_spale_plugins',
+    dashboard: 'dock_spale_dashboard', plugins: 'dock_spale_plugins',
   };
   const TOOL_OF_TAB = Object.fromEntries(Object.entries(TOOL_TAB).map(([k, v]) => [v, k]));
   const ports: Record<string, object> = {
@@ -167,7 +167,7 @@ async function main() {
     state.open = null; state.stage = { name: 'draft', step: 'layout', mode: 'create' };
     check('the SpaleSpace wizard on screen lights Space, whatever the dock holds', at('dock_spale_chat') === 'space');
     state.stage = null;
-    check('a destination outranks the wizard', (state.open = 'routines', at(null)) === null);
+    check('a destination outranks the wizard', (state.open = 'plugins', at(null)) === null);
     state.open = null;
 
     check('the chat tab in front lights Chat', at('dock_spale_chat') === 'chat');

@@ -1,5 +1,4 @@
 import { beginChatPreferenceChange, preferredChatConfig, rememberChatPreferences } from '../lib/chat-preferences';
-import { outgoingText } from '../lib/chat-outgoing';
 import { create } from 'zustand';
 import type {
   ChatAttachment, ChatEvent, ChatItem, ChatOp, ChatPermissionMode, ChatProviderCapabilities, ChatThread, ChatThreadConfig, ChatThreadSummary, ChatUsage,
@@ -412,7 +411,7 @@ export const useChatStore = create<ChatState>()((rawSet, get) => {
   },
 
   send: async (id, text) => {
-    const message = outgoingText(id, text);
+    const message = text;
     const state = get();
     const thread = state.threads[id];
     const attachments = state.attachments[id] ?? [];

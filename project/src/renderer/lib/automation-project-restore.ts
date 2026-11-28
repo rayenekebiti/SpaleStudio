@@ -18,10 +18,9 @@ export async function assertIdleProject(c:Pick<AutomationContext,'call'>){
   if(android.isBuildRunning||android.stoppingEmulator||Object.keys(android.avdLaunchIds).length||Object.values(android.emulatorOwnerStates).some(owner=>owner.emulatorBoot&&['starting','booting','ready'].includes(owner.emulatorBoot.status)))throw Error('Stop and close owned emulator work explicitly before switching projects.');
   if(useTerminalStore.getState().sessions.length)throw Error('Close every terminal explicitly before switching projects, including parked Spaces.');
   if(useProjectStore.getState().isDirty||useFileExplorerStore.getState().hasUnsavedFiles())throw Error('Save project changes and dirty editor buffers before switching.');
-  const [terminals,resources,routines]=await Promise.all([c.call('terminalList'),c.call('resourceSnapshot'),c.call('routinesList')]);
+  const [terminals,resources]=await Promise.all([c.call('terminalList'),c.call('resourceSnapshot')]);
   if(!Array.isArray(terminals)||terminals.length)throw Error('Native terminals still exist; close them explicitly before switching.');
   if(!resources||!Array.isArray(resources.queue)||resources.queue.length)throw Error('Wait for or explicitly cancel queued resource work before switching.');
-  if(!Array.isArray(routines?.snapshot?.routines)||routines.snapshot.routines.some((routine:{pendingRunId?:string|null})=>routine.pendingRunId))throw Error('Wait for pending routine runs to finish before switching projects.');
 }
 export async function executeProjectRestore(c:AutomationContext):Promise<unknown>{
   await c.active();const snapshot=await prepareRestoreViews(c,await c.call('automationNativeExecute',c.job.sessionId,c.job.requestId));

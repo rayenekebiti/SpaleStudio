@@ -135,8 +135,8 @@ async function shot(name) { await delay(200); const r = await client.call('Page.
   const noteLines = '(()=>{const g=document.createRange();g.selectNodeContents(document.querySelector(".agent-secret-note span"));return new Set([...g.getClientRects()].map(r=>Math.round(r.top))).size})()';
   const noteFits = `${noteLines}===3&&(()=>{const f=document.querySelector(".agent-secret-card>footer").getBoundingClientRect(),n=document.querySelector(".agent-secret-note span").getBoundingClientRect();return f.height<=82&&n.top-f.top>=14})()`;
   await check('the note keeps to three lines with air above it', noteFits);
-  await until('document.querySelector(".agent-secret-disc img")?.naturalWidth>0');
-  await check('Postie is on a round panel in its own colour, and moves', '(()=>{const d=document.querySelector(".agent-secret-disc"),i=d.querySelector("img"),s=getComputedStyle(d),c=document.querySelector(".agent-secret-card");return i.dataset.bud==="postie"&&i.alt===""&&/postie[^/]*\\.webp/.test(i.src)&&d.offsetWidth===64&&d.offsetHeight===64&&s.borderRadius==="50%"&&getComputedStyle(c).getPropertyValue("--tone").trim().toLowerCase()==="#ffb26b"&&s.backgroundColor!==getComputedStyle(c).backgroundColor})()');
+  await until('!!document.querySelector(".agent-secret-disc svg")');
+  await check('a key mark is on a round panel in its own colour', '(()=>{const d=document.querySelector(".agent-secret-disc"),s=getComputedStyle(d),c=document.querySelector(".agent-secret-card");return !!d.querySelector("svg.agent-secret-icon")&&d.offsetWidth===64&&d.offsetHeight===64&&s.borderRadius==="50%"&&getComputedStyle(c).getPropertyValue("--tone").trim().toLowerCase()==="#ffb26b"&&s.backgroundColor!==getComputedStyle(c).backgroundColor})()');
   await check('the countdown reads what is left, beside the close button', '(()=>{const t=document.querySelector(".agent-secret-left"),a=t.getBoundingClientRect(),x=document.querySelector(".agent-secret-close").getBoundingClientRect();return /^(9:[0-5]\\d|10:00)$/.test(t.innerText)&&t.getAttribute("role")==="timer"&&/^Closes at /.test(t.getAttribute("aria-label"))&&a.right<=x.left&&x.left-a.right<=8&&a.top>=x.top&&a.bottom<=x.bottom})()');
   await settled();
   const tickFrom = await client.eval('(()=>{window.moved=[];window.watch=new MutationObserver(l=>l.forEach(m=>moved.push((m.target.nodeType===3?m.target.parentElement:m.target).className)));watch.observe(document.querySelector(".agent-secret-card"),{subtree:true,childList:true,characterData:true,attributes:true});return document.querySelector(".agent-secret-left").innerText})()');
@@ -723,7 +723,7 @@ async function shot(name) { await delay(200); const r = await client.call('Page.
   await check('nor does a queue', noScroll);
   await settled();
   await client.eval('f.requests=[];f.saved=[];f.emit()'); await until('!document.querySelector(".agent-secret-card")');
-  const inside = '(()=>{const c=document.querySelector(".agent-secret-card"),r=c.getBoundingClientRect();return c.scrollWidth<=c.clientWidth&&c.querySelector(".agent-secret-scroll").scrollWidth<=c.querySelector(".agent-secret-scroll").clientWidth&&r.top>=0&&r.bottom<=innerHeight&&[...c.querySelectorAll("*")].every(e=>{const b=e.getBoundingClientRect();return b.width===0||e.classList.contains("agent-secret-bud")||e.closest(".agent-secret-keep input")||(b.left>=r.left-0.5&&b.right<=r.right+0.5)})})()';
+  const inside = '(()=>{const c=document.querySelector(".agent-secret-card"),r=c.getBoundingClientRect();return c.scrollWidth<=c.clientWidth&&c.querySelector(".agent-secret-scroll").scrollWidth<=c.querySelector(".agent-secret-scroll").clientWidth&&r.top>=0&&r.bottom<=innerHeight&&[...c.querySelectorAll("*")].every(e=>{const b=e.getBoundingClientRect();return b.width===0||e.closest(".agent-secret-keep input")||(b.left>=r.left-0.5&&b.right<=r.right+0.5)})})()';
   const longest = { label: 'L'.repeat(80), reason: 'r'.repeat(300), agent: 'A'.repeat(120), project: 'C:\\' + 'folder\\'.repeat(140), projectName: 'p'.repeat(200), workspace: 'W'.repeat(120) };
   const rtl = { label: '\u0645\u0641\u062a\u0627\u062d \u0627\u0644\u0625\u0646\u062a\u0627\u062c \u0627\u0644\u0633\u0631\u064a key \u05de\u05e4\u05ea\u05d7 \u05d4\u05d9\u05d9\u05e6\u05d5\u05e8', reason: '\u0644\u0623\u0646 \u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0627\u0644\u0634\u0647\u0631\u064a \u0628\u062d\u0627\u062c\u0629 \u0625\u0644\u0649 \u0627\u0644\u0645\u0641\u062a\u0627\u062d '.repeat(6).trim(), agent: '\u0639\u0645\u0631', project: 'C:\\\u0645\u0634\u0631\u0648\u0639\\app', projectName: '\u0645\u0634\u0631\u0648\u0639' };
   const manyKeys = JSON.stringify(Array.from({ length: 40 }, (_, n) => ({ name: 'agentKey:k' + n, title: n % 7 ? 'key number ' + n : 'k'.repeat(120), forgettable: n % 2 === 0 })));
@@ -839,15 +839,10 @@ async function shot(name) { await delay(200); const r = await client.call('Page.
   }
   await client.eval('document.documentElement.dataset.theme="dark"');
 
-  await client.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  await client.eval('f.answers=[];f.saved=[];f.ask({id:"m1"})'); await until('document.querySelector(".agent-secret-disc img")?.naturalWidth>0');
-  await check('Postie stands still for somebody who asked for less motion', '/postie[^/]*\\.png/.test(document.querySelector(".agent-secret-disc img").src)');
-  await client.call('Emulation.setEmulatedMedia', { features: [] });
-  await client.eval('f.requests=[];f.emit()'); await until('!document.querySelector(".agent-secret-card")');
 
   await client.eval(`f.ask({id:"z",label:"<img src=x onerror=window.pwned=1>",reason:"<script>window.pwned=1</"+"script>",agent:"<b>Mia</b>",projectName:"${'x'.repeat(200)}",project:"${'x'.repeat(200)}"})`);
   await until('!!document.querySelector(".agent-secret-card")');
-  await check('what an agent wrote stays text', '(()=>{const pictures=[...document.querySelectorAll(".agent-secret-card img")];return !window.pwned&&pictures.length===1&&pictures[0].dataset.bud==="postie"&&pictures[0].closest(".agent-secret-disc")&&!document.querySelector(".agent-secret-card script,.agent-secret-card b")})()');
+  await check('what an agent wrote stays text', '(()=>{return !window.pwned&&!document.querySelector(".agent-secret-card img")&&!!document.querySelector(".agent-secret-disc svg")&&!document.querySelector(".agent-secret-card script,.agent-secret-card b")})()');
   await client.call('Emulation.setDeviceMetricsOverride', { width: 360, height: 620, deviceScaleFactor: 1, mobile: false });
   await shot('narrow');
   await check('the card fits a narrow window', '(()=>{const c=document.querySelector(".agent-secret-card"),r=c.getBoundingClientRect(),b=document.querySelector(".agent-secret-give").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&c.scrollWidth<=c.clientWidth&&b.right<=innerWidth})()');

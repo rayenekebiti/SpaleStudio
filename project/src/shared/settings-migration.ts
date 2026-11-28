@@ -30,7 +30,7 @@ export function migrateSettingsWithCleanup(raw: unknown): SettingsMigration {
   const out: Record<string, unknown> = { ...s };
   const cleanup: Record<string, unknown> = {};
 
-  for (const key of ['terminal', 'notifications', 'editor', 'agentLog', 'performance', 'privacy', 'chat'] as const) {
+  for (const key of ['terminal', 'notifications', 'editor', 'agentLog', 'performance', 'chat'] as const) {
     const persisted = s[key];
     if (persisted && typeof persisted === 'object' && !Array.isArray(persisted)) {
       out[key] = { ...(DEFAULT_SETTINGS[key] as object), ...(persisted as object) };
@@ -71,7 +71,7 @@ export function migrateSettingsWithCleanup(raw: unknown): SettingsMigration {
 
   for (const dead of [
     'safeMode', 'keepSignedIn', 'rememberLastAccount', 'appLanguage',
-    'workspaceAutoSave', 'workspaceAutoSaveIntervalMs', 'emulator', 'ai',
+    'workspaceAutoSave', 'workspaceAutoSaveIntervalMs', 'emulator', 'ai', 'privacy',
   ]) {
     if (dead in s) cleanup[dead] = undefined;
   }

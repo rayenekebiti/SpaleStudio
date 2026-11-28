@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
-export type DestinationKind = 'dashboard' | 'routines' | 'plugins' | 'skills' | 'chat';
+export type DestinationKind = 'dashboard' | 'plugins' | 'skills' | 'chat';
 
-export const DESTINATION_KINDS: DestinationKind[] = ['dashboard', 'routines', 'plugins', 'skills', 'chat'];
+export const DESTINATION_KINDS: DestinationKind[] = ['dashboard', 'plugins', 'skills', 'chat'];
 
 export function isDestinationKind(v: unknown): v is DestinationKind {
   return typeof v === 'string' && (DESTINATION_KINDS as string[]).includes(v);

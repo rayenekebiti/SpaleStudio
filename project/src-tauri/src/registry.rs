@@ -1,7 +1,7 @@
-use windows::core::{HSTRING, PWSTR};
+use windows::core::HSTRING;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
+    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
     HKEY_LOCAL_MACHINE, KEY_READ, REG_VALUE_TYPE,
 };
 
@@ -21,24 +21,6 @@ pub fn close(key: HKEY) {
     unsafe {
         let _ = RegCloseKey(key);
     }
-}
-
-pub fn subkeys(key: HKEY) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut index = 0u32;
-    loop {
-        let mut buf = [0u16; 512];
-        let mut len = buf.len() as u32;
-        let result = unsafe {
-            RegEnumKeyExW(key, index, Some(PWSTR(buf.as_mut_ptr())), &mut len, None, None, None, None)
-        };
-        if result != ERROR_SUCCESS {
-            break;
-        }
-        out.push(String::from_utf16_lossy(&buf[..len as usize]));
-        index += 1;
-    }
-    out
 }
 
 pub fn string_value(key: HKEY, name: &str) -> Option<String> {

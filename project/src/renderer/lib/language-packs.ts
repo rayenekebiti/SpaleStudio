@@ -15,7 +15,6 @@ void registerMessages(async (code) => coreByCode.get(code)?.());
 
 registerStyleText({
   '--i18n-drop-skill': 'Drop to paste the skill',
-  '--i18n-new-bud': 'New Bud',
   '--i18n-swarm-sets': 'The swarm sets this',
   '--i18n-own-tile': 'Let go: a tile of its own',
 });

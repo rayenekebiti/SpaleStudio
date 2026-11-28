@@ -131,7 +131,6 @@ mod chat_runtime;
 mod chat_store;
 mod gui_input;
 mod provider_history;
-mod routines;
 mod runner;
 mod schema;
 mod secrets;
@@ -616,7 +615,7 @@ fn bridge_sync(
         "automationTerminalInsertPlan" | "automationTerminalInsertBind" | "automationTerminalInsertRelease" | "terminalInsertOwnerEnded" |
         "automationExportNote" | "automationMemoryLayoutRead" | "automationMemoryLayoutSave" | "automationDeleteSkillDraft" | "automationProjectSnapshot" | "automationProjectRename" | "automationProjectSaveAs" | "automationCheckPaths" |
         "automationReportsCrashRead" | "automationReportsCrashSave" | "automationReportsCrashDismiss" |
-        "automationMetadataTrust" | "automationMetadataProviderKeys" | "automationMetadataMcp" | "automationReportsTechnicalExport" => {
+        "automationMetadataTrust" | "automationMetadataProviderKeys" | "automationMetadataMcp" => {
             if window.label() != "main" { return Err("Automation controls belong to the main app document".into()); }
             let result = match method.as_str() {
                 "wslPlanRead" => automation_wsl::read_plan(S(0))?,
@@ -661,7 +660,6 @@ fn bridge_sync(
                 "automationMetadataTrust" => automation_metadata::trusted_folders(A(0).as_u64().ok_or("Invalid trust offset")?,A(1).as_u64().ok_or("Invalid trust limit")?)?,
                 "automationMetadataProviderKeys" => automation_metadata::provider_keys(),
                 "automationMetadataMcp" => mcp::automation_server_metadata(),
-                "automationReportsTechnicalExport" => automation_metadata::export_technical_history(S(0),S(1))?,
                 _ => automation::complete(S(0), S(1), B(2), A(3).clone())?,
             };
             if matches!(method.as_str(), "automationEnable" | "automationDisable") {
@@ -2476,13 +2474,6 @@ fn bridge_sync(
         "memoryDistillNow" => memdistill::memory_distill_now(S(0).to_string())?,
         "memoryDistillStatus" => memdistill::memory_distill_status()?,
 
-        "routinesList" => routines::list(),
-        "routinesCreate" => routines::create(A(0)),
-        "routinesUpdate" => routines::update(A(0)),
-        "routinesSetEnabled" => routines::set_enabled(A(0)),
-        "routinesRunNow" => routines::run_now(A(0)),
-        "routinesDelete" => routines::delete(A(0)),
-        "routineNoteResult" => routines::note_result(A(0)),
 
         _ => {
             let _ = args;
@@ -2863,12 +2854,6 @@ fn main() {
                 let events = app.state::<Arc<Events>>().inner().clone();
                 memchange::set_emitter(move |name, payload| events.emit(name, payload));
                 memchange::start_tailer();
-            }
-
-            {
-                let events = app.state::<Arc<Events>>().inner().clone();
-                routines::set_emitter(move |name, payload| events.emit(name, payload));
-                routines::start();
             }
 
             if let Err(error) = hooks::start_addon_status_service() {

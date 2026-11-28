@@ -3,7 +3,7 @@ import React from 'react';
 
 export type MarkKind =
   | 'code' | 'space' | 'swarm' | 'chat' | 'board' | 'memory' | 'emulator' | 'home'
-  | 'skills' | 'dashboard' | 'routines' | 'plugins';
+  | 'skills' | 'dashboard' | 'plugins';
 
 const BODY: Record<MarkKind, React.ReactNode> = {
   code: (
@@ -74,13 +74,6 @@ const BODY: Record<MarkKind, React.ReactNode> = {
       <rect x="13.5" y="16.5" width="7.5" height="4" rx="1.8" fill="currentColor" stroke="none" />
     </>
   ),
-  routines: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 12 L12 7.2" />
-      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-    </>
-  ),
   plugins: (
     <>
       <rect x="8.5" y="2.9" width="1.9" height="4.6" rx="0.95" fill="currentColor" stroke="none" />
@@ -111,6 +104,5 @@ export const Mark: Record<MarkKind, React.ReactNode> = {
   home: <KindMark kind="home" />,
   skills: <KindMark kind="skills" />,
   dashboard: <KindMark kind="dashboard" />,
-  routines: <KindMark kind="routines" />,
   plugins: <KindMark kind="plugins" />,
 };

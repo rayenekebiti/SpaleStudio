@@ -260,30 +260,12 @@ function launch(file: Record<string, unknown>) {
 
 {
   const r = load({ theme: 'dark' });
-  check('a file from before the switch has the local history off (opt-in)', r.privacy?.localDiagnostics === false, r.privacy);
-}
-
-{
-  const r = load({ privacy: { localDiagnostics: true } });
-  check('an explicit opt-in survives the load', r.privacy?.localDiagnostics === true, r.privacy);
-}
-
-{
-  const r = load({ privacy: {} });
-  check('an empty privacy sub-tree fills from defaults (off)', r.privacy?.localDiagnostics === false, r.privacy);
+  check('a fresh file has no privacy settings at all', !('privacy' in r), r);
 }
 
 {
   const { cleanup } = migrateSettingsWithCleanup({ privacy: { localDiagnostics: true } });
-  check('privacy needs no cleanup patch', cleanup === null, cleanup);
-  const once = migrateSettings({ privacy: { localDiagnostics: true } });
-  check('privacy migration is idempotent', JSON.stringify(once) === JSON.stringify(migrateSettings(once)), once);
-}
-
-{
-  const onDisk = { ...DEFAULT_SETTINGS, theme: 'light' as const };
-  const r = mergeSettings(onDisk, { privacy: { localDiagnostics: true } });
-  check('the toggle patch lands and leaves neighbours alone', r.privacy?.localDiagnostics === true && r.theme === 'light', { privacy: r.privacy, theme: r.theme });
+  check('an old privacy sub-tree is removed from the file', !!cleanup && 'privacy' in cleanup && cleanup.privacy === undefined, cleanup);
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

@@ -6,7 +6,6 @@ import { ContextMenu } from '../common/ContextMenu';
 import { KindMark } from '../layout/home-marks';
 import { OpenMark, openMarkKind } from '../layout/open-marks';
 import { api, chatDefaultConfig, chatProviderLabel, sortedChatThreads, useChatStore } from '../../stores/chat-store';
-import { botThreadIds, useBots } from '../../lib/bots/bots';
 import { useFileExplorerStore } from '../../stores/file-explorer-store';
 import { useToastStore } from '../../stores/toast-store';
 import { openSpaleChat } from '../../lib/open-spale-chat';
@@ -36,9 +35,7 @@ export const SidebarChats: React.FC<{ collapsed: boolean }> = ({ collapsed }) =>
   const providers = useChatStore(s => s.providers);
   const rootPath = useFileExplorerStore(s => s.rootPath);
   const unseen = useThreadMarks(s => s.unseen);
-  const bots = useBots(s => s.bots);
-  const hidden = useBots(s => s.hidden);
-  const rows = useMemo(() => { const theirs = botThreadIds(bots, hidden); return sortedChatThreads(threads).filter(thread => !theirs.has(thread.id)); }, [threads, bots, hidden]);
+  const rows = useMemo(() => sortedChatThreads(threads), [threads]);
   const active = useMemo(() => rows.filter(isActive).length, [rows]);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -93,10 +90,9 @@ export const SidebarChats: React.FC<{ collapsed: boolean }> = ({ collapsed }) =>
     const releaseProject = useProjectStore.subscribe(observe);
     const isCurrent = () => !changed && deletionScope() === scope;
     try {
-      const theirs = botThreadIds(useBots.getState().bots);
       const targets = thread ? [{ id: thread.id }] : (await captureChatDeletionTargets(
         before => api('list', { limit: 200, ...(before ? { before } : {}) }), isCurrent,
-      )).filter(target => !theirs.has(target.id));
+      ));
       const result = await deleteCapturedChats(targets, {
         isCurrent,
         confirm: count => confirmChatDeletion(

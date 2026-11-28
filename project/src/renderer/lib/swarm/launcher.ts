@@ -21,7 +21,7 @@ import type { AgentChoices, BuiltCommand } from './command';
 import { useCliCapsStore } from '../../stores/cli-caps-store';
 import { reportDiagnostic } from '../../stores/diagnostic-report-store';
 import { swarmRefusalFacts } from './refusal-facts';
-import { startLaunchTimer, carryLaunch, launchCarried, enumIndex, CLI_KINDS, CLI_SOURCES, launchShellKind, LAUNCH_PHASES, type LaunchTimer } from '../launch-metrics';
+import { startLaunchTimer, carryLaunch, launchCarried, LAUNCH_PHASES, type LaunchTimer } from '../launch-timer';
 import { launchLog } from './launch-log';
 import { useTerminalStore } from '../../stores/terminal-store';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -352,7 +352,6 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     : effectiveSwarmMode(input.config))) as SwarmAgentConfig);
   const cli = AGENT_CLI_BY_ID[config.agentType];
   if (!cli) throw new SwarmSpawnError(`Unknown agent CLI: ${config.agentType}`);
-  lt.env.cliKind = enumIndex(CLI_KINDS, config.agentType); lt.env.resume = input.resume ? 1 : 0;
   if(config.wslPlanId)return spawnReviewedWsl(input,config);
   const paths = swarmPaths(rootPath, scopeId);
   let continuation: Awaited<ReturnType<typeof resolveSwarmHistory>> | undefined;
@@ -394,7 +393,6 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   }, input.reviewedAutomation);
   const resourceProfile = resolution ? buildResourceProfile(config.agentType, resolution, cwd,
     JSON.stringify({model:config.model ?? '',effort:config.effort ?? '',serviceTier:config.serviceTier ?? '',launchMode:config.launchMode,autoApprove:config.autoApprove,approvalMode:config.approvalMode ?? ''})) : undefined;
-  lt.env.cliSource = resolution ? enumIndex(CLI_SOURCES, resolution.source ?? 'other') : 0;
   launchLog(config.label, lt.totalMs, resolution ? `cli ${resolution.resolvedFrom || resolution.file}${resolution.source ? ' via ' + resolution.source : ''}${resolution.version ? ' v' + resolution.version : ''}` : 'cli not resolved natively; the shell will look it up');
   input.signal?.throwIfAborted();
   lt.to('hooks');
@@ -429,7 +427,6 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     : shells.find(s => s.isDefault) ?? shells[0];
   if (!selectedShell) throw new SwarmSpawnError('The configured shell is unavailable. Select an installed shell before launching this agent.', false, false);
   const shellType = detectShellType(selectedShell.path);
-  lt.env.shellKind = launchShellKind(shellType);
   launchLog(config.label, lt.totalMs, `shell ${selectedShell.path} (${shellType})`);
   if(input.reviewedAutomation&&shellType==='wsl')throw new SwarmSpawnError('Request an explicitly approved wsl_provider_plan and select its wslPlanId before launching through WSL.',false,false);
   const witnessedLaunch = shellType !== 'wsl';
@@ -442,7 +439,6 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   const env = agentEnv(config, paths.bin, scopeId);
   const executablePath = witnessedLaunch ? resolution?.resolvedFrom : undefined;
   const managedUpdates = witnessedLaunch && resolution?.managedUpdates === true;
-  lt.env.managedUpdates = managedUpdates ? 1 : 0;
   const cliVersion = witnessedLaunch ? resolution?.version : undefined;
   const cut = executablePath ? Math.max(executablePath.lastIndexOf('\\'), executablePath.lastIndexOf('/')) : -1;
   const cliDir = cut > 0 ? executablePath!.slice(0, /^[A-Za-z]:$/.test(executablePath!.slice(0, cut)) ? cut + 1 : cut) : undefined;
@@ -492,7 +488,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   const priority = input.interactive || config.role === 'coordinator' ? ('interactive' as const) : ('swarm' as const);
   const request = {id:requestId,owner,provider:config.agentType,priority,profile:resourceProfile,...(launchWitness ? {launchWitness} : {})};
   let ticket;
-  const onQueued = (reason: string) => { lt.round(); launchLog(config.label, lt.totalMs, `queued: ${reason}`); input.onQueued?.(reason); };
+  const onQueued = (reason: string) => { launchLog(config.label, lt.totalMs, `queued: ${reason}`); input.onQueued?.(reason); };
   lt.to('admission');
   try {
     ticket = await awaitResourceAdmission(request,input.signal,onQueued);
@@ -641,11 +637,9 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   }
 }
 
-export async function spawnSwarmAgentWithRetry(input: SpawnInput & { awaitVerification?: boolean }): Promise<SpawnResult & { attempts: number; launchAllMs: number; launchRequeues: number }> {
+export async function spawnSwarmAgentWithRetry(input: SpawnInput & { awaitVerification?: boolean }): Promise<SpawnResult & { attempts: number }> {
   let last: unknown;
-  const began = performance.now();
-  let requeues = 0;
-  const carry = (e: unknown, attempts: number) => carryLaunch(e, { attempts, allMs: performance.now() - began, requeues });
+  const carry = (e: unknown, attempts: number) => carryLaunch(e, { attempts });
   for (let attempt = 0; attempt < SPAWN_ATTEMPTS; attempt++) {
     try {
       const r = await spawnSwarmAgent(input);
@@ -656,11 +650,10 @@ export async function spawnSwarmAgentWithRetry(input: SpawnInput & { awaitVerifi
           throw carryLaunch(new SwarmSpawnError(o.reason, false, o.retryable !== false), { timer: r.launchTimer });
         }
       }
-      return { ...r, attempts: attempt + 1, launchAllMs: performance.now() - began, launchRequeues: requeues };
+      return { ...r, attempts: attempt + 1 };
     } catch (e) {
       if (input.signal?.aborted) throw e;
       if (e instanceof SwarmSpawnError && e.message.startsWith('RESOURCE_QUEUED:')) {
-        requeues++;
         input.onQueued?.(e.message.slice('RESOURCE_QUEUED:'.length));
         attempt -= 1;
         await sleep(1000);

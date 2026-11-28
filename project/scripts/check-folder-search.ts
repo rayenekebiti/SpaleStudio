@@ -76,8 +76,8 @@ async function main() {
       SKIPPED_FOLDERS.every((n) => !shouldEnterFolder(n, 'x')));
     check('and the names are matched however they are cased', !shouldEnterFolder('NODE_MODULES', 'x'));
     check('a dot-folder is skipped', !shouldEnterFolder('.cache', 'spale'));
-    check('unless the query itself starts with a dot', shouldEnterFolder('.cache', '.spalecontest'));
-    check('but a dot query does not reopen the named ones', !shouldEnterFolder('.git', '.spalecontest'));
+    check('unless the query itself starts with a dot', shouldEnterFolder('.cache', '.spale'));
+    check('but a dot query does not reopen the named ones', !shouldEnterFolder('.git', '.spale'));
     check('an ordinary folder is always walked into', shouldEnterFolder('examples', 'spale'));
   }
 

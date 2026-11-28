@@ -344,7 +344,7 @@ mod tests {
         std::fs::create_dir_all(&fixture).unwrap();
         for phase in ["write","read"] {
             if phase=="read" {
-                let root=fixture.join("roaming/spalestudio-contest");
+                let root=fixture.join("roaming/spalestudio");
                 for cache in ["Code Cache","GPUCache","Local Storage"] {
                     let dir=root.join(cache);
                     assert!(dir.starts_with(&fixture));

@@ -14312,7 +14312,7 @@
       "name": "memory_hub_setup_plan",
       "domain": "memory",
       "effect": "read",
-      "description": "Read the immutable metadata/revision plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalecontestmemory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
+      "description": "Read the immutable metadata/revision plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalememory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -14336,7 +14336,7 @@
       "name": "memory_hub_setup",
       "domain": "memory",
       "effect": "mutate",
-      "description": "Always native approval and exact expectedRevision from the corresponding plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalecontestmemory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
+      "description": "Always native approval and exact expectedRevision from the corresponding plan. Plan or create a NEW Memory hub at the exact granted project or fixed user SpaleMemory folder. Refuses every existing .spalememory hub; uses the app standard Memory index/Raw/Wiki/Output seed with create-only files, pending-marker app publication after all files are verified and existing registry transaction. May create only the fixed SpaleMemory leaf beneath the user profile; an interrupted new copy remains inactive behind its root publication marker and recovery instructions are reported. Registering makes it visible to normal app Memory/background behavior, without granting folder trust or broader client content/path access.",
       "inputSchema": {
         "type": "object",
         "properties": {

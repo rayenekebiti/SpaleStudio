@@ -9,7 +9,7 @@ async function main() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'spale-knowledge-check-'));
   const scope = '0123456789abcd';
   const p = swarmPaths(root, scope);
-  const temp = path.join(root, '.spalecontest', '.tmp-knowledge');
+  const temp = path.join(root, '.spale', '.tmp-knowledge');
   const writes: string[] = [], removals: string[] = [];
   let failWrite = '', failCopy = false, changeAfterManifest: string | null = null;
   const allowed = (name: string) => { const full = path.resolve(name); assert.ok(full.startsWith(root + path.sep), full); return full; };

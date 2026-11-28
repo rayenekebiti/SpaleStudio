@@ -1343,15 +1343,15 @@ mod tests {
         let dir = scratch("mcp");
         std::fs::write(
             dir.join(".mcp.json"),
-            r#"{"mcpServers":{"their-browser":{"command":"node","args":["x.js"]},"spalecontest-memory":{"type":"stdio","command":"C:\\Spale\\spale-shell.exe","args":["--mcp-memory","--cwd","D:\\projects\\demo","--agent","claude-code"]}},"other":1}"#,
+            r#"{"mcpServers":{"their-browser":{"command":"node","args":["x.js"]},"spale-memory":{"type":"stdio","command":"C:\\Spale\\spale-shell.exe","args":["--mcp-memory","--cwd","D:\\projects\\demo","--agent","claude-code"]}},"other":1}"#,
         )
         .unwrap();
         let v: Value = serde_json::from_str(&mcp_config(&dir)).unwrap();
         let servers = v["mcpServers"].as_object().unwrap();
         assert_eq!(servers.len(), 1, "{v}");
-        assert_eq!(v["mcpServers"]["spalecontest-memory"]["type"], "stdio");
-        assert_eq!(v["mcpServers"]["spalecontest-memory"]["command"], "C:\\Spale\\spale-shell.exe");
-        assert_eq!(v["mcpServers"]["spalecontest-memory"]["args"][4], "claude-code");
+        assert_eq!(v["mcpServers"]["spale-memory"]["type"], "stdio");
+        assert_eq!(v["mcpServers"]["spale-memory"]["command"], "C:\\Spale\\spale-shell.exe");
+        assert_eq!(v["mcpServers"]["spale-memory"]["args"][4], "claude-code");
         std::fs::write(dir.join(".mcp.json"), "not json").unwrap();
         assert_eq!(serde_json::from_str::<Value>(&mcp_config(&dir)).unwrap(), json!({ "mcpServers": {} }));
         remove_scratch(dir);
@@ -1367,7 +1367,7 @@ mod tests {
         let dir = scratch("argv");
         std::fs::write(
             dir.join(".mcp.json"),
-            r#"{"mcpServers":{"spalecontest-memory":{"type":"stdio","command":"C:\\Spale Studio\\spale-shell.exe","args":["--mcp-memory","--cwd","D:\\projects\\demo \"quoted\"","--agent","claude-code"]}}}"#,
+            r#"{"mcpServers":{"spale-memory":{"type":"stdio","command":"C:\\Spale Studio\\spale-shell.exe","args":["--mcp-memory","--cwd","D:\\projects\\demo \"quoted\"","--agent","claude-code"]}}}"#,
         )
         .unwrap();
         let mut cfg = config(ChatPermissionMode::ReadOnly, false);
@@ -1384,8 +1384,8 @@ mod tests {
         let seen: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(seen, args, "every argument reached the child unchanged");
         let mcp: Value = serde_json::from_str(&seen[seen.iter().position(|a| a == "--mcp-config").unwrap() + 1]).unwrap();
-        assert_eq!(mcp["mcpServers"]["spalecontest-memory"]["command"], "C:\\Spale Studio\\spale-shell.exe");
-        assert_eq!(mcp["mcpServers"]["spalecontest-memory"]["args"][2], "D:\\projects\\demo \"quoted\"");
+        assert_eq!(mcp["mcpServers"]["spale-memory"]["command"], "C:\\Spale Studio\\spale-shell.exe");
+        assert_eq!(mcp["mcpServers"]["spale-memory"]["args"][2], "D:\\projects\\demo \"quoted\"");
         remove_scratch(dir);
     }
 
@@ -1514,7 +1514,7 @@ mod tests {
             req("w1", "Write", json!({ "file_path": "notes.md", "content": "# Notes\nbody" })),
             req("r1", "Read", json!({ "file_path": "README.md" })),
             req("g1", "Grep", json!({ "pattern": "todo", "path": "src" })),
-            req("m1", "mcp__spalecontest-memory__memory_search", json!({ "query": "release" })),
+            req("m1", "mcp__spale-memory__memory_search", json!({ "query": "release" })),
             req("q1", "AskUserQuestion", json!({ "questions": [{ "question": "Ship it?" }] })),
             json!({ "type": "control_request", "request_id": "h1", "request": { "subtype": "hook_callback", "callback_id": "x" } }).to_string(),
         ]
@@ -1533,7 +1533,7 @@ mod tests {
         assert_eq!((cards[1].kind, cards[1].summary.as_str(), cards[1].detail.as_deref()), (ChatApprovalKind::FileChange, "Write notes.md", Some("# Notes\nbody")));
         assert_eq!((cards[2].kind, cards[2].summary.as_str()), (ChatApprovalKind::Tool, "Read README.md"));
         assert_eq!(cards[3].summary, "Search todo in src");
-        assert_eq!(cards[4].summary, "Use memory_search from spalecontest-memory");
+        assert_eq!(cards[4].summary, "Use memory_search from spale-memory");
         assert_eq!(cards[4].detail.as_deref(), Some("{\n  \"query\": \"release\"\n}"));
         assert_eq!((cards[5].kind, cards[5].summary.as_str(), cards[5].detail.as_deref()), (ChatApprovalKind::Question, "Answer a question", Some("Ship it?")));
         assert_eq!(parser.pending.len(), 6);

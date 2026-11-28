@@ -599,7 +599,7 @@ fn build_launch(plan: &Value, input: &Value) -> Result<Value, String> {
             return Err("WSL prompt accepts only its path and digest".into());
         }
         let prompt = text(&swarm["promptFile"], "path")?;
-        let parent = Path::new(root).join(".spalecontest").join("swarms").join(scope);
+        let parent = Path::new(root).join(".spale").join("swarms").join(scope);
         if Path::new(prompt)
             .parent()
             .map(|p| crate::core::real_resolve_public(&p.to_string_lossy()))
@@ -612,11 +612,11 @@ fn build_launch(plan: &Value, input: &Value) -> Result<Value, String> {
             return Err("WSL prompt escaped its exact scope or lacks a digest".into());
         }
         helper = format!(
-            "{}/.spalecontest/swarms/{scope}/bin",
+            "{}/.spale/swarms/{scope}/bin",
             text(plan, "linuxPath")?.trim_end_matches('/')
         );
         reviewed = json!({"root":root,"workspaceId":swarm["workspaceId"],"scopeId":scope,"helpersRevision":swarm["helpersRevision"]});
-        Some(format!("Read and execute the mission in .spalecontest/swarms/{scope}/{}. App-generated root references use {}. Use only the scoped sp-mail and sp-swarm helpers; Windows browser/bus hooks and automatic handoff are unavailable.",Path::new(prompt).file_name().unwrap().to_string_lossy(),text(plan,"linuxPath")?))
+        Some(format!("Read and execute the mission in .spale/swarms/{scope}/{}. App-generated root references use {}. Use only the scoped sp-mail and sp-swarm helpers; Windows browser/bus hooks and automatic handoff are unavailable.",Path::new(prompt).file_name().unwrap().to_string_lossy(),text(plan,"linuxPath")?))
     } else {
         input
             .get("prompt")
@@ -685,7 +685,7 @@ pub fn prepare_launch(input: &Value) -> Result<Value, String> {
 }
 fn validate_helper_names(root: &str, scope: &str) -> Result<(), String> {
     let bin = Path::new(root)
-        .join(".spalecontest")
+        .join(".spale")
         .join("swarms")
         .join(scope)
         .join("bin");
@@ -847,7 +847,7 @@ mod tests {
     }
     fn swarm() -> Value {
         let mut i = intent();
-        i["swarm"] = json!({"root":"D:/synthetic-wsl-fixture","workspaceId":"workspace","scopeId":"1234567890abcd","label":"Builder 1","helpersRevision":"d".repeat(64),"promptFile":{"path":"D:/synthetic-wsl-fixture/.spalecontest/swarms/1234567890abcd/prompt-Builder_1-1.md","sha256":"e".repeat(64)}});
+        i["swarm"] = json!({"root":"D:/synthetic-wsl-fixture","workspaceId":"workspace","scopeId":"1234567890abcd","label":"Builder 1","helpersRevision":"d".repeat(64),"promptFile":{"path":"D:/synthetic-wsl-fixture/.spale/swarms/1234567890abcd/prompt-Builder_1-1.md","sha256":"e".repeat(64)}});
         i
     }
     fn probe(provider: &str, help: &str) -> (Vec<u8>, Value) {
@@ -1064,7 +1064,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("spale-wsl-helper-{}", crate::core::new_uuid()));
         let scope = "1234567890abcd";
-        let bin = root.join(".spalecontest").join("swarms").join(scope).join("bin");
+        let bin = root.join(".spale").join("swarms").join(scope).join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         for name in [
             "sp-mail",

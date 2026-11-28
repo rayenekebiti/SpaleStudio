@@ -577,7 +577,7 @@ export const SwarmWizard: React.FC<SwarmWizardProps> = ({ onCreateSwarm, onCance
     const saved: string[] = [];
     if (withoutPath.length > 0) {
       if (!root) { setError('Pick the swarm folder first: that is where pasted and dropped files are kept.'); return; }
-      const tmp = joinPath(root, '.spalecontest', '.tmp-knowledge');
+      const tmp = joinPath(root, '.spale', '.tmp-knowledge');
       for (const f of withoutPath) {
         try {
           const original = basename(f.name) || 'attachment';

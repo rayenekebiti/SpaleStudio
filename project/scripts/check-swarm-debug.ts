@@ -129,7 +129,7 @@ async function runtime(development: boolean, mutatedSource?: string) {
   await tick();
   assert.equal(writes.length, 1, 'one coalesced flush, including after release opt-in on an already bound swarm');
   const log = writes[0];
-  assert.equal(log.path, '/fixture/project/.spalecontest/swarms/scope/debug.log');
+  assert.equal(log.path, '/fixture/project/.spale/swarms/scope/debug.log');
   assert.ok(!log.body.includes('SECRET_'), 'accepted-field and payload canaries are excluded from disk');
   assert.ok(!JSON.stringify(api.swarmDebugLines()).includes('SECRET_'), 'accepted-field canaries are excluded from the buffer');
   for (const marker of ['Builder 4', 'layout-task', 'permission-menu', 'admitted', 'parked', 'PostToolUse', 'StopFailure', 'Interrupt', 'SubagentStart', 'delivery-off', 'unhandledrejection', 'renderer', '"previousStatus":"idle"', '"status":"running"']) assert.ok(log.body.includes(marker), marker);

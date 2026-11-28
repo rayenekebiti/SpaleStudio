@@ -6,7 +6,7 @@ const TOOL_OPEN_RE = /\b(?:Read|Edit|Write|Update|Create|MultiEdit|NotebookEdit|
 const SHELL_RE = /\b(?:cat|head|tail|less|code|nano|vim|type|Get-Content|gc)\s+(?:-\S+\s+)*(?:["']([^"'\n]{2,1000})["']|([^\s"'|>&;]{2,300}))/g;
 const BARE_RE = /(?<![\w/\\.-])((?:[A-Za-z]:[\\/])?(?:[\w.-]+[\\/])*[\w.-]+\.(?:[a-z0-9]{1,8}))(?![\w/\\-])/gi;
 const NOT_FILE = /^(?:https?:|www\.|node_modules$|\d+(?:\.\d+)+$)/i;
-const INTERNAL_PATH_RE = /(?:^|[\\/])(?:\.spalecontestmemory|\.spalecontest|\.opencode|\.claude|\.agents|\.git|node_modules)(?:[\\/]|$)/i;
+const INTERNAL_PATH_RE = /(?:^|[\\/])(?:\.spalememory|\.spale|\.opencode|\.claude|\.agents|\.git|node_modules)(?:[\\/]|$)/i;
 const CODE_EXT = /\.(?:tsx?|jsx?|mjs|cjs|json|md|txt|rs|toml|ya?ml|css|scss|html?|py|go|java|kt|swift|c|h|cpp|hpp|cs|rb|php|sh|ps1|bat|sql|xml|svg|env|lock|gradle|properties|ini|cfg|conf|csv|log|prisma|graphql|vue|svelte|astro)$/i;
 
 export interface AgentFocusTarget {

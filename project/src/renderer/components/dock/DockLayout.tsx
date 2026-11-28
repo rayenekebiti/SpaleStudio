@@ -411,7 +411,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
       if (!await confirmRightPanelClose(`tool:${panelId}`)) return;
       if (useDockStore.getState().model !== model || model.getNodeById(panelId) !== node
         || !consumeRightPanelCloseApproval(`tool:${panelId}`)) return;
-      await useFloatingStore.getState().undockPanel(panelId, 'spalecontest-memory', node.getConfig() || {});
+      await useFloatingStore.getState().undockPanel(panelId, 'spale-memory', node.getConfig() || {});
       if (useFloatingStore.getState().isFloating(panelId)
         && useDockStore.getState().model === model && model.getNodeById(panelId) === node) {
         useDockStore.getState().removeTab(panelId);
@@ -490,7 +490,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
         onClose={() => { if (component === 'spale-swarm') void closeSwarmWorkspaceWindow(); else useDockStore.getState().removeTab(panelId); }}
         onDetach={() => {
           if (component === 'spale-swarm') { if (useSwarmPopoutStore.getState().popout) attachSwarm(); else void detachSwarm(); return; }
-          if (component === 'spalecontest-memory') { void undockMemoryTab(node); return; }
+          if (component === 'spale-memory') { void undockMemoryTab(node); return; }
           void useFloatingStore.getState().undockPanel(panelId, component, config);
           useDockStore.getState().removeTab(panelId);
         }}
@@ -536,7 +536,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
         void closeSwarmWorkspaceWindow();
         return undefined;
       }
-      if ((model.getNodeById(tabId) as TabNode | undefined)?.getComponent?.() === 'spalecontest-memory') {
+      if ((model.getNodeById(tabId) as TabNode | undefined)?.getComponent?.() === 'spale-memory') {
         void closeMemoryTab(tabId);
         return undefined;
       }
@@ -771,7 +771,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
       onClick: () => {
         setTabCtxMenu(null);
         if (component === 'spale-swarm') { void detachSwarm(); return; }
-        if (component === 'spalecontest-memory') { void undockMemoryTab(tabNode); return; }
+        if (component === 'spale-memory') { void undockMemoryTab(tabNode); return; }
         const panelId = tabNode.getId();
         const tabConfig = tabNode.getConfig() || {};
         let payload = tabConfig;
@@ -808,7 +808,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
         setTabCtxMenu(null);
         const tabId = node.getId();
         if (component === 'spale-swarm') { void closeSwarmWorkspaceWindow(); return; }
-        if (component === 'spalecontest-memory') { void closeMemoryTab(tabId); return; }
+        if (component === 'spale-memory') { void closeMemoryTab(tabId); return; }
         if (tabId.startsWith('dock_editor_')) {
           const tab = useDockStore.getState().openTabs.get(tabId);
           const filePath = tab?.filePath;

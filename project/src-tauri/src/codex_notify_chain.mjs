@@ -29,5 +29,5 @@ const run = command => new Promise(resolve => {
     timer = setTimeout(() => { try { child.kill(); } catch {} done(); }, 8000);
   } catch { done(); }
 });
-const hook = join(dirname(fileURLToPath(import.meta.url)), 'spalecontest-agent-hook.mjs');
+const hook = join(dirname(fileURLToPath(import.meta.url)), 'spale-agent-hook.mjs');
 await Promise.all([run(previous), ...(complete ? [run([process.execPath, hook, '--agent', 'codex', '--event', 'Stop'])] : [])]);

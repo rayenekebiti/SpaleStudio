@@ -1435,7 +1435,7 @@ pub(crate) fn swarm_launch_review(witness:&Value,verify_prompt:bool)->Result<Val
     if env.get("SWARM_AGENT_NAME")!=Some(&json!(label))||env.get("SPALESTUDIO_SWARM_SCOPE_ID")!=Some(&json!(scope)){return Err("Swarm environment identity differs from its recipe".into());}
     let policy=queue_launch_review(&json!({"cwd":cwd,"launch":{"file":shell,"args":[]},"env":public_env}))?["permissionPolicy"].clone();
     let paths=t["extraPath"].as_array().filter(|v|!v.is_empty()&&v.len()<=2).ok_or("Missing bounded Swarm executable paths")?;
-    let base=std::path::Path::new(root).join(".spalecontest").join("swarms").join(scope);
+    let base=std::path::Path::new(root).join(".spale").join("swarms").join(scope);
     let bin=base.join("bin").to_string_lossy().into_owned();
     let same=swarm_same_dir;
     for path in paths{if !path.as_str().is_some_and(|p|!p.contains([';','\0','\r','\n'])&&p.len()<=4096){return Err("Invalid Swarm executable path".into());}}
@@ -1507,7 +1507,7 @@ fn queue_review_with_owners(q:&Queued,root:&str,check:fn(&str,&str)->Result<(),S
     check(cwd,root)?;
     let _swarm_paths=if witness.get("swarm").is_some(){
         check(witness["swarm"]["rootPath"].as_str().ok_or("Missing Swarm root")?,root)?;
-        let wsl_bin=if witness["terminal"].get("wslLaunch").is_some(){Some(std::path::Path::new(witness["swarm"]["rootPath"].as_str().unwrap()).join(".spalecontest").join("swarms").join(witness["swarm"]["scopeId"].as_str().unwrap()).join("bin").to_string_lossy().into_owned())}else{None};
+        let wsl_bin=if witness["terminal"].get("wslLaunch").is_some(){Some(std::path::Path::new(witness["swarm"]["rootPath"].as_str().unwrap()).join(".spale").join("swarms").join(witness["swarm"]["scopeId"].as_str().unwrap()).join("bin").to_string_lossy().into_owned())}else{None};
         let bin=wsl_bin.as_deref().or_else(||witness["terminal"]["extraPath"][0].as_str()).ok_or("Missing Swarm helper path")?;
         let guards=crate::automation_browser::lock_directory(std::path::Path::new(bin))?;
         if !crate::core::contains_public(std::path::Path::new(root),&crate::core::real_resolve_public(bin)){return Err("Swarm helper path left the approved project".into());}
@@ -2999,7 +2999,7 @@ mod tests {
     fn swarm_fixture()->Value{
         json!({"terminal":{"cwd":"D:/fixture","shell":"C:/Windows/System32/cmd.exe","historyKey":"history-a","cliId":"codex","resourceProvider":"codex","resourceOwner":"swarm:one",
             "env":{"SWARM_AGENT_NAME":"Builder","SWARM_AGENT_TOKEN":"private-mail-token-not-in-review","SPALESTUDIO_SWARM_SCOPE_ID":"00112233445566","SPALESTUDIO_FAST_SHELL":"1"},
-            "extraPath":["D:/fixture/.spalecontest/swarms/00112233445566/bin"],"internalLaunchWitness":{"grant":null,"args":[]}},
+            "extraPath":["D:/fixture/.spale/swarms/00112233445566/bin"],"internalLaunchWitness":{"grant":null,"args":[]}},
             "shellCommand":"codex --ask-for-approval on-request --sandbox workspace-write",
             "swarm":{"version":1,"scopeId":"00112233445566","rootPath":"D:/fixture","label":"Builder","provider":"codex","autoApprove":false,"launchMode":"normal"}})
     }
@@ -3119,7 +3119,7 @@ mod tests {
         assert!(swarm_path_entries(&wsl).unwrap().is_empty(),"a witness without PATH entries gets none");
         w["terminal"]["extraPath"][1]=json!("npm");
         assert_eq!(swarm_launch_review(&w,false).unwrap_err(),SWARM_PATH_NOT_ABSOLUTE);
-        w["terminal"]["extraPath"][1]=json!(npm);w["terminal"]["extraPath"][0]=json!(".spalecontest/swarms/00112233445566/bin");
+        w["terminal"]["extraPath"][1]=json!(npm);w["terminal"]["extraPath"][0]=json!(".spale/swarms/00112233445566/bin");
         assert_eq!(swarm_launch_review(&w,false).unwrap_err(),SWARM_PATH_NOT_ABSOLUTE);
         let relative=std::path::absolute(r"npm\claude.cmd").unwrap();
         assert!(swarm_launch_review(&swarm_witness_for(&crate::cli_update::resolution(&relative)),false).is_ok());
@@ -3127,7 +3127,7 @@ mod tests {
     #[cfg(windows)]#[test]fn automation_swarm_review_answers_the_same_at_creation_and_at_queued_launch(){
         use sha2::{Digest,Sha256};
         let root=std::env::temp_dir().join(format!("spale-swarm-twice-{}",crate::core::new_uuid()));
-        let scope=root.join(".spalecontest").join("swarms").join("00112233445566");
+        let scope=root.join(".spale").join("swarms").join("00112233445566");
         std::fs::create_dir_all(scope.join("bin")).unwrap();
         let npm=root.join("Program Files").join("npm");std::fs::create_dir_all(&npm).unwrap();
         std::fs::write(npm.join("claude.cmd"),b"fixture").unwrap();
@@ -3175,7 +3175,7 @@ mod tests {
             assert!(base.starts_with(std::env::temp_dir())&&base.file_name().unwrap().to_string_lossy().starts_with("spale-queued-path-"));
             assert_eq!(crate::core::app_data_root(),base.join("profile"));
             let root=base.join("project");let root=root.to_string_lossy().into_owned();
-            let bin=std::path::Path::new(&root).join(".spalecontest/swarms/00112233445566/bin");
+            let bin=std::path::Path::new(&root).join(".spale/swarms/00112233445566/bin");
             assert!(crate::automation::check_path(&root,&root).is_ok());
             assert!(crate::automation::check_path(&bin.to_string_lossy(),&root).is_err(),"generic protected access stays denied");
             let mut witness=swarm_fixture();witness["terminal"]["cwd"]=json!(root);witness["swarm"]["rootPath"]=json!(root);
@@ -3188,8 +3188,8 @@ mod tests {
         }
         let base=std::env::temp_dir().join(format!("spale-queued-path-{}",crate::core::new_uuid()));
         assert!(base.starts_with(std::env::temp_dir()));
-        let root=base.join("project");let profile=base.join("profile").join("spalestudio-contest");
-        let scope=root.join(".spalecontest").join("swarms").join("00112233445566");
+        let root=base.join("project");let profile=base.join("profile").join("spalestudio");
+        let scope=root.join(".spale").join("swarms").join("00112233445566");
         std::fs::create_dir_all(scope.join("bin")).unwrap();std::fs::create_dir_all(&profile).unwrap();
         let db=profile.join("spalestudio.db");let conn=rusqlite::Connection::open(&db).unwrap();
         conn.execute_batch("CREATE TABLE trusted_folders(folder_path TEXT,user_id INTEGER)").unwrap();
@@ -3198,7 +3198,7 @@ mod tests {
             .args(["--exact","resource::tests::automation_swarm_owned_paths_with_real_project_gate","--nocapture"])
             .env(MARKER,&base).env("APPDATA",base.join("profile")).output().unwrap();
         std::fs::remove_file(db).unwrap();
-        for path in [scope.join("bin"),scope.clone(),scope.parent().unwrap().to_path_buf(),root.join(".spalecontest"),root,profile,base.join("profile"),base]{std::fs::remove_dir(path).unwrap();}
+        for path in [scope.join("bin"),scope.clone(),scope.parent().unwrap().to_path_buf(),root.join(".spale"),root,profile,base.join("profile"),base]{std::fs::remove_dir(path).unwrap();}
         assert!(output.status.success(),"isolated real gate fixture failed: {} {}",String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));
     }
 

@@ -7,10 +7,10 @@ fn read_hook_file(path:impl AsRef<std::path::Path>)->std::io::Result<String> {
     std::fs::read_to_string(path)
 }
 
-const MARKER: &str = "spalecontest-agent.mjs";
+const MARKER: &str = "spale-agent.mjs";
 
-const MARKER_HOOK: &str = "spalecontest-agent-hook.mjs";
-const CODEX_NOTIFY_CHAIN_NAME: &str = "spalecontest-codex-notify-chain.mjs";
+const MARKER_HOOK: &str = "spale-agent-hook.mjs";
+const CODEX_NOTIFY_CHAIN_NAME: &str = "spale-codex-notify-chain.mjs";
 const CODEX_NOTIFY_CHAIN: &str = include_str!(concat!(env!("OUT_DIR"), "/codex_notify_chain.mjs"));
 fn codex_notify_chain_path() -> PathBuf { crate::core::shared_dir().join(CODEX_NOTIFY_CHAIN_NAME) }
 
@@ -21,7 +21,7 @@ fn home() -> PathBuf {
 
 fn relay() -> String {
     crate::core::shared_dir()
-        .join("spalecontest-agent.mjs")
+        .join("spale-agent.mjs")
         .to_string_lossy()
         .replace('\\', "/")
 }
@@ -741,7 +741,7 @@ fn opencode_dir() -> PathBuf {
 }
 
 fn opencode_plugin() -> PathBuf {
-    opencode_dir().join("plugins").join("spalestudio-contest-notify.js")
+    opencode_dir().join("plugins").join("spalestudio-notify.js")
 }
 
 fn opencode_source() -> String {
@@ -1401,7 +1401,7 @@ mod tests {
     #[test]
     fn codex_notify_composition_legacy_shim_requires_proven_exact_bytes() {
         use super::*;
-        let legacy=include_str!("../tests/fixtures/spalecontest-agent-hook-legacy-20260912.mjs");
+        let legacy=include_str!("../tests/fixtures/spale-agent-hook-legacy-20260912.mjs");
         assert!(known_legacy_observation_script(legacy));
         assert!(!known_legacy_observation_script(&format!("{legacy}\n// custom change")));
         assert!(!known_legacy_observation_script(HOOK_SCRIPT));
@@ -1412,7 +1412,7 @@ mod tests {
         let dir=std::env::temp_dir().join(format!("spale-addon-remove-{}",crate::core::new_uuid()));
         std::fs::create_dir_all(&dir).unwrap();let path=dir.join("hooks.json");
         let custom=serde_json::json!({"type":"command","command":"custom-script"});
-        let document=serde_json::json!({"unrelated":true,"hooks":{"Stop":[{"matcher":"*","hooks":[{"type":"command","command":"node spalecontest-agent.mjs"},custom.clone()]}]}});
+        let document=serde_json::json!({"unrelated":true,"hooks":{"Stop":[{"matcher":"*","hooks":[{"type":"command","command":"node spale-agent.mjs"},custom.clone()]}]}});
         std::fs::write(&path,document.to_string()).unwrap();
         super::uninstall_json(path.clone()).unwrap();
         let after:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -1457,7 +1457,7 @@ mod tests {
         assert_eq!(doc["notify"].as_array().unwrap().len(), 6);
         std::fs::write(
             &path,
-            "notify = [\n 'node',\n 'spalecontest-agent.mjs',\n]\nmodel='preserve'\n",
+            "notify = [\n 'node',\n 'spale-agent.mjs',\n]\nmodel='preserve'\n",
         )
         .unwrap();
         install_codex_swarm_at(path.clone()).unwrap();
@@ -1513,13 +1513,13 @@ mod tests {
 
     #[test]
     fn ours_is_found_flat_and_grouped() {
-        let flat = json!({ "type": "command", "command": "node \"x/spalecontest-agent.mjs\" --agent cursor --event stop" });
+        let flat = json!({ "type": "command", "command": "node \"x/spale-agent.mjs\" --agent cursor --event stop" });
         let theirs = json!({ "type": "command", "command": "echo hi" });
         let grouped = json!({ "matcher": "", "hooks": [flat.clone()] });
         assert!(is_ours(&flat));
         assert!(!is_ours(&theirs));
         assert!(is_ours(&grouped));
-        let copilot = json!({ "type": "command", "bash": "node \"x/spalecontest-agent.mjs\" --agent copilot --event stop" });
+        let copilot = json!({ "type": "command", "bash": "node \"x/spale-agent.mjs\" --agent copilot --event stop" });
         assert!(is_ours(&copilot));
     }
 
@@ -1536,7 +1536,7 @@ mod tests {
         let root = std::env::var("CARGO_TARGET_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
-        let dir = root.join(format!("spalecontest-agenthooks-{name}-{}", std::process::id()));
+        let dir = root.join(format!("spale-agenthooks-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1544,14 +1544,14 @@ mod tests {
 
     #[test]
     fn the_shim_is_found_by_an_uninstall_that_only_knew_the_older_name() {
-        let shim = json!({ "type": "command", "command": "node \"x/spalecontest-agent-hook.mjs\" --agent codex --event SessionStart" });
+        let shim = json!({ "type": "command", "command": "node \"x/spale-agent-hook.mjs\" --agent codex --event SessionStart" });
         assert!(is_ours(&shim));
         assert!(
-            !"node \"x/spalecontest-agent-hook.mjs\"".contains(MARKER),
+            !"node \"x/spale-agent-hook.mjs\"".contains(MARKER),
             "the two names overlap after all"
         );
-        assert!(ours_cmd("node \"x/spalecontest-agent-hook.mjs\""));
-        assert!(ours_cmd("node \"x/spalecontest-agent.mjs\""));
+        assert!(ours_cmd("node \"x/spale-agent-hook.mjs\""));
+        assert!(ours_cmd("node \"x/spale-agent.mjs\""));
         assert!(!ours_cmd("node my-own-hook.mjs"));
     }
 
@@ -1806,7 +1806,7 @@ mod opencode_uninstall_tests {
     use super::*;
     #[test] fn exact_plugin_removed_but_marker_preserving_edits_and_links_are_kept() {
         let root=std::env::temp_dir().join(format!("opencode-remove-{}",crate::core::new_uuid()));std::fs::create_dir_all(&root).unwrap();
-        let file=root.join("spalestudio-contest-notify.js");let sibling=root.join("custom.js");std::fs::write(&sibling,b"user plugin").unwrap();
+        let file=root.join("spalestudio-notify.js");let sibling=root.join("custom.js");std::fs::write(&sibling,b"user plugin").unwrap();
         let expected="// SpaleStudio owned hook\nexport const plugin = 1;";
         let edited=format!("{expected}\n// user changes");std::fs::write(&file,&edited).unwrap();
         assert!(uninstall_opencode_at(&file,expected).unwrap_err().contains("differs"));assert_eq!(std::fs::read_to_string(&file).unwrap(),edited);

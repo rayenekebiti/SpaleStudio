@@ -349,7 +349,7 @@ mod tests {
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
         let dir = root.join(format!("spale-memchange-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory").join("_spale")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory").join("_spale")).unwrap();
         dir
     }
 

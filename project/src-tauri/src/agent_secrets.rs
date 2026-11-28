@@ -382,7 +382,7 @@ fn delivery_root() -> Option<PathBuf> {
     let name = if crate::core::dev_instance() { "agent-secrets-dev" } else { "agent-secrets" };
     if cfg!(windows) {
         let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?;
-        return Some(PathBuf::from(local).join("spalestudio-contest").join(name));
+        return Some(PathBuf::from(local).join("spalestudio").join(name));
     }
     Some(crate::core::user_data_path().join(name))
 }

@@ -274,7 +274,7 @@ pub fn deliver(connection: &str, message: &str, scope: &str, mail: &Value) -> Va
     }
     let mail = m.mail.as_ref().unwrap().to_string();
     let base = std::path::Path::new(&target.root_path)
-        .join(".spalecontest")
+        .join(".spale")
         .join("swarms")
         .join(scope);
     let file = format!("{}-{}.json", connection, message);
@@ -1018,7 +1018,7 @@ mod native_round_trip {
             false
         );
         assert_eq!(deliver(&id, "native-message", scope, &mail)["ok"], true);
-        let base = workspace.join(".spalecontest").join("swarms").join(scope);
+        let base = workspace.join(".spale").join("swarms").join(scope);
         let name = format!("{id}-native-message.json");
         let inbox = base.join("inbox").join("Coordinator 1").join(&name);
         assert_eq!(

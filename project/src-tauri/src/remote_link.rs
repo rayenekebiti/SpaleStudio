@@ -7,8 +7,8 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const HOST_FILE_THERE: &str = "AppData/Roaming/spalestudio-contest/terminal-host.json";
-const SETTINGS_THERE: &str = "AppData/Roaming/spalestudio-contest/terminal-host-settings.json";
+const HOST_FILE_THERE: &str = "AppData/Roaming/spalestudio/terminal-host.json";
+const SETTINGS_THERE: &str = "AppData/Roaming/spalestudio/terminal-host-settings.json";
 
 struct Link {
     writer: Arc<Mutex<TcpStream>>,
@@ -178,7 +178,7 @@ pub fn connect(computer: &Value, name: &str) -> Result<Value, String> {
             if !crate::terminal_host::auto_start_in(crate::sshremote::read_small_text(computer, SETTINGS_THERE).ok().as_deref()) {
                 return Err(format!("SpaleStudio is not open on {name}, and starting it from your other computers is turned off there. Open it on {name}, or turn it back on in Settings > SSH > This computer there."));
             }
-            crate::sshremote::run_there(computer, r#"schtasks /run /tn "\SpaleStudioCompetition\Open SpaleStudio""#)
+            crate::sshremote::run_there(computer, r#"schtasks /run /tn "\SpaleStudio\Open SpaleStudio""#)
                 .map_err(|_| format!("SpaleStudio is not open on {name}, and it could not be started from here. Open it there, or allow it in Settings > SSH on {name}."))?;
             let until = Instant::now() + Duration::from_secs(90);
             loop {

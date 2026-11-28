@@ -21,7 +21,7 @@ export function settleAutomationMemory(key:string):void {
 }
 export function requireNoFloatingMemory(ids:unknown,panels:Record<string,{component:string}>):void {
   if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw Error('Cannot verify detached Memory editors. Try again once window state is available.');
-  for(const id of new Set([...ids,...Object.keys(panels)]))if(id==='dock_spale_memory'||id.startsWith('dock_spale_memory_')||!panels[id]||panels[id].component==='spalecontest-memory')throw Error('Dock detached Memory windows before automating Memory notes. Their live drafts are owned by another renderer.');
+  for(const id of new Set([...ids,...Object.keys(panels)]))if(id==='dock_spale_memory'||id.startsWith('dock_spale_memory_')||!panels[id]||panels[id].component==='spale-memory')throw Error('Dock detached Memory windows before automating Memory notes. Their live drafts are owned by another renderer.');
 }
 export function requireMemoryEditorsClosed(path:string,ids:unknown,panels:Record<string,{component:string}>):void {
   requireNoFloatingMemory(ids,panels);

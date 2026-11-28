@@ -20,7 +20,7 @@ function fixture() {
       providerHash: sha, nodePath: '/usr/bin/node', nodeHash: sha, permissionMode: 'on-request', modelFlag: true, effortFlag: true },
     config: { agentType: 'codex', label: 'Builder 1', autoApprove: false, launchMode: 'normal', model: 'model.v1', effort: 'high' },
     root: 'd:/Fixture Root', scopeId, workspaceId: 'workspace-fixture', helpersRevision: sha,
-    promptFile: { path: `D:\\Fixture Root\\.spalecontest\\swarms\\${scopeId}\\prompt-Builder_1-1.md`, sha256: sha },
+    promptFile: { path: `D:\\Fixture Root\\.spale\\swarms\\${scopeId}\\prompt-Builder_1-1.md`, sha256: sha },
   };
 }
 function envelope() { return { wslLaunch: { planId: 'native-fixture-plan', revision: sha },
@@ -57,7 +57,7 @@ async function main() {
   });
   await check('custom native mapping renders only the chosen path reference', () => {
     const { plan } = fixture();
-    assert.equal(renderWslGeneratedPath(plan, '.spalecontest\\swarms\\scope\\Board.md'), '.spalecontest/swarms/scope/Board.md');
+    assert.equal(renderWslGeneratedPath(plan, '.spale\\swarms\\scope\\Board.md'), '.spale/swarms/scope/Board.md');
     assert.equal(renderWslGeneratedPath(plan, 'd:/Fixture Root/source/file.ts', true), '/custom-drives/d/Fixture Root/source/file.ts');
     assert.equal(renderWslGeneratedPath(plan, plan.path, true), plan.linuxPath);
     assert.equal(renderWslGeneratedPath(plan, plan.path), '.');
@@ -86,7 +86,7 @@ async function main() {
     await prepareWslSwarmLaunch(input, async request => { assert.equal(Object.hasOwn(request, 'model'), false); assert.equal(Object.hasOwn(request, 'effort'), false); return envelope(); });
   });
   await check('prompt scope, canonical absolute path and content hash are required', async () => {
-    for (const change of [v => { v.promptFile.path = v.promptFile.path.replace(scopeId, 'abcdef01234567'); }, v => { v.promptFile.path = `D:/Fixture Root/.spalecontest/swarms/${scopeId}/../prompt-a.md`; }, v => { v.promptFile.path = `.spalecontest/swarms/${scopeId}/prompt-a.md`; }, v => { v.promptFile.sha256 = 'bad'; }]) await refusal(change, /reviewed Swarm|canonical|absolute Windows|SHA-256/);
+    for (const change of [v => { v.promptFile.path = v.promptFile.path.replace(scopeId, 'abcdef01234567'); }, v => { v.promptFile.path = `D:/Fixture Root/.spale/swarms/${scopeId}/../prompt-a.md`; }, v => { v.promptFile.path = `.spale/swarms/${scopeId}/prompt-a.md`; }, v => { v.promptFile.sha256 = 'bad'; }]) await refusal(change, /reviewed Swarm|canonical|absolute Windows|SHA-256/);
   });
   await check('invalid or credential-bearing native plans are refused', () => {
     for (const change of [v => { v.provider = 'unknown'; }, v => { v.distro = '--root'; }, v => { v.providerHash = 'bad'; }, v => { v.nodePath = 'node'; }, v => { v.linuxPath = '/mapped/../other'; }, v => { v.permissionMode = 'bypass'; }, v => { v.token = 'private'; }]) {

@@ -17,7 +17,7 @@ export async function prepareAutomationDraftAdoption(component:string,config:any
     const stored=(await window.spalestudio.notesGetAll()).find(row=>row.id===state.id);
     if(!stored||stored.userId!==transfer.expectedStored?.userId||noteDraft(stored)!==noteDraft(state))throw Error('The saved Note changed before adoption. The detached draft was kept.');
     useNotesStore.setState(current=>({notes:[...current.notes.filter(row=>row.id!==stored.id),stored]}));
-  }else if(component==='spalecontest-memory'){
+  }else if(component==='spale-memory'){
     if(hasAutomationMemory(state.path))throw Error('The main window already owns this Memory draft. The detached window was kept.');
     try {memoryEditorOwner(config.toolInstanceId??'dock_spale_memory');throw Error('The destination Memory window already owns another note.');}
     catch(error){if(!String(error).includes('no unique mounted draft owner'))throw error;}

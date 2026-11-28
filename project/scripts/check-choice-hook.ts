@@ -11,7 +11,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function main() {
   const root = await mkdtemp(join(tmpdir(), 'spale-choice-hook-'));
   const scope = '11112222333344';
-  const dir = join(root, '.spalecontest', 'swarms', scope);
+  const dir = join(root, '.spale', 'swarms', scope);
   const bin = join(dir, 'bin');
   const choices = join(dir, 'choices');
   const secret = 'test-secret';

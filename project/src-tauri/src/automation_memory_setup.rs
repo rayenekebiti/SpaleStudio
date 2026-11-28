@@ -115,7 +115,7 @@ fn inspect_at(path: &Path, allow_new_root: bool) -> Result<Plan, String> {
     let guards = crate::automation_browser::lock_directory(pin)?;
     let root_identity = identity(guards.last().ok_or("Memory destination is unavailable.")?)?;
     if crate::memvault::publication_pending(path) {
-        return Err("Memory publication is pending or interrupted. Inspect and move the inactive .spalecontestmemory aside, then remove its root publication marker last; request a fresh plan.".into());
+        return Err("Memory publication is pending or interrupted. Inspect and move the inactive .spalememory aside, then remove its root publication marker last; request a fresh plan.".into());
     }
     let modern = path.join(crate::memvault::HUB_DIR);
     if exists(&modern)? {
@@ -133,7 +133,7 @@ fn inspect_at(path: &Path, allow_new_root: bool) -> Result<Plan, String> {
         rows.push(json!({"path":name,"kind":"file","bytes":bytes.len(),"sha256":hash(&bytes)}));
     }
     rows.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
-    let mut review = json!({"path":path,"destination":modern,"rootExists":present,"rootIdentity":root_identity,"mode":"new-hub","manifest":rows,"totalBytes":total,"folderTrustChanged":false,"contentAccessExpanded":false,"staging":"new inactive .spalecontestmemory guarded by a root .spalecontest-memory-publication.pending file; retained on failure","publication":"atomic app visibility by deleting only the held pending-marker identity after every file is complete; no directory rename or existing hub replacement","registration":"add to Studio saved hubs after publication; app Memory views/background work can then include it"});
+    let mut review = json!({"path":path,"destination":modern,"rootExists":present,"rootIdentity":root_identity,"mode":"new-hub","manifest":rows,"totalBytes":total,"folderTrustChanged":false,"contentAccessExpanded":false,"staging":"new inactive .spalememory guarded by a root .spale-memory-publication.pending file; retained on failure","publication":"atomic app visibility by deleting only the held pending-marker identity after every file is complete; no directory rename or existing hub replacement","registration":"add to Studio saved hubs after publication; app Memory views/background work can then include it"});
     review["revision"] = json!(revision(&review));
     Ok(Plan {
         review,
@@ -192,7 +192,7 @@ fn create_marker(path: &Path, review: &Value) -> Result<File, String> {
             "A Memory publication is already pending; inspect its inactive copy before retrying."
         })?;
     identity(&marker)?;
-    let data=serde_json::to_vec_pretty(&json!({"version":1,"review":review,"recovery":"With Memory writers stopped, inspect/move the inactive .spalecontestmemory aside, then remove this marker last and request a fresh plan. Never remove only this marker to activate an incomplete copy."})).map_err(|_|"Cannot encode Memory recovery metadata.")?;
+    let data=serde_json::to_vec_pretty(&json!({"version":1,"review":review,"recovery":"With Memory writers stopped, inspect/move the inactive .spalememory aside, then remove this marker last and request a fresh plan. Never remove only this marker to activate an incomplete copy."})).map_err(|_|"Cannot encode Memory recovery metadata.")?;
     marker
         .write_all(&data)
         .and_then(|_| marker.sync_all())
@@ -367,7 +367,7 @@ mod tests {
     use super::*;
     fn fixture() -> PathBuf {
         let p = std::env::temp_dir().join(format!(
-            "spalecontest-memory-publication-{}",
+            "spale-memory-publication-{}",
             crate::core::new_uuid()
         ));
         fs::create_dir(&p).unwrap();
@@ -386,7 +386,7 @@ mod tests {
                 bytes
             );
         }
-        assert!(root.join(".spalecontestmemory/_spale/sessions").is_dir());
+        assert!(root.join(".spalememory/_spale/sessions").is_dir());
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1, "setup creates only the SpaleMemory directory");
         assert!(inspect_at(&root, false).is_err());
         fs::remove_dir_all(root).unwrap();
@@ -406,7 +406,7 @@ mod tests {
         assert!(!root.join(crate::memvault::PUBLICATION_PENDING).exists());
         publish_at(&root, false, &review, |_| Ok(true)).unwrap();
         assert_eq!(fs::read(other.join("private.md")).unwrap(), b"PRIVATE NOTE");
-        assert!(!root.join(".spalecontestmemory/private.md").exists());
+        assert!(!root.join(".spalememory/private.md").exists());
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         fs::remove_dir_all(root).unwrap();
     }
@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn automation_memory_new_global_leaf_and_registration_failure_keep_complete_data() {
         let root = fixture();
-        let global = root.join("SpaleMemoryContest");
+        let global = root.join("SpaleMemory");
         let review = inspect_at(&global, true).unwrap().review;
         assert_eq!(review["rootExists"], false);
         assert!(!global.exists());
@@ -431,7 +431,7 @@ mod tests {
         })
         .unwrap_err();
         assert!(error.contains("complete Memory hub was published"));
-        assert!(global.join(".spalecontestmemory/MEMORY.md").is_file());
+        assert!(global.join(".spalememory/MEMORY.md").is_file());
         assert!(inspect_at(&global, true).is_err());
         fs::remove_dir_all(root).unwrap();
     }
@@ -490,7 +490,7 @@ mod tests {
         drop(guard);
         drop(_parents);
         assert_eq!(
-            fs::read(root.join(".spalecontestmemory/locked.md")).unwrap(),
+            fs::read(root.join(".spalememory/locked.md")).unwrap(),
             b"exact"
         );
         fs::remove_dir_all(root).unwrap();

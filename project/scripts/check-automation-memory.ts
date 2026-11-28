@@ -4,16 +4,16 @@ import { registerAutomationMemory, settleAutomationMemory, requireMemoryEditorsC
 import { registerSkillSourceEditor, requireSkillSourceClosed, updateSkillMetadata } from '../src/renderer/lib/automation-skill-source';
 
 async function main(){
-  const path='D:/project/.spalecontestmemory/note.md';
+  const path='D:/project/.spalememory/note.md';
   let state:MemoryEditorState={path,title:'Draft',body:'Unsaved',dirty:true,saving:false,editing:true};
   const controller:MemoryEditorController={read:()=>({...state}),edit:(title,body)=>{state={...state,title,body,dirty:true};},view:editing=>{state={...state,editing};},save:async()=>{state={...state,dirty:false};return true;}};
   let off=registerAutomationMemory('one',controller);
   assert.throws(()=>requireMemoryEditorsClosed(path,[],{}),/open editor/);
-  assert.throws(()=>requireMemoryEditorsClosed('d:\\project\\.spalecontestmemory\\..\\.spalecontestmemory\\NOTE.md',[],{}),/open editor/);
-  requireMemoryEditorsClosed('D:/project/.spalecontestmemory/other.md',[],{});
+  assert.throws(()=>requireMemoryEditorsClosed('d:\\project\\.spalememory\\..\\.spalememory\\NOTE.md',[],{}),/open editor/);
+  requireMemoryEditorsClosed('D:/project/.spalememory/other.md',[],{});
   assert.throws(()=>requireMemoryTreesClosed(['d:/project'],[],{}),/open Memory/);
   assert.throws(()=>requireMemoryTreesClosed(['D:/project/other.md',path],[],{}),/open Memory/);
-  requireMemoryTreesClosed(['D:/project-other','D:/project/.spalecontestmemory/sibling.md'],[],{});
+  requireMemoryTreesClosed(['D:/project-other','D:/project/.spalememory/sibling.md'],[],{});
   const before=memoryEditorRead(path);memoryEditorEdit(path,before.revision,'New title','New draft');
   assert.equal(state.body,'New draft');assert.throws(()=>memoryEditorView(path,before.revision,false),/changed/);
   state={...state,saving:true};assert.throws(()=>memoryEditorEdit(path,memoryEditorRead(path).revision,'No','No'),/saving/);state={...state,saving:false};
@@ -23,7 +23,7 @@ async function main(){
   off=registerAutomationMemory('one',controller);const saved=await memoryEditorSave(path,memoryEditorRead(path).revision);assert(!saved.dirty);
   off();settleAutomationMemory('one');requireMemoryEditorsClosed(path,[],{});
   assert.throws(()=>requireNoFloatingMemory(['dock_spale_memory_fixture'],{}),/Dock detached/);
-  assert.throws(()=>requireNoFloatingMemory(['custom-memory'],{'custom-memory':{component:'spalecontest-memory'}}),/Dock detached/);
+  assert.throws(()=>requireNoFloatingMemory(['custom-memory'],{'custom-memory':{component:'spale-memory'}}),/Dock detached/);
   assert.throws(()=>requireNoFloatingMemory(['unknown'],{}),/Dock detached/);
   assert.throws(()=>requireNoFloatingMemory(null,{}),/Cannot verify/);
   requireNoFloatingMemory(['terminal'],{terminal:{component:'terminal'}});

@@ -122,7 +122,7 @@ pub fn inside_spale(path: &str) -> bool {
             other => stack.push(other.as_os_str().to_os_string()),
         }
     }
-    stack.iter().any(|c| c.to_string_lossy().eq_ignore_ascii_case(".spalecontest"))
+    stack.iter().any(|c| c.to_string_lossy().eq_ignore_ascii_case(".spale"))
 }
 
 pub fn remove(path: &str) -> serde_json::Value {
@@ -266,7 +266,7 @@ pub fn scope_id(workspace_id: &str, seed: u32) -> String {
 
 #[cfg(test)]
 pub fn swarm_dir(root: &str, scope: &str) -> PathBuf {
-    Path::new(root).join(".spalecontest").join("swarms").join(scope)
+    Path::new(root).join(".spale").join("swarms").join(scope)
 }
 
 #[cfg(test)]
@@ -292,8 +292,8 @@ mod tests {
 
     #[test]
     fn remove_refuses_anything_outside_dot_spale() {
-        assert!(inside_spale(r"D:\proj\.spalecontest\swarms\abc\nudges"));
-        assert!(inside_spale("/home/me/proj/.spalecontest/swarms/abc"));
+        assert!(inside_spale(r"D:\proj\.spale\swarms\abc\nudges"));
+        assert!(inside_spale("/home/me/proj/.spale/swarms/abc"));
         assert!(!inside_spale(r"D:\proj\src\.spalex"));
         assert!(!inside_spale("/home/me/proj"));
         assert!(!inside_spale(r"D:\proj\.spale-not"));
@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn swarm_dir_has_the_renderers_shape() {
         let p = swarm_dir("/r", "abc");
-        assert!(p.ends_with(Path::new(".spalecontest").join("swarms").join("abc")));
+        assert!(p.ends_with(Path::new(".spale").join("swarms").join("abc")));
     }
 
     #[test]

@@ -143,7 +143,7 @@ export const SwarmGuardrailsSection: React.FC = () => {
       )}
       {toggle(
         'Save a debug log',
-        'Keeps local diagnostics in .spalecontest/swarms/<scope>/debug.log: wake attempts, resource slots, status changes and failures, with agent names and times. It never holds chat, prompts, terminal text or file contents. Starts at once.',
+        'Keeps local diagnostics in .spale/swarms/<scope>/debug.log: wake attempts, resource slots, status changes and failures, with agent names and times. It never holds chat, prompts, terminal text or file contents. Starts at once.',
         debug, setDebug, setSwarmDebugEnabled, 'Toggle saving a debug log',
       )}
       <div className="settings-row">

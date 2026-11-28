@@ -50,7 +50,7 @@ async function main() {
   assert.equal(created.type, 'goal_created');
   assert.notEqual(created.goal!.id, 'primary');
   assert.equal(updated.goal!.id, 'primary');
-  assert(writes.every(w => w.path.includes('.spalecontest\\swarms\\') && w.path.includes('\\plan\\events\\')));
+  assert(writes.every(w => w.path.includes('.spale\\swarms\\') && w.path.includes('\\plan\\events\\')));
   assert.equal(parsePlanEvent(JSON.parse(writes[0].content), 'w')?.goal?.title, 'New mission', 'UI events use the CLI wire format');
   await assert.rejects(() => writeGoalCreatedEvent(record, ' '), /Write the goal/);
   console.log('All goal history checks passed (fold, replay, status, pager, cold snapshot, backfill and event writes).');

@@ -7,11 +7,11 @@ let count = 0;
 const check = (name: string, run: () => void) => { run(); count++; console.log(`PASS ${name}`); };
 const boardA = 'dock_spale_board_A', boardB = 'dock_spale_board_B', memoryA = 'dock_spale_memory_A';
 const tab = (id: string, ownerRowKey: string, component = 'spale-board') => ({type:'tab',id,name:id,component,config:{ownerRowKey,toolInstanceId:id,custom:'preserved'}});
-const saved = {global:{},borders:[{type:'border',location:'bottom',selected:1,children:[tab(boardA,'row-a'),tab(memoryA,'row-a','spalecontest-memory')]}],layout:{type:'row',id:'root',children:[
+const saved = {global:{},borders:[{type:'border',location:'bottom',selected:1,children:[tab(boardA,'row-a'),tab(memoryA,'row-a','spale-memory')]}],layout:{type:'row',id:'root',children:[
  {type:'tabset',id:'one',selected:1,children:[tab(boardA,'row-a'),tab(boardB,'row-a')]},
  {type:'tabset',id:'empty',children:[tab('dock_spale_board_closed','row-a')]},
  {type:'tabset',id:'terminal',children:[{type:'tab',id:'dock_terminal_t1',name:'Terminal',component:'terminal',config:{sessionId:'t1'}}]},
- {type:'tabset',id:'legacy',children:[tab('dock_spale_memory','legacy','spalecontest-memory')]},
+ {type:'tabset',id:'legacy',children:[tab('dock_spale_memory','legacy','spale-memory')]},
 ]}};
 const original = JSON.stringify(saved);
 const rows = [{key:'row-a',toolWindows:[{id:boardB,kind:'board' as const},{id:memoryA,kind:'memory' as const}]}];

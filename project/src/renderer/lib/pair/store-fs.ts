@@ -18,7 +18,7 @@ export interface PairPaths {
 }
 
 export function pairPaths(cwd: string, pairId: string): PairPaths {
-  const spale = joinPath(cwd, '.spalecontest');
+  const spale = joinPath(cwd, '.spale');
   const pairDir = joinPath(spale, 'pair', pairId);
   return {
     spale,

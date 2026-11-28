@@ -516,12 +516,12 @@ mod tests {
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
         let dir = root.join(format!("spale-memindex-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory").join("_spale")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory").join("_spale")).unwrap();
         dir
     }
 
     fn note(dir: &Path, title: &str, body: &str) -> PathBuf {
-        let p = dir.join(".spalecontestmemory").join(format!("{title}.md"));
+        let p = dir.join(".spalememory").join(format!("{title}.md"));
         std::fs::write(&p, format!("---\ntitle: {title}\n---\n\n{body}\n")).unwrap();
         p
     }
@@ -634,11 +634,11 @@ mod tests {
         let hub = dir.to_string_lossy().to_string();
         note(&dir, "Alpha", "ordinary");
         std::fs::write(
-            dir.join(".spalecontestmemory").join("_spale").join("log.md"),
+            dir.join(".spalememory").join("_spale").join("log.md"),
             "- 2026-08-30 · claude-code · prompt: unrepeatable\n",
         )
         .unwrap();
-        std::fs::write(dir.join(".spalecontestmemory").join("_layout.json"), "{}").unwrap();
+        std::fs::write(dir.join(".spalememory").join("_layout.json"), "{}").unwrap();
         let (idx, _) = ensure(&hub);
         assert_eq!(idx.files.len(), 1);
         assert!(
@@ -669,7 +669,7 @@ mod tests {
         assert!(backlinks(&hub, "Elsewhere", 50).is_empty());
 
         std::fs::write(
-            dir.join(".spalecontestmemory").join("Pointer.md"),
+            dir.join(".spalememory").join("Pointer.md"),
             "---\ntitle: Pointer\n---\n\nnothing\n",
         )
         .unwrap();

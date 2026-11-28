@@ -100,10 +100,10 @@ function joinPath(root: string, ...parts: string[]): string {
 
 function captureDir(): string {
   const root = useFileExplorerStore.getState().rootPath;
-  if (root) return joinPath(root, '.spalecontest', 'captures');
+  if (root) return joinPath(root, '.spale', 'captures');
   const term = useTerminalStore.getState();
   const active = term.sessions.find((s) => s.id === term.activeId) ?? term.sessions[0];
-  if (active?.cwd) return joinPath(active.cwd, '.spalecontest', 'captures');
+  if (active?.cwd) return joinPath(active.cwd, '.spale', 'captures');
   return '';
 }
 

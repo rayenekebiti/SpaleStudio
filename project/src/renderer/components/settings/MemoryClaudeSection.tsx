@@ -19,7 +19,7 @@ export function MemoryClaudeSection() {
     const current=await inspect();
     if (current.claude) return;
     const approved=await window.spalestudio.showConfirmDialog('Connect SpaleMemory to Claude Code?',
-      `Register spalecontest-memory in your user-level Claude Code MCP configuration (~/.claude.json) using the installed SpaleStudio executable. This applies to future Claude sessions. Its memory tools can read and write notes for the current trusted project and available approved hubs; they cannot grant folder trust. This also installs the project SpaleMemory skill in ${root}. Existing servers and unrelated settings are preserved. Existing Studio-owned project registrations may be migrated. No account credentials are added. Active Claude sessions are not restarted.`, 'Connect');
+      `Register spale-memory in your user-level Claude Code MCP configuration (~/.claude.json) using the installed SpaleStudio executable. This applies to future Claude sessions. Its memory tools can read and write notes for the current trusted project and available approved hubs; they cannot grant folder trust. This also installs the project SpaleMemory skill in ${root}. Existing servers and unrelated settings are preserved. Existing Studio-owned project registrations may be migrated. No account credentials are added. Active Claude sessions are not restarted.`, 'Connect');
     if (!approved) return;
     const result=await window.spalestudio.memoryMcpEnsure(root!,'claude');
     if (!result.ok) throw Error(result.error ?? 'Registration failed');

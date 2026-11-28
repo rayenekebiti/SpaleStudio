@@ -10,7 +10,7 @@ fn home() -> PathBuf {
 }
 
 pub fn skills_dir() -> PathBuf {
-    home().join(".spalecontest").join("skills")
+    home().join(".spale").join("skills")
 }
 
 pub fn slug_ok(slug: &str) -> bool {
@@ -87,7 +87,7 @@ fn selected_skill(req: &Value, user: &std::path::Path, trusted: impl Fn(&str) ->
     let name = req["name"].as_str().filter(|s| if req["action"]=="read" {read_name_ok(s)} else {slug_ok(s)}).ok_or("Invalid skill name.")?;
     let scope = req["scope"].as_str().unwrap_or(""); let program = req["program"].as_str().unwrap_or("");
     let root = match (scope, program) {
-        ("user", "spalestudio") => user.join(".spalecontest/skills"),
+        ("user", "spalestudio") => user.join(".spale/skills"),
         ("user", "claude") => user.join(".claude/skills"),
         ("project", "claude" | "agents") => {
             let p = req["project"].as_str().filter(|s| !s.is_empty() && trusted(s)).ok_or("Open and trust this project first.")?;
@@ -667,11 +667,11 @@ mod tests {
             json!({ "name": "Old", "path": "d:\\PROJECT", "skills": ["stale"] }),
         ];
         let alive = |p: &str| p != "D:\\gone";
-        let out = merged_projects(existing, "Project", "D:\\project", vec!["spalecontest-memory".into()], alive);
+        let out = merged_projects(existing, "Project", "D:\\project", vec!["spale-memory".into()], alive);
         assert_eq!(out.len(), 2, "the missing folder is dropped, not kept: {out:?}");
         assert_eq!(out[0]["path"], "D:\\other", "another project is left alone");
         assert_eq!(out[1]["path"], "D:\\project");
-        assert_eq!(out[1]["skills"], json!(["spalecontest-memory"]), "the same folder is replaced, not doubled");
+        assert_eq!(out[1]["skills"], json!(["spale-memory"]), "the same folder is replaced, not doubled");
 
         let out = merged_projects(out, "Project", "D:\\project", vec![], |_| true);
         assert_eq!(out.len(), 2);
@@ -798,15 +798,15 @@ mod tests {
 
     #[test]
     fn sync_scope_gate_refuses_traversal_unknown_and_untrusted() {
-        let home=PathBuf::from("C:/fixture");let request=json!({"scope":"project","program":"claude","project":"C:/untrusted","name":"spalecontest-memory"});
+        let home=PathBuf::from("C:/fixture");let request=json!({"scope":"project","program":"claude","project":"C:/untrusted","name":"spale-memory"});
         assert!(selected_skill(&request,&home,|_|false).is_err());
         for (key,value) in [("name","../secret"),("scope","system"),("program","anything")] {let mut r=request.clone();r[key]=json!(value);assert!(selected_skill(&r,&home,|_|true).is_err());}
-        assert!(selected_skill(&request,&home,|_|true).unwrap().ends_with(".claude/skills/spalecontest-memory/SKILL.md"));
+        assert!(selected_skill(&request,&home,|_|true).unwrap().ends_with(".claude/skills/spale-memory/SKILL.md"));
     }
     #[test]
     fn sync_actual_copies_review_and_cas_preserve_custom_edits() {
         let root=std::env::temp_dir().join(format!("skill-sync-{}",crate::core::new_uuid()));
-        let project=root.join("project/.claude/skills/spalecontest-memory");let global=root.join("home/.claude/skills/spalecontest-memory");
+        let project=root.join("project/.claude/skills/spale-memory");let global=root.join("home/.claude/skills/spale-memory");
         std::fs::create_dir_all(&project).unwrap();std::fs::create_dir_all(&global).unwrap();let old=b"# Old project instruction\n";let current="# Current global instruction\n";
         std::fs::write(project.join("SKILL.md"),old).unwrap();std::fs::write(global.join("SKILL.md"),current).unwrap();
         let mut rows=Vec::new();scan_root(&mut rows,&root.join("project/.claude/skills"),"project","claude",None);scan_root(&mut rows,&root.join("home/.claude/skills"),"user","claude",None);assert_eq!(rows.len(),2);assert_ne!(rows[0]["sha256"],rows[1]["sha256"]);
@@ -865,7 +865,7 @@ mod tests {
     fn private_skill_automation_omits_placement_intent_and_keeps_existing_copies() {
         let root=std::env::temp_dir().join(format!("spale-neutral-private-{}",crate::core::new_uuid()));let copies=root.join(".claude/skills/draft");std::fs::create_dir_all(&copies).unwrap();
         std::fs::write(copies.join("SKILL.md"),"existing instruction").unwrap();std::fs::write(copies.join("asset.txt"),"user work").unwrap();
-        let source=root.join(".spalecontest/skills");let neutral="---\ntitle: Draft\npublished: draft\n---\nNew private instruction\n";
+        let source=root.join(".spale/skills");let neutral="---\ntitle: Draft\npublished: draft\n---\nNew private instruction\n";
         assert_eq!(create_private_at(&source,"draft",neutral)["success"],true);assert!(private_source_neutral(neutral).is_ok());
         assert_eq!(std::fs::read_to_string(copies.join("SKILL.md")).unwrap(),"existing instruction");assert_eq!(std::fs::read_to_string(copies.join("asset.txt")).unwrap(),"user work");
         assert_eq!(create_private_at(&source,"tagged","---\nprogram: spalestudio\n---\nbody")["success"],false);assert!(!source.join("tagged.spaleskills").exists());

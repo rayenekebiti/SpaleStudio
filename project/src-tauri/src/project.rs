@@ -59,7 +59,7 @@ pub fn board_identity(root_path: &str) -> Result<BoardIdentity, String> {
     if repository.is_none() {
         for parent in cwd.ancestors() {
             if parent.file_name().is_some_and(|n| n == "swarms")
-                && parent.parent().and_then(Path::file_name).is_some_and(|n| n == ".spalecontest") {
+                && parent.parent().and_then(Path::file_name).is_some_and(|n| n == ".spale") {
                 if let Some(owner) = parent.parent().and_then(Path::parent) { root = owner.to_path_buf(); }
                 break;
             }

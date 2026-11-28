@@ -76,7 +76,7 @@ export async function runLayoutLifecycle(p:LifecyclePorts,name:string,a:Record<s
       await p.floatPanel(panel);
     }else if(name==='panel_dock') {
       if(!panel.floating)throw Error('This panel is not detached.');
-      if(['note-editor','spalecontest-memory'].includes(panel.component)&&typeof a.expectedDraftRevision!=='string')throw Error('Read this detached draft, save it if dirty, and provide expectedDraftRevision before docking.');
+      if(['note-editor','spale-memory'].includes(panel.component)&&typeof a.expectedDraftRevision!=='string')throw Error('Read this detached draft, save it if dirty, and provide expectedDraftRevision before docking.');
       await p.dockPanel(panel);
     }else if(name==='panel_pin') {
       if(!panel.floating)throw Error('Only detached windows support pinning.');
@@ -195,16 +195,16 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
       else if(isFloating)closeBlocker='Dock this window back first so its current drafts and identity are acknowledged.';
       else if(panel.component==='editor'&&dirty)closeBlocker='Save this editor group before closing it; automation never discards unsaved buffers.';
       else if(panel.component==='note-editor'&&noteBusy)closeBlocker='Save this Note and keep one mounted editor before closing or detaching it.';
-      else if(panel.component==='spalecontest-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id))closeBlocker='Save this Memory window before closing or detaching it.';
-      else if(!cleanViews.has(panel.component)&&!['terminal','agent','editor','spalecontest-memory','note-editor'].includes(panel.component))closeBlocker='This panel owns private drafts or a separate controller. Close it through its app owner.';
+      else if(panel.component==='spale-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id))closeBlocker='Save this Memory window before closing or detaching it.';
+      else if(!cleanViews.has(panel.component)&&!['terminal','agent','editor','spale-memory','note-editor'].includes(panel.component))closeBlocker='This panel owns private drafts or a separate controller. Close it through its app owner.';
       if(sessionId&&s.drafts.hasUnsavedAgentDrafts())closeBlocker='Wait for agent drafts to finish saving before stopping a terminal.';
       if(sessionId&&controlled.has(sessionId))closeBlocker='This session belongs to Swarm, Pair, Runner or a background controller. Stop it through that owner first.';
       if(!isFloating&&guardedViews.has(panel.component)&&(!componentOwner.mounted||componentOwner.blocker))closeBlocker=componentOwner.blocker||'Activate this panel so its draft owner can confirm it is clean.';
       if(panel.component==='spale-swarm'&&(hasPendingSwarmDrafts()||s.drafts.hasUnsavedAgentDrafts()))closeBlocker='Save this Swarm setup and pending agent drafts before hiding its view.';
       if(panel.component==='editor'&&dirty)floatBlocker='Save this editor group before detaching; native window creation has no editor-adoption acknowledgement.';
       else if(panel.component==='note-editor'&&noteBusy)floatBlocker='Save this Note and keep one mounted editor before closing or detaching it.';
-      else if(panel.component==='spalecontest-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id))floatBlocker='Save this Memory window before closing or detaching it.';
-      else if(!['terminal','agent','editor','problems','source-control','git-panel','git-diff','git-history','git-branches','notes-browser','journal','note-editor','spalecontest-memory','spale-board','playlist','queue','study-timer'].includes(panel.component))floatBlocker='This panel has no supported state-transfer owner. Use its app controls.';
+      else if(panel.component==='spale-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id))floatBlocker='Save this Memory window before closing or detaching it.';
+      else if(!['terminal','agent','editor','problems','source-control','git-panel','git-diff','git-history','git-branches','notes-browser','journal','note-editor','spale-memory','spale-board','playlist','queue','study-timer'].includes(panel.component))floatBlocker='This panel has no supported state-transfer owner. Use its app controls.';
       if(FLOATING_GIT_COMPONENTS.has(panel.component)&&!isFloating){
         try{captureFloatingGit(root,panel.id,panel.component);}catch(error){floatBlocker=String(error);}
       }
@@ -278,7 +278,7 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
         });
         return;
       }
-      if(panel.component==='spalecontest-memory'){
+      if(panel.component==='spale-memory'){
         if(s.owners.hasRightPanelUnsaved('tool:'+panel.id)||!await s.owners.confirmRightPanelClose('tool:'+panel.id))throw Error('Save this Memory window before closing.');
         await current();if(s.owners.hasRightPanelUnsaved('tool:'+panel.id))throw Error('Memory changed during close.');
         unchanged(ports,c.job.input.expectedRevision);
@@ -295,7 +295,7 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
       const {freezeAgentWindowInput}=await import('./agent-draft-close');
       const thaw=freezeAgentWindowInput(document.getElementById('root'));
       try {
-      if(panel.component==='spalecontest-memory'&&(s.owners.hasRightPanelUnsaved('tool:'+panel.id)||!await s.owners.confirmRightPanelClose('tool:'+panel.id)))throw Error('Save this Memory window before detaching.');
+      if(panel.component==='spale-memory'&&(s.owners.hasRightPanelUnsaved('tool:'+panel.id)||!await s.owners.confirmRightPanelClose('tool:'+panel.id)))throw Error('Save this Memory window before detaching.');
       await current();
       unchanged(ports,c.job.input.expectedRevision);
       if(snapshot().panels.find(item=>item.id===panel.id)?.floatBlocker)throw Error('The panel owner became busy or dirty before detach.');
@@ -320,7 +320,7 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
         ||files.some(file=>s.files.getState().getOpenFile(file.path)!==file)
         ||noteRevision&&noteEditorRead(node.getConfig()?.noteId).revision!==noteRevision
         ||gitTransfer&&JSON.stringify(captureFloatingGit(root,panel.id,panel.component))!==JSON.stringify(gitTransfer)
-        ||panel.component==='spalecontest-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id)
+        ||panel.component==='spale-memory'&&s.owners.hasRightPanelUnsaved('tool:'+panel.id)
         ||session&&s.term.getState().sessions.find(t=>t.id===session.id)!==session)throw Error('The source changed during transfer. Its original buffers remain open; inspect both windows before retrying.');
       const fileTabs:string[]=[];
       dock.getModel().visitNodes(value=>{if(value.getType()==='tab'&&files.some(file=>file.path===(value as import('flexlayout-react').TabNode).getConfig()?.filePath))fileTabs.push(value.getId());});
@@ -337,7 +337,7 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
           :savedSpacePaths(config);
         if(component==='editor'&&paths.some(path=>!panel.paths.includes(path)))throw Error('The detached editor file list changed. Return it through its app controls.');
         if(panel.sessionId&&(config?.sessionId!==panel.sessionId||config?.replaceSessionId))throw Error('The detached terminal generation changed.');
-        if(['note-editor','spalecontest-memory'].includes(component)){
+        if(['note-editor','spale-memory'].includes(component)){
           const transfer=config?.automationDraftTransfer;
           if(transfer?.component!==component||transfer?.state?.revision!==c.job.input.expectedDraftRevision||transfer.state.dirty||transfer.state.saving)throw Error('The reviewed detached draft changed or is not saved.');
           const {floatingDraftPaths}=await import('./automation-floating-editors');
@@ -347,7 +347,7 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
       });
       let succeeded=false;
       try{
-        if(['note-editor','spalecontest-memory'].includes(panel.component))await c.call('automationFloatingExecute',c.job.sessionId,c.job.requestId,panel.id);
+        if(['note-editor','spale-memory'].includes(panel.component))await c.call('automationFloatingExecute',c.job.sessionId,c.job.requestId,panel.id);
         else await c.call('floatRequestDockBack',panel.id);
         if((await c.call('floatGetIds')).includes(panel.id))throw Error('Dock-back has not acknowledged window closure.');
         succeeded=true;

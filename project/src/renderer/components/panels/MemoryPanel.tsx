@@ -27,7 +27,7 @@ import { dragHasOutsideFiles } from '../../lib/dropped-paths';
 import { registerAutomationMemory, settleAutomationMemory, type MemoryEditorController, type MemoryPersist } from '../../lib/automation-memory-controller';
 
 
-const STYLE_ID = 'spalecontest-memory-styles';
+const STYLE_ID = 'spale-memory-styles';
 
 const stylesheet = `
   .sm-root { display: flex; flex-direction: column; height: 100%; background: var(--bg-primary); overflow: hidden; container: smpanel / inline-size; }

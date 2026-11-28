@@ -129,7 +129,7 @@ pub fn open_windows() -> Value {
         Value::Object(_) => vec![parsed],
         _ => Vec::new(),
     };
-    let mine: Vec<String> = vec!["spale-shell".into(), "SpaleStudio".into(), "SpaleStudioCompetition".into()];
+    let mine: Vec<String> = vec!["spale-shell".into(), "SpaleStudio".into()];
     let filtered: Vec<Value> = rows
         .into_iter()
         .filter(|r| {

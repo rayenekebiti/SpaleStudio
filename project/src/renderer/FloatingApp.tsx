@@ -39,7 +39,7 @@ export const FloatingApp: React.FC = () => {
   const saveBeforeLeaving = async (leave: () => void | Promise<void>,transferGitDraft=false) => {
     if (leaving.current) return;
     leaving.current = true;
-    const memoryScope=component==='spalecontest-memory'?`tool:${typeof config?.toolInstanceId==='string'?config.toolInstanceId:'dock_spale_memory'}`:null;
+    const memoryScope=component==='spale-memory'?`tool:${typeof config?.toolInstanceId==='string'?config.toolInstanceId:'dock_spale_memory'}`:null;
     const projectId=useProjectStore.getState().currentProject?.metadata.id ?? null;
     const current=()=>{
       if(!mounted.current || projectId!==(useProjectStore.getState().currentProject?.metadata.id ?? null))return false;
@@ -84,7 +84,7 @@ export const FloatingApp: React.FC = () => {
   const [ready, setReady] = useState(false);
   const hydrated = React.useRef(false);
   useEffect(() => {
-    if(!ready||!['note-editor','spalecontest-memory'].includes(component))return;
+    if(!ready||!['note-editor','spale-memory'].includes(component))return;
     const api=window.spalestudio as unknown as FloatingEditorPort;
     if(!api.onAutomationFloatingRequest)return;
     return startFloatingEditorResponder(api,{

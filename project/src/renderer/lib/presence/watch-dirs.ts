@@ -1,4 +1,4 @@
-const SKIP = new Set(['.git', '.spalecontest', '.spalecontestmemory', '.opencode', '.claude', '.agents',
+const SKIP = new Set(['.git', '.spale', '.spalememory', '.opencode', '.claude', '.agents',
   'node_modules', 'target', 'dist', 'build', 'out', '.venv', 'venv', '__pycache__', '.cache', '.next', 'coverage']);
 export const PRESENCE_WATCH_DIR_CAP = 1024;
 interface DirectoryEntry { path: string; name: string; isDirectory: boolean }

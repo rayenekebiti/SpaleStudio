@@ -98,7 +98,7 @@ async function checkWriter() {
     memoryKeepNote: async (_cwd: string, title: string, body: string) => {
       if (title === 'notepad' && failProject) return { ok: false, error: 'project write failed' };
       const file = `${title.replace(/:/g, '-')}.md`;
-      notes.set(title, { id: `${hub}\\.spalecontestmemory\\${file}`, hub, title, file, body });
+      notes.set(title, { id: `${hub}\\.spalememory\\${file}`, hub, title, file, body });
       return { ok: true, hub, title, file };
     },
     memoryNoteCreate: async () => ({ ok: false }),

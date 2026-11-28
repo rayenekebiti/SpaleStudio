@@ -1,5 +1,5 @@
 ---
-name: spalecontest-browser
+name: spale-browser
 description: Open, read, click and test web pages in SpaleStudio's Browser.
 ---
 

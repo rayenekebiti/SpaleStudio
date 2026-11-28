@@ -15,11 +15,11 @@ pub fn app_data_root() -> PathBuf {
 }
 
 pub fn user_data_path() -> PathBuf {
-    app_data_root().join("spalestudio-contest")
+    app_data_root().join("spalestudio")
 }
 
 pub fn shared_dir() -> PathBuf {
-    app_data_root().join("SpaleStudioContest")
+    app_data_root().join("Spale")
 }
 
 pub fn dev_instance() -> bool {

@@ -1918,9 +1918,9 @@ mod tests {
 {"method":"item/started","params":{"threadId":"thr_1","turnId":"ct_1","startedAtMs":5,"item":{"type":"fileChange","id":"fc_1","status":"inProgress","changes":[{"path":"src/a.ts","kind":{"type":"update","move_path":null},"diff":""},{"path":"b.md","kind":{"type":"add"},"diff":""}]}}}
 {"method":"item/fileChange/outputDelta","params":{"threadId":"thr_1","turnId":"ct_1","itemId":"fc_1","delta":"Success. Updated the following files:"}}
 {"method":"item/completed","params":{"threadId":"thr_1","turnId":"ct_1","completedAtMs":6,"item":{"type":"fileChange","id":"fc_1","status":"completed","changes":[{"path":"src/a.ts","kind":{"type":"update","move_path":null},"diff":"@@ -1 +1 @@\n-a\n+b"},{"path":"b.md","kind":{"type":"add"},"diff":"+hello"}]}}}
-{"method":"item/started","params":{"threadId":"thr_1","turnId":"ct_1","startedAtMs":7,"item":{"type":"mcpToolCall","id":"mcp_1","server":"spalecontest-memory","tool":"recall","arguments":{"query":"tests"},"status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"thr_1","turnId":"ct_1","startedAtMs":7,"item":{"type":"mcpToolCall","id":"mcp_1","server":"spale-memory","tool":"recall","arguments":{"query":"tests"},"status":"inProgress"}}}
 {"method":"item/mcpToolCall/progress","params":{"threadId":"thr_1","turnId":"ct_1","itemId":"mcp_1","message":"searching"}}
-{"method":"item/completed","params":{"threadId":"thr_1","turnId":"ct_1","completedAtMs":8,"item":{"type":"mcpToolCall","id":"mcp_1","server":"spalecontest-memory","tool":"recall","arguments":{"query":"tests"},"status":"completed","result":{"content":[{"type":"text","text":"nothing saved"}]}}}}
+{"method":"item/completed","params":{"threadId":"thr_1","turnId":"ct_1","completedAtMs":8,"item":{"type":"mcpToolCall","id":"mcp_1","server":"spale-memory","tool":"recall","arguments":{"query":"tests"},"status":"completed","result":{"content":[{"type":"text","text":"nothing saved"}]}}}}
 {"method":"item/started","params":{"threadId":"thr_1","turnId":"ct_1","startedAtMs":9,"item":{"type":"webSearch","id":"ws_1","query":"codex app-server"}}}
 {"method":"item/completed","params":{"threadId":"thr_1","turnId":"ct_1","completedAtMs":10,"item":{"type":"webSearch","id":"ws_1","query":"codex app-server"}}}
 {"method":"item/started","params":{"threadId":"thr_1","turnId":"ct_1","startedAtMs":11,"item":{"type":"plan","id":"plan_1","text":""}}}
@@ -1973,7 +1973,7 @@ mod tests {
         assert_eq!(i.status, Some(ChatItemStatus::Completed));
         let i = item(it.next().unwrap());
         assert_eq!((i.id.as_str(), i.kind), ("mcp_1", ChatItemKind::Tool));
-        assert_eq!(i.title.as_deref(), Some("spalecontest-memory/recall"));
+        assert_eq!(i.title.as_deref(), Some("spale-memory/recall"));
         assert_eq!(i.detail.as_deref(), Some(r#"{"query":"tests"}"#));
         let i = item(it.next().unwrap());
         assert_eq!((i.id.as_str(), i.detail.as_deref()), ("mcp_1", Some("searching")));

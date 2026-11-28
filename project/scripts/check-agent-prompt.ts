@@ -99,11 +99,11 @@ const FOLDER_TRUST =
   + '❯ No, exit\r\n  Yes, I trust this folder\r\n\r\nEnter to confirm · Esc to cancel\r\n';
 
 const MCP_SELECTOR =
-  'New MCP server found in this project: spalecontest-memory\r\n\r\n'
+  'New MCP server found in this project: spale-memory\r\n\r\n'
   + '  Use this MCP server\r\n❯ Continue without using this MCP server\r\n\r\n'
   + 'Enter to confirm · Esc to cancel\r\n';
 const MCP_SELECTOR_COLLAPSED =
-  'NewMCPserverfoundinthisproject:spalecontest-memoryUsethisMCPserver'
+  'NewMCPserverfoundinthisproject:spale-memoryUsethisMCPserver'
   + '❯ContinuewithoutusingthisMCPserverEntertoconfirm·Esctocancel';
 
 async function main() {

@@ -64,7 +64,7 @@ const PANEL_TITLES = {
   'agent-history': 'Agent Session History',
   'spale-chat': 'SpaleChat',
   'spale-board': 'Board',
-  'spalecontest-memory': 'Memory',
+  'spale-memory': 'Memory',
   'spale-skills': 'Addons',
   'spale-swarm': 'Swarm',
   'spale-browser': 'Browser',
@@ -210,7 +210,7 @@ function renderKnownPanel(
       return <PanelLifecycleOwner id={id}><Lazy><BoardPanel instanceId={typeof config.toolInstanceId === 'string' ? config.toolInstanceId : undefined} restoreState={state?.kind === 'board' ? state : undefined} reviewedRestore={config.reviewedRestore===true} /></Lazy></PanelLifecycleOwner>;
     }
 
-    case 'spalecontest-memory': {
+    case 'spale-memory': {
       const state = parseToolWindowState('memory',config.toolWindowState);
       return <Lazy><MemoryPanel instanceId={typeof config.toolInstanceId === 'string' ? config.toolInstanceId : undefined} ownerRowKey={typeof config.ownerRowKey === 'string' ? config.ownerRowKey : undefined} restoreState={state?.kind === 'memory' ? state : undefined} reviewedRestore={config.reviewedRestore===true} /></Lazy>;
     }

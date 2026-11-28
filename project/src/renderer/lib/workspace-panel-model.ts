@@ -19,7 +19,7 @@ export function parseWorkspacePanels(value: unknown, seen = new Set<string>()): 
   });
 }
 export function workspacePanelKind(panel: WorkspacePanel): OpenKind {
-  return panel.component === 'spale-swarm' ? 'swarm' : panel.component === 'spalecontest-memory' ? 'memory'
+  return panel.component === 'spale-swarm' ? 'swarm' : panel.component === 'spale-memory' ? 'memory'
     : panel.component === 'spale-board' ? 'board' : 'windows';
 }
 export function workspacePanelMoveReason(source: OpenEntry, target: OpenEntry, panel: WorkspacePanel): string | undefined {

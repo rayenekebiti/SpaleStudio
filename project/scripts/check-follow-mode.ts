@@ -24,10 +24,10 @@ const write = (agentId: string, at: number, chars: number, extra: Partial<Presen
 const first = recordWrites([], [write('b1', t0, 400)], t0);
 check('the first observed local agent is followed', nextFollow(idle, first, t0, live) === 'b1');
 check('an empty global focus waits', nextFollow(idle, [], t0, live) === null);
-const competition = recordWrites(first, [write('s1', t0 + 100, 120), write('c1', t0 + 200, 1)], t0 + 200);
-check('latest activity wins independently of edit size', nextFollow(following, competition, t0 + 200, live) === 'c1');
+const race = recordWrites(first, [write('s1', t0 + 100, 120), write('c1', t0 + 200, 1)], t0 + 200);
+check('latest activity wins independently of edit size', nextFollow(following, race, t0 + 200, live) === 'c1');
 const read = write('s1', t0 + 300, 0, { kind: 'read', edit: undefined });
-const withRead = recordWrites(competition, [read], t0 + 300);
+const withRead = recordWrites(race, [read], t0 + 300);
 check('a newer read cannot displace the latest actual writer', nextFollow(following, withRead, t0 + 300, live) === 'c1');
 check('reads alone do not invent a selected writer', nextFollow(idle, recordWrites([], [read], t0 + 300), t0 + 300, live) === null);
 check('a read has zero write weight', writeWeight(read) === 0);

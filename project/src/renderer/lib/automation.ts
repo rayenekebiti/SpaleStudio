@@ -105,7 +105,7 @@ async function execute(job: AutomationJob, signal: AbortSignal): Promise<unknown
     if (op.effect==='mutate' && (result===false || result===null)) throw Error('The operation did not report success.');
     if (op.effect==='mutate' && op.domain==='notes') await useNotesStore.getState().loadAll();
     if (op.effect==='mutate' && op.domain==='snippets') await useSnippetsStore.getState().load();
-    if (name === 'files_list' && Array.isArray(result)) return result.filter(row => !/(^|[\\/])(\.git|\.env[^\\/]*|\.ssh|\.aws|\.codex|\.claude|\.agents|\.spalecontest|\.spalecontestswarm)([\\/]|$)/i.test(row.path ?? row.name ?? ''));
+    if (name === 'files_list' && Array.isArray(result)) return result.filter(row => !/(^|[\\/])(\.git|\.env[^\\/]*|\.ssh|\.aws|\.codex|\.claude|\.agents|\.spale|\.spaleswarm)([\\/]|$)/i.test(row.path ?? row.name ?? ''));
     return result;
   }
   switch (name) {

@@ -22,7 +22,7 @@ function round(n: number, patch: Partial<PairRound> = {}): PairRound {
     files: ['src/a.ts', 'src/b.ts'],
     changeWords: ['changed', 'added'],
     fileCount: 2,
-    patchPath: 'D:\\proj\\.spalecontest\\pair\\p1\\round-1\\diff.patch',
+    patchPath: 'D:\\proj\\.spale\\pair\\p1\\round-1\\diff.patch',
     relayedAt: null,
     ...patch,
   };

@@ -398,7 +398,7 @@ function onHook(stampedId: string, event: Record<string, unknown>): void {
   push(sig);
 }
 
-const INTERNAL_PATH_RE = /[\\/](?:\.spalecontestmemory|\.spalecontest|\.opencode|\.claude|\.agents|\.git|node_modules)(?:[\\/]|$)/i;
+const INTERNAL_PATH_RE = /[\\/](?:\.spalememory|\.spale|\.opencode|\.claude|\.agents|\.git|node_modules)(?:[\\/]|$)/i;
 
 function onTreeFile(ev: FsTreeFileEvent, checkedCreate = false): void {
   if (!ev) return;

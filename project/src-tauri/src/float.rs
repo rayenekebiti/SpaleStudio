@@ -398,7 +398,7 @@ pub fn automation_dock_back(app:&tauri::AppHandle,source:&str,panel:&str,compone
     use tauri::Manager;
     let identity=automation_identity(panel)?;
     if identity["label"].as_str()!=Some(source)||identity["generation"].as_str()!=Some(generation)
-        ||identity["component"].as_str()!=Some(component)||!matches!(component,"note-editor"|"spalecontest-memory") {
+        ||identity["component"].as_str()!=Some(component)||!matches!(component,"note-editor"|"spale-memory") {
         return Err("The reviewed detached editor generation changed".into());
     }
     dock_back(app,source,panel,component,config)?;

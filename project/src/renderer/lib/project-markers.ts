@@ -42,7 +42,7 @@ const MARKERS: readonly NameRule[] = [
   { name: 'docker-compose.yml', means: 'Docker services' },
   { name: 'BUILD', means: 'Bazel package', exactCase: true },
   { name: 'WORKSPACE', means: 'Bazel workspace', exactCase: true },
-  { name: '.spalecontest', means: 'SpaleStudio workspace' },
+  { name: '.spale', means: 'SpaleStudio workspace' },
   { name: '.claude', means: 'Claude Code settings' },
   { name: 'CLAUDE.md', means: 'Claude Code instructions' },
 ];

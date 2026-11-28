@@ -527,7 +527,7 @@ fn publish(mut save: Save, root: &str, emit: bool) -> Result<Value, String> {
         .path
         .parent()
         .unwrap()
-        .join(format!(".spalecontest-memory-save-{}", core::new_uuid()));
+        .join(format!(".spale-memory-save-{}", core::new_uuid()));
     fs::create_dir(&recovery)
         .map_err(|_| "Cannot create exact Memory recovery folder; nothing was written")?;
     let _recovery = crate::automation_browser::lock_directory(&recovery)?;
@@ -636,9 +636,9 @@ mod tests {
         const MARKER: &str = "SPALE_MEMORY_SAVE_FIXTURE";
         let Some(base) = std::env::var_os(MARKER).map(PathBuf::from) else {
             let base =
-                std::env::temp_dir().join(format!("spalecontest-memory-save-test-{}", core::new_uuid()));
+                std::env::temp_dir().join(format!("spale-memory-save-test-{}", core::new_uuid()));
             let root = base.join("hubs");
-            let profile = base.join("profile").join("spalestudio-contest");
+            let profile = base.join("profile").join("spalestudio");
             fs::create_dir_all(&root).unwrap();
             fs::create_dir_all(&profile).unwrap();
             let conn = rusqlite::Connection::open(profile.join("spalestudio.db")).unwrap();
@@ -664,7 +664,7 @@ mod tests {
                         .file_name()
                         .unwrap()
                         .to_string_lossy()
-                        .starts_with("spalecontest-memory-save-test-")
+                        .starts_with("spale-memory-save-test-")
             );
             fs::remove_dir_all(base).unwrap();
             assert!(
@@ -681,7 +681,7 @@ mod tests {
                     .file_name()
                     .unwrap()
                     .to_string_lossy()
-                    .starts_with("spalecontest-memory-save-test-")
+                    .starts_with("spale-memory-save-test-")
         );
         assert_eq!(core::app_data_root(), base.join("profile"));
         let root = base.join("hubs").join(core::new_uuid());

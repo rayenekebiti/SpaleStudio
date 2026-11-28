@@ -54,7 +54,7 @@ function isOurHook(entry: unknown): boolean {
   const cmd = (entry as { command?: unknown }).command;
   if (typeof cmd !== 'string') return false;
   const c = cmd.replace(/\\/g, '/');
-  return c.includes('.spalecontest/') && (c.includes('/bin/sp-claude-hook.cjs') || c.includes('/bin/sp-mail.cjs') || c.includes('/bin/sp-notify.cjs'));
+  return c.includes('.spale/') && (c.includes('/bin/sp-claude-hook.cjs') || c.includes('/bin/sp-mail.cjs') || c.includes('/bin/sp-notify.cjs'));
 }
 
 function stripOurHooks(list: unknown[]): unknown[] {
@@ -174,7 +174,7 @@ async function uniqueName(dir: string, name: string): Promise<string> {
 type StagedKnowledgeFile = SwarmKnowledgeFile & { temporarySourcePath?: string };
 const KNOWLEDGE_REDIRECTS = 'knowledge-source-redirects.json';
 const sameKnowledgePath = (a: string, b: string): boolean => normalizePath(a).toLowerCase() === normalizePath(b).toLowerCase();
-const temporaryKnowledge = (root: string, file: string): boolean => sameKnowledgePath(dirname(file), joinPath(root, '.spalecontest', '.tmp-knowledge'));
+const temporaryKnowledge = (root: string, file: string): boolean => sameKnowledgePath(dirname(file), joinPath(root, '.spale', '.tmp-knowledge'));
 const stagedIn = (dir: string, file: string | undefined): file is string => !!file && sameKnowledgePath(dirname(file), dir);
 
 async function identicalKnowledge(src: string, dst: string): Promise<boolean> {
@@ -200,7 +200,7 @@ export async function rebindKnowledgeSources(root: string, files: SwarmKnowledge
     if (!temporaryKnowledge(root, file.sourcePath)) throw new Error(`Supporting knowledge source is missing: ${file.sourcePath}`);
     if (!manifests) {
       manifests = [];
-      for (const scope of await fsx.listDir(joinPath(root, '.spalecontest', 'swarms'))) {
+      for (const scope of await fsx.listDir(joinPath(root, '.spale', 'swarms'))) {
         if (!scope.isDirectory || !/^[a-f0-9]{14}$/i.test(scope.name)) continue;
         const dir = swarmPaths(root, scope.name).knowledge;
         for (const name of [KNOWLEDGE_REDIRECTS, 'knowledge-manifest.json']) {
@@ -477,5 +477,5 @@ export async function writePromptFile(rootPath: string, scopeId: string, label: 
   const promptFilePath = joinPath(p.swarm, name);
   await fsx.writeFile(promptFilePath, prompt);
   const sep = promptFilePath.includes('\\') ? '\\' : '/';
-  return { promptFilePath, promptRelPath: ['.spalecontest', 'swarms', scopeId, name].join(sep) };
+  return { promptFilePath, promptRelPath: ['.spale', 'swarms', scopeId, name].join(sep) };
 }

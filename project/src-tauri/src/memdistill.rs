@@ -882,7 +882,7 @@ mod tests {
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
         let dir = root.join(format!("spale-memdistill-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory")).unwrap();
         dir
     }
 
@@ -1100,12 +1100,12 @@ mod tests {
         let list = dir.join("memory-hubs.json");
         std::fs::write(&list, json!([hub.clone()]).to_string()).unwrap();
         memvault::use_hub_list_at(&list);
-        let large = dir.join(".spalecontestmemory").join("Large.md");
+        let large = dir.join(".spalememory").join("Large.md");
         let large_text = "z".repeat(2 * 1024 * 1024);
         std::fs::write(&large, &large_text).unwrap();
         let mut paths = vec![large.clone()];
         for i in 0..8 {
-            let path = dir.join(".spalecontestmemory").join(format!("Small{i}.md"));
+            let path = dir.join(".spalememory").join(format!("Small{i}.md"));
             std::fs::write(
                 &path,
                 format!("---\ntitle: Small{i}\n---\n\n{}", "ž".repeat(3000)),
@@ -1151,7 +1151,7 @@ mod tests {
         std::fs::write(&list, json!([hub.clone()]).to_string()).unwrap();
         memvault::use_hub_list_at(&list);
         memvault::ensure_areas(&hub).unwrap();
-        let path = dir.join(".spalecontestmemory").join("Full.md");
+        let path = dir.join(".spalememory").join("Full.md");
         let original = format!("---\ntitle: Full\n---\n\n{}", "x".repeat(NOTE_BODY_MAX));
         std::fs::write(&path, &original).unwrap();
         memvault::file_into_area(&hub, &path, memvault::AREA_WIKI);
@@ -1206,7 +1206,7 @@ mod tests {
         );
         memvault::ensure_areas(&hub).unwrap();
 
-        let note = dir.join(".spalecontestmemory").join("A thought.md");
+        let note = dir.join(".spalememory").join("A thought.md");
         std::fs::write(
             &note,
             "---\ntitle: A thought\n---\n\nThe NSIS fork is ours.\n",
@@ -1289,7 +1289,7 @@ mod tests {
             "an untouched hub already has a result"
         );
 
-        let note = dir.join(".spalecontestmemory").join("A thought.md");
+        let note = dir.join(".spalememory").join("A thought.md");
         std::fs::write(&note, "---\ntitle: A thought\n---\n\nSomething.\n").unwrap();
         assert!(memvault::file_into_area(&hub, &note, memvault::AREA_RAW));
         let stub = dir.join("fake-claude.cmd");
@@ -1330,7 +1330,7 @@ mod tests {
         std::fs::write(&list, format!("[{}]", json!(hub.clone()))).unwrap();
         memvault::use_hub_list_at(&list);
         memvault::ensure_areas(&hub).unwrap();
-        let note = dir.join(".spalecontestmemory").join("Raw thought.md");
+        let note = dir.join(".spalememory").join("Raw thought.md");
         std::fs::write(&note, "---\ntitle: Raw thought\n---\n\nSomething.\n").unwrap();
         assert!(memvault::file_into_area(&hub, &note, memvault::AREA_RAW));
 
@@ -1370,7 +1370,7 @@ mod tests {
         memvault::use_hub_list_at(&list);
         memvault::ensure_areas(&hub).unwrap();
         for i in 0..205 {
-            let path = dir.join(".spalecontestmemory").join(format!("Raw {i:03}.md"));
+            let path = dir.join(".spalememory").join(format!("Raw {i:03}.md"));
             std::fs::write(&path, format!("---\ntitle: Raw {i:03}\ncreated: 2026-09-08\n---\n\nOriginal {i}.\n")).unwrap();
             assert!(memvault::file_into_area(&hub, &path, memvault::AREA_RAW));
         }

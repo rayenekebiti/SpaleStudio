@@ -17,7 +17,7 @@ function rec(over: Partial<Rec> & Pick<Rec, 'scope' | 'program' | 'name'>): Rec 
   const root =
     over.root
     ?? (over.scope === 'user' && over.program === 'spalestudio'
-      ? `${HOME}\\.spalecontest\\skills`
+      ? `${HOME}\\.spale\\skills`
       : over.scope === 'user'
         ? `${HOME}\\.claude\\skills`
         : `D:\\repo\\.${over.program === 'agents' ? 'agents' : 'claude'}\\skills`);
@@ -377,7 +377,7 @@ async function main() {
     check('and Section will draw no number when there is none to draw',
       /count\?: number;/.test(page) && /count !== undefined && <span className="sk-sec-n">/.test(page), null);
     check('the empty sentence names only the folders that state actually reads',
-      shelf.includes("'SpaleStudio looked in ~/.spalecontest/skills and ~/.claude/skills.'"), null);
+      shelf.includes("'SpaleStudio looked in ~/.spale/skills and ~/.claude/skills.'"), null);
 
     check('the folder read runs again when this page writes a skill',
       /\[explorerRoot, installedTick\]/.test(page), null);

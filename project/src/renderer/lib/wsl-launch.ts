@@ -167,7 +167,7 @@ export async function prepareWslSwarmLaunch(input: WslSwarmLaunchInput, nativePr
   if (!object(input.promptFile) || !closed(input.promptFile, ['path', 'sha256']) || !hash(input.promptFile.sha256)) throw Error('The WSL prompt needs its exact file and SHA-256.');
   windowsPath(input.promptFile.path);
   const prompt = renderWslGeneratedPath(plan, input.promptFile.path);
-  if (!new RegExp('^\\.spalecontest/swarms/' + input.scopeId + '/prompt-[A-Za-z0-9_-]+\\.md$').test(prompt)) throw Error('The WSL prompt must belong to the reviewed Swarm scope.');
+  if (!new RegExp('^\\.spale/swarms/' + input.scopeId + '/prompt-[A-Za-z0-9_-]+\\.md$').test(prompt)) throw Error('The WSL prompt must belong to the reviewed Swarm scope.');
   const request: WslPrepareRequest = freeze({ planId: plan.planId, expectedRevision: plan.revision,
     ...(config.model ? { model: config.model } : {}), ...(config.effort ? { effort: config.effort } : {}),
     swarm: { root: plan.path, workspaceId: input.workspaceId, scopeId: input.scopeId, label: config.label,

@@ -438,7 +438,7 @@ const SkillForm: React.FC<FormProps> = ({ editing, onCancel, onSaved }) => {
         <div className="sk-detail-text">
           <h2 className="sk-detail-title">{editing ? 'Edit Skill' : 'New Skill'}</h2>
           <p className="sk-detail-desc">
-            Saved as a <code>.spaleskills</code> file in <code>~/.spalecontest/skills/</code>
+            Saved as a <code>.spaleskills</code> file in <code>~/.spale/skills/</code>
           </p>
         </div>
         <div className="sk-head-actions">
@@ -930,7 +930,7 @@ export const SkillsPage: React.FC<SkillsPageProps> = ({ embedded = false, shelf,
           )}
 
           {loading ? (
-            <div className="sk-loading">Reading ~/.spalecontest/skills…</div>
+            <div className="sk-loading">Reading ~/.spale/skills…</div>
           ) : (
             <>
               {(!shelf || shelf === 'official') && <Section
@@ -966,7 +966,7 @@ export const SkillsPage: React.FC<SkillsPageProps> = ({ embedded = false, shelf,
                       <div className="sk-empty-title">You haven&apos;t authored any skills yet.</div>
                       <div className="sk-empty-body">
                         A skill is a method you want an agent to follow — phases, steps, the order they go in.
-                        Yours are kept as files in ~/.spalecontest/skills.
+                        Yours are kept as files in ~/.spale/skills.
                       </div>
                       <button type="button" className="btn btn-primary" onClick={() => setView({ kind: 'form', slug: null })}>
                         New Skill
@@ -1008,8 +1008,8 @@ export const SkillsPage: React.FC<SkillsPageProps> = ({ embedded = false, shelf,
                     <div className="sk-empty-title">No skills folder on this computer yet.</div>
                     <div className="sk-empty-body">
                       {explorerRoot
-                        ? 'SpaleStudio looked in ~/.spalecontest/skills and ~/.claude/skills, and in the open folder’s .claude/skills and .agents/skills.'
-                        : 'SpaleStudio looked in ~/.spalecontest/skills and ~/.claude/skills.'}
+                        ? 'SpaleStudio looked in ~/.spale/skills and ~/.claude/skills, and in the open folder’s .claude/skills and .agents/skills.'
+                        : 'SpaleStudio looked in ~/.spale/skills and ~/.claude/skills.'}
                     </div>
                   </div>
                 ) : (

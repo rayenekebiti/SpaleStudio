@@ -24,7 +24,7 @@ check('a shell cat names its file', pathsInLine('$ cat README.md | head')[0] ===
 check('a bare path in prose counts when nothing else does', pathsInLine('Looking at package.json and the lockfile next')[0] === 'package.json');
 check('a version number is not a file', pathsInLine('Node 25.9.0 is installed').length === 0);
 check('a dot-file is a file', pathsInLine('⏺ Read(.mcp.json)')[0] === '.mcp.json');
-check('a dot-folder path is a file', pathsInLine('⏺ Read(.spalecontest/swarms/abc/board.md)')[0] === '.spalecontest/swarms/abc/board.md');
+check('a dot-folder path is a file', pathsInLine('⏺ Read(.spale/swarms/abc/board.md)')[0] === '.spale/swarms/abc/board.md');
 check('a url is not a file', pathsInLine('see https://example.com/docs/index.html').length === 0);
 check('a word with no code extension is not a file', pathsInLine('Reading the board').length === 0);
 
@@ -53,9 +53,9 @@ forgetTerminalLines('s1');
 check('a forgotten session has no lines', recentTerminalLines('s1').length === 0);
 
 check('the brief handed to the agent is not where it looks',
-  guessAgentFile(['Follow every instruction in .spalecontest\\swarms\\abc\\prompt-Builder_1-1.md from top to bottom and start at once.'], 'D:/p') === null);
-check('the file it went on to write is', guessAgentFile(['⏺ Read(.spalecontest/swarms/abc/board.md)', '⏺ Write(hello.txt)'], 'D:/p') === 'D:/p/hello.txt');
-check('and the memory hub is bookkeeping too', guessAgentFile(['⏺ Write(.spalecontestmemory/Swarm- test.md)'], 'D:/p') === null);
+  guessAgentFile(['Follow every instruction in .spale\\swarms\\abc\\prompt-Builder_1-1.md from top to bottom and start at once.'], 'D:/p') === null);
+check('the file it went on to write is', guessAgentFile(['⏺ Read(.spale/swarms/abc/board.md)', '⏺ Write(hello.txt)'], 'D:/p') === 'D:/p/hello.txt');
+check('and the memory hub is bookkeeping too', guessAgentFile(['⏺ Write(.spalememory/Swarm- test.md)'], 'D:/p') === null);
 check('an explicitly written extensionless task file is followed', guessAgentFile(['Write(test12)'], 'D:/p') === 'D:/p/test12');
 check('an explicitly read extensionless file is followed', guessAgentFile(['Read LICENSE'], 'D:/p') === 'D:/p/LICENSE');
 check('a zero-depth lookup has no target', guessAgentFile(['Read(a.ts)'], 'D:/p', 0) === null);
@@ -91,7 +91,7 @@ check('token and progress counters do not fabricate source coordinates',
 check('numbered output is not attributed to an unrelated prose path',
   guessAgentLocation(['Looking at README.md', '123 | test output'], ROOT)?.line === undefined);
 check('internal-tool output cannot move a source-file cursor',
-  guessAgentLocation(['Read(src/a.ts:15)', 'Read(.spalecontest/board.md)', '123 | task list'], ROOT)?.line === 15);
+  guessAgentLocation(['Read(src/a.ts:15)', 'Read(.spale/board.md)', '123 | task list'], ROOT)?.line === 15);
 
 recordTerminalLines('location', 'Read(src/a.ts:90:2)', 1000);
 check('a TUI tool location without trailing newline is visible immediately', recentAgentTarget('location', 'D:/p')?.line === 90);
@@ -199,7 +199,7 @@ try {
 
 const { presenceWatchDirs } = await import('../src/renderer/lib/presence/watch-dirs');
 const directoryTree: Record<string, string[]> = {
-  'D:/p': ['src', 'node_modules', 'target', '.spalecontest'],
+  'D:/p': ['src', 'node_modules', 'target', '.spale'],
   'D:/p/src': ['renderer'], 'D:/p/src/renderer': ['components'],
   'D:/p/src/renderer/components': ['editor'],
 };
@@ -209,7 +209,7 @@ const watched = await presenceWatchDirs('D:/p', async path => {
   return (directoryTree[path] ?? []).map(name => ({ path: path + '/' + name, name, isDirectory: true }));
 });
 check('closed deep source folders remain watched', watched.includes('D:/p/src/renderer/components/editor'), watched);
-check('presence does not traverse dependency, build, or bookkeeping trees', scanned.every(path => !/node_modules|target|\.spalecontest/.test(path)), scanned);
+check('presence does not traverse dependency, build, or bookkeeping trees', scanned.every(path => !/node_modules|target|\.spale/.test(path)), scanned);
 const bounded = await presenceWatchDirs('D:/p', async path => Array.from({ length: 20 }, (_, i) => ({ path: path + '/' + i, name: String(i), isDirectory: true })), 25);
 check('source-directory discovery has a hard budget', bounded.length === 25, bounded.length);
 

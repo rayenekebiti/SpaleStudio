@@ -6,9 +6,9 @@ import { BUILTIN_SKILLS } from '../src/renderer/components/right-panel/skills-da
 let count=0;
 const check=(name:string,run:()=>void)=>{run();count++;console.log('PASS '+name);};
 async function main(){
-const memory=BUILTIN_SKILLS.find(s=>s.id==='spalecontest-memory')!;
+const memory=BUILTIN_SKILLS.find(s=>s.id==='spale-memory')!;
 const bundled=await skillRevisions([memory]),expected=bundled[memory.id];
-check('bundled memory matches the native project instruction',()=>assert.equal(skillText(memory),readFileSync('.agents/skills/spalecontest-memory/SKILL.md','utf8').replace(/\r\n/g,'\n')));
+check('bundled memory matches the native project instruction',()=>assert.equal(skillText(memory),readFileSync('.agents/skills/spale-memory/SKILL.md','utf8').replace(/\r\n/g,'\n')));
 check('memory setup tool is included in the instruction',()=>assert.ok(memory.content.includes('memory_init')));
 check('old installed memory copy offers an update',()=>assert.equal(copyStatus({program:'codex',sha256:'56aa6ba23ac808e0e3bbe257e38cdd8d26c38afe918619b3a2334b3d8403860b'},expected),'differs'));
 check('fresh exact project is current',()=>assert.equal(copyStatus({program:'claude',sha256:expected.sha256},expected),'current'));

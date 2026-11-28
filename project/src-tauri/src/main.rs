@@ -2920,7 +2920,7 @@ fn main() {
         .build({
             let mut ctx = tauri::generate_context!();
             if cfg!(debug_assertions) {
-                ctx.config_mut().identifier = "com.spalestudio.competition.dev".into();
+                ctx.config_mut().identifier = "com.spalestudio.dev".into();
             }
             ctx
         })

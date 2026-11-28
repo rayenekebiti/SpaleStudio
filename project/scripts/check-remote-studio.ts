@@ -52,18 +52,18 @@ const swarm = {
   const hubs: MemoryHub[] = [{ path: 'D:\\hub', name: 'Hub', count: 3, present: true, sections: [{ id: 's1', name: 'Wiki', memoryFiles: ['b.md'] }] }];
   const graph: MemoryGraph = {
     nodes: [
-      { id: 'D:\\hub\\.spalecontestmemory\\a.md', title: 'A', hub: 'D:\\hub', words: 10, x: null, y: null },
-      { id: 'D:\\hub\\.spalecontestmemory\\b.md', title: 'B', hub: 'D:\\hub', words: 5, x: 1, y: 2 },
-      { id: 'D:\\hub\\.spalecontestmemory\\c.md', title: 'C', hub: 'D:\\hub', words: 99, x: null, y: null },
+      { id: 'D:\\hub\\.spalememory\\a.md', title: 'A', hub: 'D:\\hub', words: 10, x: null, y: null },
+      { id: 'D:\\hub\\.spalememory\\b.md', title: 'B', hub: 'D:\\hub', words: 5, x: 1, y: 2 },
+      { id: 'D:\\hub\\.spalememory\\c.md', title: 'C', hub: 'D:\\hub', words: 99, x: null, y: null },
     ],
-    edges: [{ from: 'D:\\hub\\.spalecontestmemory\\a.md', to: 'D:\\hub\\.spalecontestmemory\\b.md' }, { from: 'D:\\hub\\.spalecontestmemory\\c.md', to: 'D:\\hub\\.spalecontestmemory\\b.md' }],
+    edges: [{ from: 'D:\\hub\\.spalememory\\a.md', to: 'D:\\hub\\.spalememory\\b.md' }, { from: 'D:\\hub\\.spalememory\\c.md', to: 'D:\\hub\\.spalememory\\b.md' }],
   };
   const all = memoryGraphView(graph, hubs);
   assert.deepEqual(all.nodes.map((n) => [n.label, n.degree, n.section, n.hubName]), [['B', 2, 'Wiki', 'Hub'], ['C', 1, null, 'Hub'], ['A', 1, null, 'Hub']]);
   assert.equal(all.edges.length, 2);
   assert.deepEqual([all.total, all.truncated], [{ nodes: 3, edges: 2 }, false]);
   const two = memoryGraphView(graph, hubs, 2);
-  assert.deepEqual([two.nodes.map((n) => n.label), two.edges.map((e) => e.id), two.truncated], [['B', 'C'], ['D:\\hub\\.spalecontestmemory\\c.md>D:\\hub\\.spalecontestmemory\\b.md'], true]);
+  assert.deepEqual([two.nodes.map((n) => n.label), two.edges.map((e) => e.id), two.truncated], [['B', 'C'], ['D:\\hub\\.spalememory\\c.md>D:\\hub\\.spalememory\\b.md'], true]);
   assert.equal(memoryGraphView(graph, hubs, 'x').nodes.length, Math.min(3, MEMORY_GRAPH_LIMIT));
   groups.push('Memory graph: the best-linked notes first up to the limit, only the edges between kept notes, hub and section names attached');
 }

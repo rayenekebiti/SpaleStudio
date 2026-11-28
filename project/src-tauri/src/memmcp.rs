@@ -4,7 +4,7 @@ use crate::memvault;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-const SERVER_NAME: &str = "spalecontest-memory";
+const SERVER_NAME: &str = "spale-memory";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PROTOCOL: &str = "2025-06-18";
 
@@ -758,7 +758,7 @@ Titles are the identity: link to the exact title memory_write returns. \
 Use memory whenever it helps: as you start a task and while you work on it. If no hub covers \
 the project yet, the first memory call creates it in this server's trusted project folder, \
 preserving existing notes and never granting folder trust; memory_init does the same on its own. \
-Do not write .spalecontestmemory files by hand. If the folder is not trusted, say so and ask the user \
+Do not write .spalememory files by hand. If the folder is not trusted, say so and ask the user \
 to trust it in SpaleStudio. \
 When running inside SpaleStudio, use only the Browser in your own workspace for every web page, \
 test page and preview you open, including local HTML and SVG files. Run Node with the path \
@@ -770,7 +770,7 @@ no Start-Process, Invoke-Item, cmd /c start, explorer, open, xdg-open or direct 
 If the helper is missing, unavailable or refuses the request, report the limitation and use no \
 external-browser fallback. Keep the URL and token private where appropriate. Acceptance is not \
 proof that the page loaded or that browser interactions passed. The helper only opens a page; \
-to read, click or test one, use the spalecontest-browser skill. Open a page you will build with helpers \
+to read, click or test one, use the spale-browser skill. Open a page you will build with helpers \
 there first, and start none until the person has allowed it. Do not claim browser testing without \
 observing it. \
 When you need a password, API key or token, call request_secret instead of asking in chat. \
@@ -1050,7 +1050,7 @@ pub fn maybe_serve() -> bool {
     ) {
         Ok(cwd) => cwd,
         Err(error) => {
-            eprintln!("[spalecontest-memory] {error}");
+            eprintln!("[spale-memory] {error}");
             return true;
         }
     };
@@ -1111,7 +1111,7 @@ mod cwd_tests {
 
         fn project(&self, name: &str) -> String {
             let dir = self.0.join(name);
-            std::fs::create_dir_all(dir.join(".spalecontestmemory")).unwrap();
+            std::fs::create_dir_all(dir.join(".spalememory")).unwrap();
             std::fs::create_dir_all(dir.join("src")).unwrap();
             dir.to_string_lossy().into_owned()
         }
@@ -1180,7 +1180,7 @@ mod tests {
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
         let dir = root.join(format!("spale-memmcp-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory").join("_spale")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory").join("_spale")).unwrap();
         let path = dir.to_string_lossy().to_string();
         let list = dir.join("memory-hubs.json");
         std::fs::write(&list, serde_json::to_string(&vec![path.clone()]).unwrap()).unwrap();
@@ -1218,16 +1218,16 @@ mod tests {
         assert_eq!(init["created"], true);
         assert!(memvault::same_folder(init["hub"].as_str().unwrap(), &path));
         assert!(memvault::hub_registered(&path));
-        assert!(fixture.dir.join(".spalecontestmemory/MEMORY.md").is_file());
+        assert!(fixture.dir.join(".spalememory/MEMORY.md").is_file());
         assert_eq!(init["areas"], json!(["Raw", "Wiki", "Output"]));
         let note = write(&ctx, json!({"title":"First memory","body":"A durable rule."}));
         assert_eq!(note["title"], "First memory");
         let file = memvault::find_by_title(&path, "First memory").unwrap();
         let body = std::fs::read_to_string(&file).unwrap();
-        let entry = std::fs::read_to_string(fixture.dir.join(".spalecontestmemory/MEMORY.md")).unwrap();
+        let entry = std::fs::read_to_string(fixture.dir.join(".spalememory/MEMORY.md")).unwrap();
         assert_eq!(tool_init(&ctx, &json!({})).unwrap()["created"], false);
         assert_eq!(std::fs::read_to_string(file).unwrap(), body);
-        assert_eq!(std::fs::read_to_string(fixture.dir.join(".spalecontestmemory/MEMORY.md")).unwrap(), entry);
+        assert_eq!(std::fs::read_to_string(fixture.dir.join(".spalememory/MEMORY.md")).unwrap(), entry);
         assert_eq!(memvault::hub_list().len(), 1);
         let after = crate::core::db_open().unwrap().query_row(
             "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
@@ -1245,7 +1245,7 @@ mod tests {
             "params":{"name":"memory_init","arguments":{}}})).unwrap();
         assert_eq!(response["result"]["isError"], true);
         assert!(response["result"]["content"][0]["text"].as_str().unwrap().contains("trust"));
-        assert!(!fixture.dir.join(".spalecontestmemory").exists());
+        assert!(!fixture.dir.join(".spalememory").exists());
         assert_eq!(std::fs::read_to_string(fixture.dir.join(".other-memory/Keep.md")).unwrap(), "unchanged");
         assert!(!memvault::hub_registered(&path));
         assert!(!crate::trust::is_dialog_approved(&path));
@@ -1262,7 +1262,7 @@ mod tests {
             "params":{"name":"memory_search","arguments":{"query":"anything"}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
         assert!(memvault::hub_registered(&path));
-        assert!(fixture.dir.join(".spalecontestmemory/MEMORY.md").is_file());
+        assert!(fixture.dir.join(".spalememory/MEMORY.md").is_file());
         let note = write(&ctx, json!({"title":"Found on first use","body":"No setup step."}));
         assert_eq!(note["title"], "Found on first use");
         assert_eq!(memvault::hub_list().len(), 1);
@@ -1283,7 +1283,7 @@ mod tests {
             assert_eq!(response["result"]["isError"], true, "{name}: {response}");
             assert!(response["result"]["content"][0]["text"].as_str().unwrap().contains("trust"), "{name}");
         }
-        assert!(!fixture.dir.join(".spalecontestmemory").exists());
+        assert!(!fixture.dir.join(".spalememory").exists());
         assert!(!memvault::hub_registered(&path));
     }
 
@@ -1297,7 +1297,7 @@ mod tests {
         for cwd in ["".to_string(), "relative/project".into(), fixture.dir.join("missing").to_string_lossy().into_owned()] {
             assert!(tool_init(&Ctx {cwd, by:"test".into()}, &json!({})).is_err());
         }
-        assert!(!fixture.dir.join(".spalecontestmemory").exists());
+        assert!(!fixture.dir.join(".spalememory").exists());
         assert!(memvault::hub_list().is_empty());
     }
 
@@ -1307,7 +1307,7 @@ mod tests {
         use std::os::windows::process::CommandExt;
         let (fixture, _, ctx) = empty_project("init-junction");
         let target = fixture.dir.join("outside");
-        let link = fixture.dir.join(".spalecontestmemory");
+        let link = fixture.dir.join(".spalememory");
         std::fs::create_dir(&target).unwrap();
         let status = std::process::Command::new("cmd.exe").creation_flags(0x08000000)
             .args(["/D", "/C", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
@@ -1579,8 +1579,8 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&outside);
-        std::fs::create_dir_all(outside.join(".spalecontestmemory")).unwrap();
-        let victim = outside.join(".spalecontestmemory").join("Secret.md");
+        std::fs::create_dir_all(outside.join(".spalememory")).unwrap();
+        let victim = outside.join(".spalememory").join("Secret.md");
         let before = "---\ntitle: Secret\n---\n\nnot ours\n";
         std::fs::write(&victim, before).unwrap();
 
@@ -1606,7 +1606,7 @@ mod tests {
             .join("..")
             .join("..")
             .join(outside.file_name().unwrap())
-            .join(".spalecontestmemory")
+            .join(".spalememory")
             .join("Secret.md");
         assert!(tool_read(&ctx, &json!({ "path": dotted.to_string_lossy() })).is_err());
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), before);
@@ -1631,7 +1631,7 @@ mod tests {
         )
         .expect("initialize was not answered");
         assert_eq!(init["id"], json!(1));
-        assert_eq!(init["result"]["serverInfo"]["name"], json!("spalecontest-memory"));
+        assert_eq!(init["result"]["serverInfo"]["name"], json!("spale-memory"));
         assert_eq!(init["result"]["protocolVersion"], json!("2024-11-05"));
 
         assert!(handle(
@@ -2039,7 +2039,7 @@ mod tests {
     fn a_persons_note_is_not_relabelled_as_the_agents_work() {
         let (_h, hubpath, _ctx) = hub("authorship");
         let file = PathBuf::from(&hubpath)
-            .join(".spalecontestmemory")
+            .join(".spalememory")
             .join("Release pipeline.md");
         std::fs::write(
             &file,

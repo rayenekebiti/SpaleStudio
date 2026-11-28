@@ -150,7 +150,7 @@ fn scope(input: &Value, root: &str) -> Result<()> {
     Ok(())
 }
 fn staging_trusted(root: &str, rows: &Value) -> Result<()> {
-    let path = Path::new(root).join(".spalecontest/apk-signing");
+    let path = Path::new(root).join(".spale/apk-signing");
     if !crate::automation_teleport::execution_trusted(&path.to_string_lossy(), rows) {
         return Err(
             "The fixed project APK signing recovery folder has read-only or missing saved trust"
@@ -411,7 +411,7 @@ fn prepare_at(
         "effect":"Sign this existing non-debuggable APK with one selected local keystore alias and create a NEW APK after independent certificate, namespace and payload verification. Build separately through the normal reviewed runner. No Gradle password override, install, upload, timestamp service, key creation, key rotation, AAB or .idsig output.",
         "secretHandling":"Two native masked prompts collect store/key passwords only for this invocation. No password enters MCP, renderer state, command arguments, terminal, audit/result, script or saved configuration. Signer diagnostics stay private and are never returned; buffers available to this adapter are wiped. Runtime/JDK internal temporary copies cannot be guaranteed erased. Only a public certificate fingerprint is returned. Cancel sends no secret to a process.",
         "limits":{"apkBytes":MAX_APK,"keystoreBytes":MAX_KEYSTORE,"jdkBytes":2u64*1024*1024*1024,"jvmHeapMiB":1024,"processSeconds":180},
-        "staging":"New protected .spalecontest/apk-signing/<random> folder under this project retains only helper/config files and signed APK for recovery; passwords and keystore bytes are never staged. No recursive cleanup."});
+        "staging":"New protected .spale/apk-signing/<random> folder under this project retains only helper/config files and signed APK for recovery; passwords and keystore bytes are never staged. No recursive cleanup."});
     Ok(Prepared {
         input: input.clone(),
         root: root.into(),
@@ -613,7 +613,7 @@ fn staging(root: &Path) -> Result<Stage> {
 fn staging_for(root: &Path, folder: &str, output_name: &str, helper_name: &str, helper: &str) -> Result<Stage> {
     let mut dirs = crate::automation_browser::lock_directory(root)?;
     let mut path = root.to_owned();
-    for component in [".spalecontest", folder] {
+    for component in [".spale", folder] {
         path.push(component);
         if !path
             .try_exists()
@@ -1150,7 +1150,7 @@ mod tests {
             &rows
         ));
         assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_ok());
-        let staging_rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spalecontest"),"level":"read-only"}]);
+        let staging_rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
         assert!(staging_trusted(&f.root.to_string_lossy(), &staging_rows).is_err());
         let source = f.root.join("verified.bin");
         fs::write(&source, b"verified fixture").unwrap();

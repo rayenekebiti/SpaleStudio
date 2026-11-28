@@ -81,12 +81,12 @@ async function rendererFixture(){
   await check('successful detached Note save uses scoped native persistence','const result=await s.run("note_editor_save");return !result.error&&!s.read().dirty&&fixtureDB.note.content==="Automation note draft"&&s.native.some(row=>row[0]==="SCOPED_NOTE_SAVE")&&!s.native.some(row=>row[0]==="UNBOUND_NOTE_SAVE");');
   await check('rejected Note dock leaves the real source controller mounted','s.failDock=true;const result=await s.run("panel_dock");s.failDock=false;return result.error.includes("destination rejected")&&s.loaded()&&s.read().content==="Automation note draft"&&!frames[0].document.getElementById("root").inert;');
   await check('Note docking waits real destination content and view adoption before source closes','await s.run("note_editor_view",{mode:"split",zen:true});const result=await s.run("panel_dock");return result.docked&&!s.loaded()&&d.read().content==="Automation note draft"&&d.read().mode==="split"&&d.read().zen&&s.events.findIndex(row=>row[0]==="destination-ack")<s.events.findIndex(row=>row[0]==="source-close")&&!d.identity.config.automationDraftTransfer;');
-  await run('d.unmount();s.mount("spalecontest-memory");');await until('s.loaded()');
+  await run('d.unmount();s.mount("spale-memory");');await until('s.loaded()');
   await check('real detached Memory opens exact persisted selected note','const result=await s.run("memory_editor_read");return result.body==="Original memory"&&result.path==="D:/fixture/note.md"&&!result.error;');
   await check('real Memory edit pauses ordinary autosave and failed save retains body','await s.run("memory_editor_edit",{title:"Fixture Memory",body:"Automation memory draft"});s.failSave=true;const result=await s.run("memory_editor_save");s.failSave=false;return !!result.error&&s.read().dirty&&s.read().body==="Automation memory draft";');
   await delay(1400);
   await check('failed Memory save does not retry as unreviewed autosave','return fixtureDB.memory.body==="Original memory"&&s.native.filter(row=>row[0]==="MEMORY_SAVE").length===1;');
-  await check('Memory retained draft survives remount and stays paused','s.unmount();s.mount("spalecontest-memory");await new Promise(r=>setTimeout(r,50));return s.read().dirty&&s.read().body==="Automation memory draft";');
+  await check('Memory retained draft survives remount and stays paused','s.unmount();s.mount("spale-memory");await new Promise(r=>setTimeout(r,50));return s.read().dirty&&s.read().body==="Automation memory draft";');
   await delay(1400);
   await check('remounted Memory dirty state causes no implicit write','return s.native.filter(row=>row[0]==="MEMORY_SAVE").length===1&&fixtureDB.memory.body==="Original memory";');
   await check('explicit Memory save acknowledges correct draft','const result=await s.run("memory_editor_save");return !result.error&&!s.read().dirty&&fixtureDB.memory.body==="Automation memory draft";');

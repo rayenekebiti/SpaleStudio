@@ -31,7 +31,7 @@ pub fn set_auto_start(on: bool) -> Result<Value, String> {
     Ok(status())
 }
 
-const TASK_FOLDER: &str = r"\SpaleStudioCompetition\";
+const TASK_FOLDER: &str = r"\SpaleStudio\";
 const TASK_OPEN: &str = "Open SpaleStudio";
 const TASK_ADMIN: &str = "Administrator terminals";
 
@@ -71,8 +71,8 @@ fn studio_open() -> bool { reach(false).is_some() }
 #[cfg(windows)]
 fn register_app_path() {
     let Ok(exe) = std::env::current_exe() else { return };
-    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudioCompetition.exe")) { return; }
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\SpaleStudioCompetition.exe";
+    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) { return; }
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\SpaleStudio.exe";
     let _ = hidden("reg.exe").args(["add", key, "/ve", "/d", &exe.to_string_lossy(), "/f"]).output();
     if let Some(dir) = exe.parent() { let _ = hidden("reg.exe").args(["add", key, "/v", "Path", "/d", &dir.to_string_lossy(), "/f"]).output(); }
 }
@@ -80,7 +80,7 @@ fn register_app_path() {
 #[cfg(windows)]
 fn write_attach_launcher() {
     let Ok(exe) = std::env::current_exe() else { return };
-    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudioCompetition.exe")) { return; }
+    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) { return; }
     let file = crate::core::user_data_path().join("attach.cmd");
     let text = attach_launcher(&exe.to_string_lossy());
     if std::fs::read_to_string(&file).ok().as_deref() == Some(text.as_str()) { return; }
@@ -92,7 +92,7 @@ fn attach_launcher(exe: &str) -> String {
     format!("@echo off\r\nrem SpaleStudio: a real terminal on this computer for your other computers (ssh).\r\n\"{}\" --attach %*\r\n", exe.replace('%', "%%"))
 }
 
-const REMOTE_SKILL: &str = "spalecontest-browser-remote";
+const REMOTE_SKILL: &str = "spale-browser-remote";
 
 pub fn remote_browser_skill() -> String {
     let text = crate::memcfg::BROWSER_SKILL.replace("\r\n", "\n");
@@ -241,15 +241,15 @@ $ErrorActionPreference = 'Stop'
 try {
   $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-  $open = New-ScheduledTaskAction -Execute $cmd -Argument '/c start "" SpaleStudioCompetition.exe'
+  $open = New-ScheduledTaskAction -Execute $cmd -Argument '/c start "" SpaleStudio.exe'
   $mine = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
-  Register-ScheduledTask -TaskPath '\SpaleStudioCompetition\' -TaskName 'Open SpaleStudio' -Action $open -Principal $mine -Settings $settings -Force | Out-Null
+  Register-ScheduledTask -TaskPath '\SpaleStudio\' -TaskName 'Open SpaleStudio' -Action $open -Principal $mine -Settings $settings -Force | Out-Null
   if ($Admin -eq 'yes') {
-    $host_ = New-ScheduledTaskAction -Execute $cmd -Argument '/c start "" SpaleStudioCompetition.exe --terminal-host-admin'
+    $host_ = New-ScheduledTaskAction -Execute $cmd -Argument '/c start "" SpaleStudio.exe --terminal-host-admin'
     $high = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Highest
-    Register-ScheduledTask -TaskPath '\SpaleStudioCompetition\' -TaskName 'Administrator terminals' -Action $host_ -Principal $high -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskPath '\SpaleStudio\' -TaskName 'Administrator terminals' -Action $host_ -Principal $high -Settings $settings -Force | Out-Null
   } else {
-    Unregister-ScheduledTask -TaskPath '\SpaleStudioCompetition\' -TaskName 'Administrator terminals' -Confirm:$false -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskPath '\SpaleStudio\' -TaskName 'Administrator terminals' -Confirm:$false -ErrorAction SilentlyContinue
   }
   @{ ok = $true } | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $Result
 } catch {
@@ -862,7 +862,7 @@ mod tests {
     #[test]
     fn a_remote_terminal_agent_is_told_to_use_this_browser() {
         let skill = remote_browser_skill();
-        assert!(skill.starts_with("---\nname: spalecontest-browser-remote\ndescription: "), "{skill}");
+        assert!(skill.starts_with("---\nname: spale-browser-remote\ndescription: "), "{skill}");
         assert_eq!(skill.matches("\n---\n").count(), 1, "one front matter: {skill}");
         assert!(skill.contains("AGENT_BROWSER_CDP"));
         assert!(skill.contains("agent-browser open http://127.0.0.1:3000"), "the project skill's body");
@@ -871,10 +871,10 @@ mod tests {
 
     #[test]
     fn the_launcher_starts_this_studio_by_its_path() {
-        let text = attach_launcher(r"C:\Users\Alex Example\AppData\Local\Programs\SpaleStudio\SpaleStudioCompetition.exe");
-        assert!(text.contains("\r\n\"C:\\Users\\Alex Example\\AppData\\Local\\Programs\\SpaleStudio\\SpaleStudioCompetition.exe\" --attach %*\r\n"), "{text}");
+        let text = attach_launcher(r"C:\Users\Alex Example\AppData\Local\Programs\SpaleStudio\SpaleStudio.exe");
+        assert!(text.contains("\r\n\"C:\\Users\\Alex Example\\AppData\\Local\\Programs\\SpaleStudio\\SpaleStudio.exe\" --attach %*\r\n"), "{text}");
         assert!(!text.contains("start "), "never through the shell's name lookup");
-        assert!(attach_launcher(r"D:\100%\SpaleStudioCompetition.exe").contains(r#""D:\100%%\SpaleStudioCompetition.exe""#));
+        assert!(attach_launcher(r"D:\100%\SpaleStudio.exe").contains(r#""D:\100%%\SpaleStudio.exe""#));
     }
 
     #[test]

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SCRIPT_DIR = __dirname;                 // <pairDir>/bin
-const PAIR_DIR = path.dirname(SCRIPT_DIR);    // <cwd>/.spalecontest/pair/<pairId>
+const PAIR_DIR = path.dirname(SCRIPT_DIR);    // <cwd>/.spale/pair/<pairId>
 const READY_DIR = path.join(PAIR_DIR, 'ready');
 
 const MAX_SUMMARY = 400;
@@ -50,7 +50,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SCRIPT_DIR = __dirname;                 // <pairDir>/bin
-const PAIR_DIR = path.dirname(SCRIPT_DIR);    // <cwd>/.spalecontest/pair/<pairId>
+const PAIR_DIR = path.dirname(SCRIPT_DIR);    // <cwd>/.spale/pair/<pairId>
 const STATE_FILE = path.join(PAIR_DIR, 'state.json');
 
 const MAX_NOTE = 1200;

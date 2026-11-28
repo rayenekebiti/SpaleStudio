@@ -57,7 +57,7 @@ fn token_file() -> PathBuf {
 }
 
 fn relay_path() -> PathBuf {
-    shared_dir().join("spalecontest-agent.mjs")
+    shared_dir().join("spale-agent.mjs")
 }
 
 fn settings_path() -> PathBuf {
@@ -153,9 +153,9 @@ function normalize(raw) {
 const PORT = 47655;
 const PATHNAME = '/spale-notify/v1';
 function sharedDir() {
-  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'SpaleStudioContest');
-  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'SpaleStudioContest');
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'SpaleStudioContest');
+  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Spale');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Spale');
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Spale');
 }
 function token() {
   try { return String(JSON.parse(readFileSync(join(sharedDir(), 'notify.json'), 'utf8')).token ?? ''); }
@@ -237,7 +237,7 @@ fn event_groups(event: &str, matcher: &str) -> Value {
 fn is_overflow(h: &Value) -> bool {
     h.get("command")
         .and_then(Value::as_str)
-        .is_some_and(|c| c.contains("spalecontest-agent-hook.mjs") && c.contains(STOP_OVERFLOW))
+        .is_some_and(|c| c.contains("spale-agent-hook.mjs") && c.contains(STOP_OVERFLOW))
 }
 
 fn is_ours(h: &Value) -> bool {
@@ -248,7 +248,7 @@ fn is_ours(h: &Value) -> bool {
     }
     h.get("command")
         .and_then(|v| v.as_str())
-        .is_some_and(|c| c.contains("spalecontest-agent.mjs"))
+        .is_some_and(|c| c.contains("spale-notify.mjs") || c.contains("spale-agent.mjs"))
         || is_overflow(h)
 }
 
@@ -403,7 +403,7 @@ fn write_entries_at(p: PathBuf) -> Value {
         let backups = p.parent().map(|d| d.join("backups"));
         if let Some(dir) = backups.filter(|_|!crate::addons_hooks::automation::active()) {
             let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::copy(&p, dir.join("settings.before-spalecontest-notify.json"));
+            let _ = std::fs::copy(&p, dir.join("settings.before-spale-notify.json"));
         }
     }
 
@@ -995,16 +995,16 @@ mod tests {
     }
 
     #[test]
-    fn only_our_own_entries_are_recognised() {
+    fn our_own_entries_are_recognised_by_either_name() {
         assert!(is_ours(
-            &json!({ "command": "node \"C:\\\\x\\\\spalecontest-agent.mjs\"" })
+            &json!({ "command": "node \"C:\\\\x\\\\spale-agent.mjs\"" })
+        ));
+        assert!(is_ours(
+            &json!({ "command": "node \"C:\\\\x\\\\spale-notify.mjs\"" })
         ));
         assert!(is_ours(&overflow_handler()));
-        for other in ["spale-agent.mjs", "spale-notify.mjs", "spale-agent-hook.mjs"] {
-            assert!(!is_ours(&json!({ "command": format!("node \"C:/x/{other}\" --agent claude --event StopOverflow") })));
-        }
         assert!(!is_ours(
-            &json!({ "command": "node \"C:/x/spalecontest-agent-hook.mjs\" --agent claude --event Stop" })
+            &json!({ "command": "node \"C:/x/spale-agent-hook.mjs\" --agent claude --event Stop" })
         ));
         assert!(is_ours(
             &json!({ "url": format!("http://127.0.0.1:{PORT}{PATHNAME}") })

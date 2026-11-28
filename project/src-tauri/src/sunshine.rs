@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-const KEPT_AS: &str = "SpaleStudio Competition Sunshine";
+const KEPT_AS: &str = "SpaleStudio Sunshine";
 const USER: &str = "spalestudio";
 const BASE_PORT: u16 = 47989;
 const PAIRING_WAIT: Duration = Duration::from_secs(25);

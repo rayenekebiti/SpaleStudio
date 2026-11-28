@@ -609,7 +609,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let _ = crate::schema::ensure_app_database();
         assert_eq!(crate::trust::write(&dir.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
-        let target = dir.join(".spalecontest").join(".tmp-knowledge").join("pasted.bin");
+        let target = dir.join(".spale").join(".tmp-knowledge").join("pasted.bin");
         let bytes: Vec<u8> = vec![0, 255, 1, 2, 137, 80, 78, 71];
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         let r = write_file_base64(&target.to_string_lossy(), &encoded);

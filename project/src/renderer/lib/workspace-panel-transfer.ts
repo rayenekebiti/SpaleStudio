@@ -36,11 +36,11 @@ export async function moveWorkspacePanel(panelId:string,sourceKey:string,targetK
       && now.entries.some(r=>r.key===sourceKey && r.workspaceId===source.workspaceId && r.swarmWorkspaceId===source.swarmWorkspaceId)
       && now.entries.some(r=>r.key===targetKey && r.workspaceId===target.workspaceId && r.swarmWorkspaceId===target.swarmWorkspaceId);
   };
-  const roots=panel.component==='spalecontest-memory'?[...document.querySelectorAll<HTMLElement>('[data-memory-instance]')].filter(el=>el.dataset.memoryInstance===panelId):[];
+  const roots=panel.component==='spale-memory'?[...document.querySelectorAll<HTMLElement>('[data-memory-instance]')].filter(el=>el.dataset.memoryInstance===panelId):[];
   const inert=roots.map(el=>el.inert);
   pending.add(panelId);roots.forEach(el=>{el.inert=true;});
   try {
-    if(panel.component==='spalecontest-memory') {
+    if(panel.component==='spale-memory') {
       if(!await confirmRightPanelClose(`tool:${panelId}`) || !current())return false;
       if(!consumeRightPanelCloseApproval(`tool:${panelId}`))return false;
     }

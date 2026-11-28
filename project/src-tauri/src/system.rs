@@ -202,14 +202,14 @@ pub fn apply_login_item(on: bool) {
     if on {
         let Ok(exe) = std::env::current_exe() else { return };
         let quoted = format!("\"{}\"", exe.to_string_lossy());
-        write_string_values(RUN, &[("SpaleStudioCompetition", quoted.as_str())]);
+        write_string_values(RUN, &[("SpaleStudio", quoted.as_str())]);
     } else {
         let mut key = HKEY::default();
         let opened = unsafe {
             RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(RUN), None, KEY_SET_VALUE, &mut key)
         };
         if opened.is_ok() {
-            let _ = unsafe { RegDeleteValueW(key, &HSTRING::from("SpaleStudioCompetition")) };
+            let _ = unsafe { RegDeleteValueW(key, &HSTRING::from("SpaleStudio")) };
             let _ = unsafe { RegCloseKey(key) };
         }
     }
@@ -414,7 +414,7 @@ pub fn recent_crash_lines() -> Vec<String> {
 fn dump_dir() -> PathBuf {
     let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
     PathBuf::from(local)
-        .join("com.spalestudio.competition")
+        .join("com.spalestudio.app")
         .join("EBWebView")
         .join("Crashpad")
         .join("reports")

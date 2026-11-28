@@ -103,7 +103,7 @@ pub fn prepare(plan: &Value) -> Result<Value,String> {
     for directory in plan["outputDirectories"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         std::fs::create_dir_all(directory).map_err(|e|format!("Build folder could not be created: {e}"))?;
     }
-    let directory=std::env::temp_dir().join(".spalecontest").join("automation-runs");
+    let directory=std::env::temp_dir().join(".spale").join("automation-runs");
     std::fs::create_dir_all(&directory).map_err(|_|"Cannot create reviewed run script directory")?;
     let script=directory.join(format!("automation-{}.cmd",crate::core::new_uuid()));
     use std::io::Write;

@@ -7,7 +7,7 @@ pub(crate) fn claude_config_guard() -> MutexGuard<'static, ()> {
     CLAUDE_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub const SERVER: &str = "spalecontest-memory";
+pub const SERVER: &str = "spale-memory";
 
 const CLIS: [&str; 4] = ["claude", "codex", "opencode", "kimi"];
 
@@ -15,8 +15,8 @@ pub const CUSTOM: &str = "custom";
 
 const SESSION_VARIABLES: [&str; 4] = ["SPALE_BUS_URL", "SPALE_BUS_TOKEN", "SPALE_AGENT_ID", "SPALE_BUS_HELPER"];
 
-const SKILL_DIRS: [&str; 2] = [".claude/skills/spalecontest-memory", ".agents/skills/spalecontest-memory"];
-const BROWSER_SKILL_DIRS: [&str; 2] = [".claude/skills/spalecontest-browser", ".agents/skills/spalecontest-browser"];
+const SKILL_DIRS: [&str; 2] = [".claude/skills/spale-memory", ".agents/skills/spale-memory"];
+const BROWSER_SKILL_DIRS: [&str; 2] = [".claude/skills/spale-browser", ".agents/skills/spale-browser"];
 
 #[cfg(test)]
 thread_local! {
@@ -38,8 +38,8 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default())
 }
 
-const PRODUCT_NAME: &str = "SpaleStudio Competition";
-const EXECUTABLE: &str = "SpaleStudioCompetition.exe";
+const PRODUCT_NAME: &str = "SpaleStudio";
+const EXECUTABLE: &str = "SpaleStudio.exe";
 
 fn exe() -> String {
     #[cfg(test)]
@@ -171,7 +171,7 @@ fn validate_claude_scope(doc: &Value, section: &str, p: &Places) -> Result<(), S
         }
         if let Some(entry) = table.get(SERVER) {
             if !owned_entry(entry, p) {
-                return Err("Another spalecontest-memory definition is already configured; it was left unchanged.".into());
+                return Err("Another spale-memory definition is already configured; it was left unchanged.".into());
             }
         }
     }
@@ -537,8 +537,8 @@ fn write_codex(path: &Path, next: &str) -> Result<(), String> {
 }
 
 
-pub const SKILL: &str = include_str!("../../.agents/skills/spalecontest-memory/SKILL.md");
-pub(crate) const BROWSER_SKILL: &str = include_str!("../../.agents/skills/spalecontest-browser/SKILL.md");
+pub const SKILL: &str = include_str!("../../.agents/skills/spale-memory/SKILL.md");
+pub(crate) const BROWSER_SKILL: &str = include_str!("../../.agents/skills/spale-browser/SKILL.md");
 
 fn write_skill(project: &Path) -> Vec<String> {
     let mut touched = place_skill(project, &SKILL_DIRS, SKILL);
@@ -805,7 +805,7 @@ pub fn memory_mcp_state(cwd: String) -> Result<Value, String> {
             .and_then(|d| d.get(APPROVE_KEY).and_then(|v| v.as_array()).cloned())
             .map(|a| a.iter().any(|v| v.as_str() == Some(SERVER)))
             .unwrap_or(false)),
-        "skill": p.project.join(".claude").join("skills").join("spalecontest-memory").join("SKILL.md").is_file(),
+        "skill": p.project.join(".claude").join("skills").join("spale-memory").join("SKILL.md").is_file(),
     }))
 }
 
@@ -867,7 +867,7 @@ mod tests {
         assert_eq!(kimi["mcpServers"][SERVER]["command"], json!(p.exe));
 
         let toml = std::fs::read_to_string(p.codex_config()).unwrap();
-        assert!(toml.contains("[mcp_servers.spalecontest-memory]"), "{toml}");
+        assert!(toml.contains("[mcp_servers.spale-memory]"), "{toml}");
         assert!(toml.contains("--mcp-memory"), "{toml}");
         let parsed: toml_edit::DocumentMut = toml.parse().unwrap();
         let names = parsed["mcp_servers"][SERVER]["env_vars"].as_array().unwrap();
@@ -962,7 +962,7 @@ mod tests {
             assert!(remove_one(&p, cli).unwrap().is_none() || true);
         }
         let toml = std::fs::read_to_string(p.codex_config()).unwrap();
-        assert!(!toml.contains("spalecontest-memory"), "{toml}");
+        assert!(!toml.contains("spale-memory"), "{toml}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -989,12 +989,12 @@ mod tests {
         let p = places(&dir);
         let written = write_skill(&p.project);
         assert_eq!(written.len(), 4, "{written:?}");
-        let claude_skill = p.project.join(".claude").join("skills").join("spalecontest-memory").join("SKILL.md");
-        let agents_skill = p.project.join(".agents").join("skills").join("spalecontest-memory").join("SKILL.md");
+        let claude_skill = p.project.join(".claude").join("skills").join("spale-memory").join("SKILL.md");
+        let agents_skill = p.project.join(".agents").join("skills").join("spale-memory").join("SKILL.md");
         assert!(claude_skill.is_file());
         assert!(agents_skill.is_file());
         let text = std::fs::read_to_string(&claude_skill).unwrap();
-        assert!(text.starts_with("---\nname: spalecontest-memory\n"), "{text}");
+        assert!(text.starts_with("---\nname: spale-memory\n"), "{text}");
         assert!(text.contains("memory_search"));
 
         assert!(write_skill(&p.project).is_empty());
@@ -1011,21 +1011,21 @@ mod tests {
     fn publication_observes_first_install_removal_and_preserved_edits() {
         let dir = scratch("skill-publication");
         let project = dir.join("project");
-        let file = project.join(".claude/skills/spalecontest-memory/SKILL.md");
+        let file = project.join(".claude/skills/spale-memory/SKILL.md");
         let mut observed = Vec::new();
         assert!(!file.exists());
         assert_eq!(update_project_skill(&project, true, |p| {
-            observed.push(p.join(".claude/skills/spalecontest-memory/SKILL.md").is_file());
+            observed.push(p.join(".claude/skills/spale-memory/SKILL.md").is_file());
         }).len(), 4);
         assert_eq!(observed, vec![true]);
         assert_eq!(update_project_skill(&project, false, |p| {
-            observed.push(p.join(".claude/skills/spalecontest-memory/SKILL.md").is_file());
+            observed.push(p.join(".claude/skills/spale-memory/SKILL.md").is_file());
         }).len(), 4);
         assert_eq!(observed, vec![true, false]);
         update_project_skill(&project, true, |_| {});
         std::fs::write(&file, "# Mine now\n").unwrap();
         update_project_skill(&project, false, |p| {
-            observed.push(p.join(".claude/skills/spalecontest-memory/SKILL.md").is_file());
+            observed.push(p.join(".claude/skills/spale-memory/SKILL.md").is_file());
         });
         assert_eq!(observed, vec![true, false, true]);
         assert_eq!(std::fs::read_to_string(file).unwrap(), "# Mine now\n");
@@ -1238,7 +1238,7 @@ mod tests {
         assert!(!p.mcp_json().exists());
         assert!(!claude_settings(&p).exists());
         assert_eq!(read_object(&claude_user_file(&p)).unwrap()["mcpServers"][SERVER], user_entry(&p));
-        assert!(p.project.join(".claude/skills/spalecontest-memory/SKILL.md").is_file());
+        assert!(p.project.join(".claude/skills/spale-memory/SKILL.md").is_file());
         assert!(!p.codex_config().exists());
         assert!(!p.opencode_json().exists());
         assert!(!p.kimi_json().exists());

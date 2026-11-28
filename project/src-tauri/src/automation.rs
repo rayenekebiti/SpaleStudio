@@ -302,8 +302,8 @@ fn action_confirmation(s:&Session,op:&Value)->bool{op["confirmation"]=="always"|
 pub(crate) fn protected(path: &str) -> bool {
     path.replace('\\', "/").split('/').any(|part| {
         let p = part.trim_end_matches([' ', '.']).to_lowercase();
-        [".git", ".ssh", ".gnupg", ".aws", ".azure", ".codex", ".claude", ".agents", ".spalecontest", ".spalecontestswarm", "node_modules"].contains(&p.as_str())
-            || p == ".spalecontest-memory-publication.pending"
+        [".git", ".ssh", ".gnupg", ".aws", ".azure", ".codex", ".claude", ".agents", ".spale", ".spaleswarm", "node_modules"].contains(&p.as_str())
+            || p == ".spale-memory-publication.pending"
             || crate::fsgit::path_risk(&p) == "high"
             || p.starts_with(".env") || p.ends_with(".pem") || p.ends_with(".key") || p.ends_with(".pfx")
             || p.contains("credentials") || p == "secure.enc" || p == "mcp.json" || p == ".mcp.json"
@@ -1114,12 +1114,12 @@ mod tests {
     #[test] fn protected_paths_and_secret_results() {
         let mut data_handle=json!({"viewsId":"immutable-view-data","viewsToken":"do-not-export","nested":{"token":"secret"}});
         redact(&mut data_handle);assert_eq!(data_handle["viewsId"],"immutable-view-data");assert!(data_handle.get("viewsToken").is_none());assert!(data_handle["nested"].get("token").is_none());
-        for p in [r"D:\repo\.git\config",r"D:\repo\.env.local",r"D:\repo\.spalecontestswarm\mail",r"D:\repo\key.pem",r"D:\repo\.codex\auth.json"] { assert!(protected(p)); }
+        for p in [r"D:\repo\.git\config",r"D:\repo\.env.local",r"D:\repo\.spaleswarm\mail",r"D:\repo\key.pem",r"D:\repo\.codex\auth.json"] { assert!(protected(p)); }
         let mut v = json!({"mailSecret":"private","agents":[{"label":"Builder","env":{"x":"private"},"token":"private"}]});
         redact(&mut v); assert!(!v.to_string().contains("private")); assert_eq!(v["agents"][0]["label"],"Builder");
     }
     #[test] fn protected_credential_stores_and_runner_staging_fail_before_trust_checks() {
-        for name in [".npmrc", ".netrc", "_netrc", ".htpasswd", ".pypirc", ".git-credentials", "id_rsa", "id_ed25519.backup", "id_ecdsa", "id_dsa", "service-account-prod.json", "client.p12", "client.jks", "client.keystore", "client.ppk", ".flaskenv", "prod.env", ".gnupg/keyring", ".Git /config", ".npmrc.", ".spalecontest/automation-runs/approved.cmd"] {
+        for name in [".npmrc", ".netrc", "_netrc", ".htpasswd", ".pypirc", ".git-credentials", "id_rsa", "id_ed25519.backup", "id_ecdsa", "id_dsa", "service-account-prod.json", "client.p12", "client.jks", "client.keystore", "client.ppk", ".flaskenv", "prod.env", ".gnupg/keyring", ".Git /config", ".npmrc.", ".spale/automation-runs/approved.cmd"] {
             let path = format!("D:/fixture/{name}");
             assert!(protected(&path), "{name}");
             assert_eq!(check_path(&path, "D:/fixture").unwrap_err(), "Protected or invalid project path", "{name}");
@@ -1127,7 +1127,7 @@ mod tests {
         for name in ["package.json", "src/tokenizer.ts", "monkey.rs", "public-key.txt"] { assert!(!protected(name), "{name}"); }
     }
     #[test] fn project_paths_and_file_names_reject_windows_device_aliases() {
-        assert!(protected("D:/fixture/.spalecontest-memory-publication.pending"));
+        assert!(protected("D:/fixture/.spale-memory-publication.pending"));
         let schema = json!({"type":"string", "x-file-name":true});
         for name in ["NUL", "nul.txt", "CON", "con .txt", "PRN", "AUX", "COM1", "lpt9.log", "COM¹", "LPT².txt", "CONIN$", "CONOUT$", "file.", "file ", "wild*.txt", "line\nbreak"] {
             assert!(invalid_windows_component(name), "{name}");

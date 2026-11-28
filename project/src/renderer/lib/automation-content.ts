@@ -36,7 +36,7 @@ export async function executeContent({job,call,active,signal}:AutomationContext)
       const panels=useFloatingStore.getState().floatingPanels,note=name.startsWith('note_');
       const candidates=detachedIds.filter(id=>note
         ?(panels[id]?.component==='note-editor'&&panels[id]?.config?.noteId===a.id||id===`dock_note_${a.id}`)
-        :panels[id]?.component==='spalecontest-memory'||id==='dock_spale_memory'||id.startsWith('dock_spale_memory_'));
+        :panels[id]?.component==='spale-memory'||id==='dock_spale_memory'||id.startsWith('dock_spale_memory_'));
       const selected=a.panelId!==undefined?candidates.find(id=>id===a.panelId):candidates.length===1?candidates[0]:undefined;
       if(a.panelId!==undefined&&!selected)throw Error('The selected detached editor is not a current owner of this content.');
       if(candidates.length>1&&!selected)throw Error('Choose the exact detached editor panelId from lifecycle_read.');

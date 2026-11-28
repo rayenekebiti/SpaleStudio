@@ -150,7 +150,7 @@ function readEvent() {
 function workspaceRoots(event, ownScope) {
   const swarms = path.dirname(ownScope);
   const spale = path.dirname(swarms);
-  const inWorkspace = path.basename(swarms) === 'swarms' && path.basename(spale) === '.spalecontest';
+  const inWorkspace = path.basename(swarms) === 'swarms' && path.basename(spale) === '.spale';
   const roots = [];
   if (typeof event.cwd === 'string' && event.cwd) roots.push(event.cwd);
   if (inWorkspace) roots.push(path.dirname(spale));
@@ -165,16 +165,16 @@ function workspaceRoots(event, ownScope) {
 // A marker counts only when it names exactly this scope's own bin folder, so
 // an edited marker cannot point the hook at another program.
 function registeredScope(root, scope) {
-  const marker = readJson(path.join(root, '.spalecontest', 'claude-hooks', 'scopes', scope + '.json'));
+  const marker = readJson(path.join(root, '.spale', 'claude-hooks', 'scopes', scope + '.json'));
   if (!marker || marker.binDir !== 'swarms/' + scope + '/bin') return null;
-  return path.join(root, '.spalecontest', 'swarms', scope);
+  return path.join(root, '.spale', 'swarms', scope);
 }
 
 function onlyRegisteredScope(roots) {
   for (const root of roots) {
     let names = [];
     try {
-      names = fs.readdirSync(path.join(root, '.spalecontest', 'claude-hooks', 'scopes')).filter((name) => name.endsWith('.json'));
+      names = fs.readdirSync(path.join(root, '.spale', 'claude-hooks', 'scopes')).filter((name) => name.endsWith('.json'));
     } catch {
       continue;
     }
@@ -1920,7 +1920,7 @@ export const SpaleSwarm = async ({ directory }) => {
   const scope = process.env.SPALESTUDIO_SWARM_SCOPE_ID || '';
   if (!name || !/^[0-9a-f]{14}$/.test(scope)) return {};
   const root = directory || process.cwd();
-  const statusDir = path.join(root, '.spalecontest', 'swarms', scope, 'status');
+  const statusDir = path.join(root, '.spale', 'swarms', scope, 'status');
   // Temp + rename, like sp-notify: SpaleStudio keys these files on mtime.
   const write = (file, value) => {
     try {

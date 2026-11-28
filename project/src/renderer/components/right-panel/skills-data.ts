@@ -474,7 +474,7 @@ curl --cacert obsidian-local-rest-api.crt -X PATCH \\
 `,
   },
   {
-    id: 'spalecontest-memory',
+    id: 'spale-memory',
     title: 'SpaleMemory',
     category: 'Memory',
     icon: 'brain',
@@ -483,8 +483,8 @@ curl --cacert obsidian-local-rest-api.crt -X PATCH \\
     content: `# SpaleMemory
 
 SpaleMemory keeps a project's memory hub: plain Markdown notes linked by
-\`[[title]]\`, managed by SpaleStudio. Reach it through the \`spalecontest-memory\` MCP
-server. Do not write into \`.spalecontestmemory\` with file tools - the server is what
+\`[[title]]\`, managed by SpaleStudio. Reach it through the \`spale-memory\` MCP
+server. Do not write into \`.spalememory\` with file tools - the server is what
 keeps the front matter, the file names and the links correct.
 
 ## When the hub is missing

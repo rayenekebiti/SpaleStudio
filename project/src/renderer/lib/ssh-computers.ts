@@ -61,7 +61,7 @@ export function identityOption(keyFile: string | undefined): string {
 }
 
 export function ownSessionCommand(admin = false): string {
-  return `cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd${admin ? ' --admin' : ''}`;
+  return `cmd /c AppData\\Roaming\\spalestudio\\attach.cmd${admin ? ' --admin' : ''}`;
 }
 
 export function sshCommand(computer: Destination & { admin?: boolean }, keyFile?: string): string {

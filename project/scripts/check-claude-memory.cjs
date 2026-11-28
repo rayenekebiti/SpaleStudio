@@ -2,7 +2,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const cp=require('node:child_process');
 const file=path.join(process.env.USERPROFILE,'.claude.json');
-const entry=JSON.parse(fs.readFileSync(file,'utf8')).mcpServers?.['spalecontest-memory'];
+const entry=JSON.parse(fs.readFileSync(file,'utf8')).mcpServers?.['spale-memory'];
 if (!entry || !entry.args?.includes('--mcp-memory') || entry.env) throw Error('No credential-free supported SpaleMemory registration. Inspect it before probing.');
 const child=cp.spawn(entry.command,entry.args,{cwd:process.cwd(),windowsHide:true,stdio:['pipe','pipe','pipe']});
 let buffer='';let finished=false;

@@ -24,7 +24,7 @@ async function main() {
     fsWriteFileBase64: async (path: string, data: string) => { writes.set(path, data); return { success: true, path }; },
   } } as unknown as Window & typeof globalThis;
   const paths = await saveChatImages(swarm, [image]);
-  assert(paths[0].startsWith('D:\\My Project\\.spalecontest\\swarms\\1234567890abcd\\images\\pasted-'));
+  assert(paths[0].startsWith('D:\\My Project\\.spale\\swarms\\1234567890abcd\\images\\pasted-'));
   assert.deepEqual(Buffer.from(writes.get(paths[0])!, 'base64'), Buffer.from(bytes), 'byte preserving upload');
   assert.deepEqual(await saveChatImages(swarm, [image]), paths, 'delivery retry reuses its draft filename');
   assert.equal(writes.size, 1);

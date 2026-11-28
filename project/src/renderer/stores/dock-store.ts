@@ -20,7 +20,7 @@ import { openEmulatorPanel, useRightPanelStore } from '../components/right-panel
 import { requestExplorerFocus } from '../components/files/explorer-focus';
 
 
-export type DockPanelType = 'terminal' | 'agent' | 'editor' | 'explorer' | 'problems' | 'playlist' | 'queue' | 'git-panel' | 'git-diff' | 'git-history' | 'git-branches' | 'source-control' | 'notes-browser' | 'note-editor' | 'journal' | 'study-timer' | 'android-preview' | 'android-toolchain' | 'spale-board' | 'spalecontest-memory' | 'spale-skills' | 'spale-swarm' | 'spale-browser' | 'spale-dashboard' | 'spale-plugins' | 'chat-deck' | (string & {});
+export type DockPanelType = 'terminal' | 'agent' | 'editor' | 'explorer' | 'problems' | 'playlist' | 'queue' | 'git-panel' | 'git-diff' | 'git-history' | 'git-branches' | 'source-control' | 'notes-browser' | 'note-editor' | 'journal' | 'study-timer' | 'android-preview' | 'android-toolchain' | 'spale-board' | 'spale-memory' | 'spale-skills' | 'spale-swarm' | 'spale-browser' | 'spale-dashboard' | 'spale-plugins' | 'chat-deck' | (string & {});
 
 export interface DockTab {
   id: string;
@@ -1281,7 +1281,7 @@ export const useDockStore = create<DockStore>((set, get) => {
       const { model, openTabs } = get();
       const node = model.getNodeById(tabId);
       const component = node && node.getType() === 'tab' ? (node as TabNode).getComponent() ?? '' : '';
-      if (component === 'spalecontest-memory' && !consumeRightPanelCloseApproval(`tool:${tabId}`)) {
+      if (component === 'spale-memory' && !consumeRightPanelCloseApproval(`tool:${tabId}`)) {
         void confirmRightPanelClose(`tool:${tabId}`).then(allowed => {
           if (allowed && get().model === model && model.getNodeById(tabId) === node) get().removeTab(tabId);
         }).catch(() => {});
@@ -1583,7 +1583,7 @@ export const useDockStore = create<DockStore>((set, get) => {
         activateTab('dock_spale_memory');
         return;
       }
-      addDockTab('dock_spale_memory', 'Memory', 'spalecontest-memory');
+      addDockTab('dock_spale_memory', 'Memory', 'spale-memory');
     },
 
     toggleSkills: () => {

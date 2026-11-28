@@ -1,9 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'spale-codex-notify-chain-'));
 const source=path.resolve(__dirname,'../src-tauri/src/codex_notify_chain.mjs');
-const chain=path.join(root,'spalecontest-codex-notify-chain.mjs');fs.copyFileSync(source,chain);
+const chain=path.join(root,'spale-codex-notify-chain.mjs');fs.copyFileSync(source,chain);
 const files={previous:path.join(root,'previous.json'),legacy:path.join(root,'legacy.json'),spale:path.join(root,'spale.json')};
-const previous=path.join(root,'previous wrapper.cjs'),legacy=path.join(root,'legacy custom.cjs'),hook=path.join(root,'spalecontest-agent-hook.mjs');
+const previous=path.join(root,'previous wrapper.cjs'),legacy=path.join(root,'legacy custom.cjs'),hook=path.join(root,'spale-agent-hook.mjs');
 fs.writeFileSync(legacy,`require('node:fs').writeFileSync(${JSON.stringify(files.legacy)},JSON.stringify(process.argv.slice(2)));`);
 fs.writeFileSync(previous,`const fs=require('node:fs');const{spawnSync}=require('node:child_process');const args=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(files.previous)},JSON.stringify(args));const command=JSON.parse(args[2]);spawnSync(command[0],[...command.slice(1),args.at(-1)],{shell:false,windowsHide:true,stdio:'ignore'});`);
 const normalHook=`import{writeFileSync}from'node:fs';writeFileSync(${JSON.stringify(files.spale)},JSON.stringify(process.argv.slice(2)));`;

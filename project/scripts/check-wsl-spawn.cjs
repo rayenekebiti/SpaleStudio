@@ -18,7 +18,7 @@ function fixture(options={}){
   loadSwarmPermissions:async()=>{},effectiveSwarmMode:config=>config,AGENT_CLI_BY_ID:{codex:{name:'Codex'}},
   mailScript:()=>templates['sp-mail.cjs'],swarmScript:()=>templates['sp-swarm.cjs'],notifyScript:()=>templates['sp-notify.cjs'],shWrapper:name=>'sh '+name,cmdWrapper:name=>'cmd '+name,
   freezeQueuedLaunch:payload=>{const copy=structuredClone(payload);const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v);}};freeze(copy);return copy;},
-  writePromptFile:async(root,scope,label,prompt)=>{calls.prompt.push(prompt);return{promptFilePath:root+'/.spalecontest/swarms/'+scope+'/prompt-Builder_1-1.md'};},
+  writePromptFile:async(root,scope,label,prompt)=>{calls.prompt.push(prompt);return{promptFilePath:root+'/.spale/swarms/'+scope+'/prompt-Builder_1-1.md'};},
   awaitResourceAdmission:async request=>{calls.queue.push(request);await options.onQueue?.({request,input,controller,plan});return'ticket';},
   createTerminalSession:async value=>{calls.create.push(value);if(options.createError)throw Error(options.createError);return{id:'terminal-1',shell:'C:/Windows/System32/wsl.exe',cwd:value.cwd,historyKey:value.nativePayload.historyKey,archiveId:'archive'};},
   startWithResourceAdmission:async(...args)=>{calls.start.push(args);await options.onStart?.({data,exit,controller});if(options.startError)throw Error(options.startError);},

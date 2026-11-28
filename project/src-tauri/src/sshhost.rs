@@ -24,8 +24,8 @@ pub(crate) const STARVPN: CardKind = CardKind {
     folder: "StarVPN",
 };
 
-const LIVE_RULE: &str = "SpaleStudio Competition Sunshine";
-const LIVE_OTHERS: &str = "SpaleStudio Competition Sunshine others";
+const LIVE_RULE: &str = "SpaleStudio Sunshine";
+const LIVE_OTHERS: &str = "SpaleStudio Sunshine others";
 
 pub(crate) const CARDS: [&CardKind; 2] = [&ORAY, &STARVPN];
 
@@ -34,7 +34,7 @@ impl CardKind {
         let text = format!("{alias} {description}").to_lowercase();
         self.words.iter().any(|word| text.contains(word))
     }
-    pub fn rule(&self) -> String { format!("SpaleStudio Competition SSH {}", self.name) }
+    pub fn rule(&self) -> String { format!("SpaleStudio SSH {}", self.name) }
     pub fn account_rule(&self) -> String { crate::tailnet_card::card_rule(self.name) }
     pub fn live_rule(&self) -> String { format!("{LIVE_RULE} {}", self.name) }
     pub fn maybe_here(&self) -> bool {
@@ -246,7 +246,7 @@ try {
   foreach ($rule in $policy.Rules) {
     if ($rule.Direction -ne 1 -or -not $rule.Enabled) { continue }
     # The rule the setup here makes for Sunshine: whoever was not chosen is blocked from it, whatever else lets them in.
-    if ($rule.Action -eq 0 -and [string]$rule.Name -eq 'SpaleStudio Competition Sunshine others') { $closed += [Environment]::ExpandEnvironmentVariables([string]$rule.ApplicationName) }
+    if ($rule.Action -eq 0 -and [string]$rule.Name -eq 'SpaleStudio Sunshine others') { $closed += [Environment]::ExpandEnvironmentVariables([string]$rule.ApplicationName) }
     if ($rule.Action -ne 1) { continue }
     # A rule for every program and every port, on a kind of network this computer is on now, and in no group (an
     # app's own rules are in its group, and are for that app alone): whoever it lets in reaches port 22 as well.
@@ -283,7 +283,7 @@ function Finish([bool]$ok, [string]$message) {
 }
 try {
   $p = Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json
-  $name = 'SpaleStudio Competition SSH'
+  $name = 'SpaleStudio SSH'
 
   # 1. The server, installed, starting with Windows, running.
   if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
@@ -336,7 +336,7 @@ try {
 
   # 4. Port 22, open to exactly these addresses, and to nobody else.
   $addresses = @($p.addresses | Where-Object { $_ })
-  $card = 'SpaleStudio Competition card'
+  $card = 'SpaleStudio card'
   if ($addresses.Count -gt 0) {
     Step ('Port 22 lets in only: ' + ($addresses -join ', ') + '.') {
       Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -397,7 +397,7 @@ try {
   $sun = [string]$p.sunshine
   if ($sun) {
     try {
-      $live = 'SpaleStudio Competition Sunshine'
+      $live = 'SpaleStudio Sunshine'
       $liveRules = @($live)
       $letIn = 0
       if ($addresses.Count -gt 0) {
@@ -429,7 +429,7 @@ try {
       # Tailscale's client, and some card networks', open every port to their whole network with a rule of their
       # own, which no rule that allows can narrow. A rule that blocks wins over them: every address that was not
       # chosen is blocked from Sunshine's program, on every network.
-      $liveOthers = 'SpaleStudio Competition Sunshine others'
+      $liveOthers = 'SpaleStudio Sunshine others'
       $others = @($p.others | Where-Object { $_ })
       if ($letIn -gt 0 -and $others.Count -gt 0) {
         Step 'Sunshine is closed to every address that was not chosen, whatever else lets it reach this computer.' {
@@ -769,8 +769,8 @@ mod tests {
         assert_eq!(p["user"]["profile"], std::env::var("USERPROFILE").unwrap_or_default(), "the account is read here, never taken from the window");
         assert_eq!(p["addresses"], json!(TAILNET));
         assert_eq!(p["cards"], json!([
-            { "rule": "SpaleStudio Competition SSH Oray", "account": "SpaleStudio Competition card Oray", "live": "SpaleStudio Competition Sunshine Oray", "name": "Oray", "alias": "", "addresses": [] },
-            { "rule": "SpaleStudio Competition SSH StarVPN", "account": "SpaleStudio Competition card StarVPN", "live": "SpaleStudio Competition Sunshine StarVPN", "name": "StarVPN", "alias": "", "addresses": [] },
+            { "rule": "SpaleStudio SSH Oray", "account": "SpaleStudio card Oray", "live": "SpaleStudio Sunshine Oray", "name": "Oray", "alias": "", "addresses": [] },
+            { "rule": "SpaleStudio SSH StarVPN", "account": "SpaleStudio card StarVPN", "live": "SpaleStudio Sunshine StarVPN", "name": "StarVPN", "alias": "", "addresses": [] },
         ]));
         assert!(p.get("sunshine").is_none(), "Sunshine is named by apply, from what is on this computer, never by the window");
     }
@@ -803,8 +803,8 @@ mod tests {
             assert!(!ORAY.is(alias, description) && !STARVPN.is(alias, description), "{alias} / {description}");
         }
         assert!(!STARVPN.is("Ethernet 2", "OrayBoxVpnEnt Virtual Ethernet Adapter") && !ORAY.is("StarVPN Wintun", "StarVPN Wintun Tunnel"));
-        assert_eq!((ORAY.rule(), STARVPN.rule()), ("SpaleStudio Competition SSH Oray".to_string(), "SpaleStudio Competition SSH StarVPN".to_string()));
-        assert_eq!((ORAY.account_rule(), STARVPN.account_rule()), ("SpaleStudio Competition card Oray".to_string(), "SpaleStudio Competition card StarVPN".to_string()));
+        assert_eq!((ORAY.rule(), STARVPN.rule()), ("SpaleStudio SSH Oray".to_string(), "SpaleStudio SSH StarVPN".to_string()));
+        assert_eq!((ORAY.account_rule(), STARVPN.account_rule()), ("SpaleStudio card Oray".to_string(), "SpaleStudio card StarVPN".to_string()));
     }
 
     #[test]
@@ -933,13 +933,13 @@ mod tests {
         let choice = json!({ "addresses": ["100.64.0.0/10", "172.16.0.0/16", "172.16.3.40", "172.16.9.0/24", "172.16.0.0/12", "172.17.0.9", "fd7a:115c:a1e0::/48"] });
         let oray = [on(&ORAY, oray_net())];
         let p = plan(&choice, &oray).unwrap();
-        assert_eq!(rule_of(&p, "Oray"), &json!({ "rule": "SpaleStudio Competition SSH Oray", "account": "SpaleStudio Competition card Oray", "live": "SpaleStudio Competition Sunshine Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16", "172.16.3.40", "172.16.9.0/24"] }));
+        assert_eq!(rule_of(&p, "Oray"), &json!({ "rule": "SpaleStudio SSH Oray", "account": "SpaleStudio card Oray", "live": "SpaleStudio Sunshine Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16", "172.16.3.40", "172.16.9.0/24"] }));
         assert_eq!(p["addresses"], json!(["100.64.0.0/10", "172.16.0.0/12", "172.17.0.9", "fd7a:115c:a1e0::/48"]), "a range wider than Oray's network is not Oray's");
         assert_eq!(rule_of(&p, "StarVPN")["addresses"], json!([]), "StarVPN is not on: nothing is let in through it");
         let only = plan(&json!({ "addresses": ["172.16.0.0/16"] }), &oray).unwrap();
         assert_eq!((only["addresses"].clone(), rule_of(&only, "Oray")["addresses"].clone()), (json!([]), json!(["172.16.0.0/16"])));
         let off = plan(&choice, &[Card { kind: &ORAY, installed: true, net: None }]).unwrap();
-        assert_eq!(rule_of(&off, "Oray"), &json!({ "rule": "SpaleStudio Competition SSH Oray", "account": "SpaleStudio Competition card Oray", "live": "SpaleStudio Competition Sunshine Oray", "name": "Oray", "alias": "", "addresses": [] }));
+        assert_eq!(rule_of(&off, "Oray"), &json!({ "rule": "SpaleStudio SSH Oray", "account": "SpaleStudio card Oray", "live": "SpaleStudio Sunshine Oray", "name": "Oray", "alias": "", "addresses": [] }));
         assert_eq!(off["addresses"].as_array().map(Vec::len), Some(7));
     }
 
@@ -949,7 +949,7 @@ mod tests {
         let p = plan(&json!({ "addresses": ["100.64.0.0/10", "fd7a:115c:a1e0::/48", "172.16.0.0/16", "10.26.0.0/24", "10.26.0.9", "10.26.1.9"] }), &both).unwrap();
         assert_eq!(p["addresses"], json!(["100.64.0.0/10", "fd7a:115c:a1e0::/48", "10.26.1.9"]), "an address next to StarVPN's network is an ordinary one");
         assert_eq!(rule_of(&p, "Oray")["addresses"], json!(["172.16.0.0/16"]));
-        assert_eq!(rule_of(&p, "StarVPN"), &json!({ "rule": "SpaleStudio Competition SSH StarVPN", "account": "SpaleStudio Competition card StarVPN", "live": "SpaleStudio Competition Sunshine StarVPN", "name": "StarVPN", "alias": "StarVPN", "addresses": ["10.26.0.0/24", "10.26.0.9"] }));
+        assert_eq!(rule_of(&p, "StarVPN"), &json!({ "rule": "SpaleStudio SSH StarVPN", "account": "SpaleStudio card StarVPN", "live": "SpaleStudio Sunshine StarVPN", "name": "StarVPN", "alias": "StarVPN", "addresses": ["10.26.0.0/24", "10.26.0.9"] }));
     }
 
     #[test]
@@ -958,15 +958,15 @@ mod tests {
         let row = |name: &str, remote: &str, program: &str| json!({ "name": name, "remote": remote, "program": program });
         let rows = json!([
             row("Sunshine", "*", r"C:\Program Files\Sunshine\sunshine.exe"), row("Sunshine", "*", r"c:\program files\sunshine\SUNSHINE.EXE"),
-            row("SpaleStudio Competition Sunshine", "100.64.10.30/255.255.255.255", r"C:\Program Files\Sunshine\sunshine.exe"),
+            row("SpaleStudio Sunshine", "100.64.10.30/255.255.255.255", r"C:\Program Files\Sunshine\sunshine.exe"),
             row("Other", "*", r"D:\Other\sunshine.exe"),
         ]);
         assert_eq!(live_rules(&rows, here), vec![
-            json!({ "name": "Sunshine", "remote": "*" }), json!({ "name": "SpaleStudio Competition Sunshine", "remote": "100.64.10.30/255.255.255.255" }),
+            json!({ "name": "Sunshine", "remote": "*" }), json!({ "name": "SpaleStudio Sunshine", "remote": "100.64.10.30/255.255.255.255" }),
         ]);
         assert_eq!(live_rules(&row("Sunshine", "*", r"C:\Program Files\Sunshine\sunshine.exe"), here).len(), 1);
         assert_eq!(live_rules(&Value::Null, here), Vec::<Value>::new());
-        assert_eq!((ORAY.live_rule(), STARVPN.live_rule()), ("SpaleStudio Competition Sunshine Oray".to_string(), "SpaleStudio Competition Sunshine StarVPN".to_string()));
+        assert_eq!((ORAY.live_rule(), STARVPN.live_rule()), ("SpaleStudio Sunshine Oray".to_string(), "SpaleStudio Sunshine StarVPN".to_string()));
         assert!(APPLY_SCRIPT.contains(&format!("$live = '{LIVE_RULE}'")), "the script's own rule is the one the networks' rules are named after");
         assert!(APPLY_SCRIPT.contains(&format!("$liveOthers = '{LIVE_OTHERS}'")) && STATUS_SCRIPT.contains(&format!("-eq '{LIVE_OTHERS}'")), "the rule that blocks is read by the name it is made with");
         assert!(others_blocked(&json!([r"c:\program files\sunshine\SUNSHINE.exe"]), here));
@@ -1050,8 +1050,8 @@ mod tests {
     #[test]
     fn the_setup_script_keeps_sunshine_to_the_same_devices() {
         let plan = |sunshine: &str| json!({ "addresses": ["100.64.10.30"], "cards": [
-            { "rule": "SpaleStudio Competition SSH Oray", "account": "SpaleStudio Competition card Oray", "live": "SpaleStudio Competition Sunshine Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16"] },
-            { "rule": "SpaleStudio Competition SSH StarVPN", "account": "SpaleStudio Competition card StarVPN", "live": "SpaleStudio Competition Sunshine StarVPN", "name": "StarVPN", "alias": "", "addresses": [] },
+            { "rule": "SpaleStudio SSH Oray", "account": "SpaleStudio card Oray", "live": "SpaleStudio Sunshine Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16"] },
+            { "rule": "SpaleStudio SSH StarVPN", "account": "SpaleStudio card StarVPN", "live": "SpaleStudio Sunshine StarVPN", "name": "StarVPN", "alias": "", "addresses": [] },
         ], "others": ["0.0.0.0-100.64.10.29", "100.64.10.31-126.255.255.255"], "keys": [], "keysOnly": false, "user": account(), "studio": "", "sunshine": sunshine });
         let result = run(&plan(r"C:\SpaleStudio no such folder 7f3a\sunshine.exe"), true).unwrap();
         assert_eq!(result["ok"], true, "{result}");
@@ -1070,8 +1070,8 @@ mod tests {
     #[test]
     fn the_setup_script_lets_a_card_network_in_through_its_own_card() {
         let plan = |studio: &str| json!({ "addresses": [], "cards": [
-            { "rule": "SpaleStudio Competition SSH Oray", "account": "SpaleStudio Competition card Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16"] },
-            { "rule": "SpaleStudio Competition SSH StarVPN", "account": "SpaleStudio Competition card StarVPN", "name": "StarVPN", "alias": "StarVPN", "addresses": ["10.26.0.0/24", "10.26.0.9"] },
+            { "rule": "SpaleStudio SSH Oray", "account": "SpaleStudio card Oray", "name": "Oray", "alias": "Ethernet 3", "addresses": ["172.16.0.0/16"] },
+            { "rule": "SpaleStudio SSH StarVPN", "account": "SpaleStudio card StarVPN", "name": "StarVPN", "alias": "StarVPN", "addresses": ["10.26.0.0/24", "10.26.0.9"] },
         ], "keys": [], "keysOnly": false, "user": account(), "studio": studio });
         let result = run(&plan(""), true).unwrap();
         assert_eq!(result["ok"], true, "{result}");

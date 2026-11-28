@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{io::{BufRead, Read, Write}, path::{Path, PathBuf}};
 
-pub const SERVER: &str = "spalecontest-agent-bridge";
+pub const SERVER: &str = "spale-agent-bridge";
 const MAX_FILE: usize = 10 * 1024 * 1024;
 const MAX_MESSAGE: usize = 16 * 1024;
 const MAX_LINE: usize = 128 * 1024;

@@ -446,7 +446,7 @@ export function filterInstalledGroups(
 export function homeFromInstalled(records: InstalledSkillRecord[]): string {
   for (const rec of records) {
     if (rec.scope !== 'user') continue;
-    const tail = rec.program === 'spalestudio' ? '.spalecontest' : rec.program === 'claude' ? '.claude' : '';
+    const tail = rec.program === 'spalestudio' ? '.spale' : rec.program === 'claude' ? '.claude' : '';
     if (!tail) continue;
     const m = new RegExp(`^(.*)[\\\\/]\\${tail}[\\\\/]skills$`).exec(rec.root);
     if (m && m[1]) return m[1];

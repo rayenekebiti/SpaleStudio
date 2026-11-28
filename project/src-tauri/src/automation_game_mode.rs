@@ -367,7 +367,7 @@ fn window_choice(title:&str,executable:&str)->Option<Value>{
     if title.is_empty()||title.len()>200||title.chars().any(char::is_control)
         ||basename.len()>260||!basename.to_ascii_lowercase().ends_with(".exe")
         ||basename.contains([':','*','?','"','<','>','|'])||basename.chars().any(char::is_control)
-        ||["spale-shell.exe","spalestudio.exe","spalestudiocompetition.exe"].contains(&basename.to_ascii_lowercase().as_str()) {return None;}
+        ||["spale-shell.exe","spalestudio.exe"].contains(&basename.to_ascii_lowercase().as_str()) {return None;}
     Some(json!({"title":title,"executable":basename}))
 }
 fn open_window_choices()->Result<Value,String>{

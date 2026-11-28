@@ -36,7 +36,7 @@ fn valid_owner(identity:&Value,scope:&Value)->bool {
 fn validate_target(identity:&Value,job:&Value,scope:&Value)->Result<(),String>{
     if !valid_owner(identity,scope){return Err("Detached content belongs to an earlier account session; reopen it in the current account".into());}
     let op=text(job,"operation")?;let component=text(identity,"component")?;let input=&job["input"];
-    if !supported(op)||!matches!(component,"note-editor"|"spalecontest-memory"){return Err("No supported detached content operation".into());}
+    if !supported(op)||!matches!(component,"note-editor"|"spale-memory"){return Err("No supported detached content operation".into());}
     if let Some(panel)=input["panelId"].as_str(){if identity["panelId"]!=panel{return Err("The selected detached owner changed".into());}}
     if op=="panel_dock" {
         if input["id"]!=identity["panelId"]||input["expectedDraftRevision"].as_str().is_none_or(str::is_empty){return Err("Read the exact detached draft and provide its revision before docking".into());}
@@ -131,7 +131,7 @@ fn collect_paths(value:&Value,paths:&mut Vec<String>,depth:usize)->Result<(),Str
 }
 pub fn save_memory(source:&str,id:&str,draft:&Value,loaded:&Value)->Result<Value,String>{
     let entry=lookup(id,source,false)?;current(&entry)?;
-    if entry.job["operation"]!="memory_editor_save"||entry.identity["component"]!="spalecontest-memory"||loaded.is_null(){return Err("This receipt does not authorize a detached Memory save".into());}
+    if entry.job["operation"]!="memory_editor_save"||entry.identity["component"]!="spale-memory"||loaded.is_null(){return Err("This receipt does not authorize a detached Memory save".into());}
     let path=text(&entry.job["input"],"path")?;
     {let mut entries=pending().lock().unwrap();let live=entries.get_mut(id).filter(|p|!p.claimed&&!p.saved&&p.expires>Instant::now()).ok_or("Detached save was already accepted")?;live.saved=true;}
     crate::memvault::automation_save::save(text(&entry.job,"rootPath")?,path,draft,Some(loaded))
@@ -142,7 +142,7 @@ fn validate_dock(entry:&Pending,component:&str,config:&Value)->Result<Vec<String
     if transfer["transferId"]!=entry.id||transfer["component"]!=component||transfer["state"]["revision"]!=entry.job["input"]["expectedDraftRevision"]{return Err("Detached draft changed before docking".into());}
     if component=="note-editor"&&(config["noteId"]!=entry.identity["config"]["noteId"]||transfer["state"]["id"]!=config["noteId"]){return Err("Detached note identity changed".into());}
     let mut paths=Vec::new();
-    if component=="spalecontest-memory" {
+    if component=="spale-memory" {
         collect_paths(config,&mut paths,0)?;
         if let Some(view)=config.get("toolWindowState") {
             if view["version"]!=1||view["kind"]!="memory"||view.as_object().is_none_or(|o|o.len()!=4){return Err("Unsupported detached Memory view".into());}
@@ -154,7 +154,7 @@ fn validate_dock(entry:&Pending,component:&str,config:&Value)->Result<Vec<String
             if !view["active"].is_null()&&!tabs.contains(&view["active"]){return Err("Detached Memory selection is outside its tabs".into());}
         }
     }
-    if component=="spalecontest-memory"&&transfer["state"]["path"].as_str().is_none_or(str::is_empty){return Err("Detached Memory needs an exact selected note path".into());}
+    if component=="spale-memory"&&transfer["state"]["path"].as_str().is_none_or(str::is_empty){return Err("Detached Memory needs an exact selected note path".into());}
     Ok(paths)
 }
 pub fn dock(app:&tauri::AppHandle,source:&str,id:&str,component:&str,config:&Value)->Result<Value,String>{

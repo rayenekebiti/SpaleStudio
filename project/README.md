@@ -1,11 +1,11 @@
-# SpaleStudio Competition
+# SpaleStudio
 
 运行、更改语言、与另一个程序连接：见 [使用说明](使用说明.md)。
 
 SpaleStudio 是一个 Windows 桌面程序，在一个窗口中同时运行多个编码智能体的命令行工具（CLI）。每个智能体在自己的伪终端中运行，程序识别智能体的权限提示，在智能体之间传递消息，并保存项目的窗口布局和终端内容。程序由 Rust 外壳（Tauri 2 + WebView2）和 React + TypeScript 界面组成。
 
-- 产品名称：SpaleStudio Competition
-- 标识：`com.spalestudio.competition`
+- 产品名称：SpaleStudio
+- 标识：`com.spalestudio.app`
 - 版本：1.8.65
 - 平台：Windows
 - 界面语言：默认简体中文，可在设置中切换为英文
@@ -126,25 +126,25 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 第三方组件
 
-直接依赖的名称、版本和许可证见提交包中的 `readme\SpaleStudio-说明.md`，全部依赖的许可证统计见 `readme\开源组件.md`。npm 组件的版权声明见 `THIRD-PARTY-NOTICES.md`。部分代码改编自 T3 Code（MIT），文件列表见 `THIRD-PARTY-NOTICES.md`。
+npm 组件的版权声明见 `THIRD-PARTY-NOTICES.md`。部分代码改编自 T3 Code（MIT），文件列表见 `THIRD-PARTY-NOTICES.md`。
 
 ## 数据位置
 
 | 位置 | 内容 |
 | --- | --- |
-| `%APPDATA%\spalestudio-contest` | 数据库、设置、会话、日志、内置浏览器数据、Agent Access 审计 |
-| `%APPDATA%\SpaleStudioContest` | 智能体钩子使用的共享文件 |
-| `%LOCALAPPDATA%\spalestudio-contest` | 智能体请求密钥时使用的文件 |
-| `%LOCALAPPDATA%\com.spalestudio.competition` | WebView2 数据（Tauri 默认位置） |
-| `%USERPROFILE%\SpaleMemoryContest` | 全局记忆 |
-| `<项目>\.spalecontestmemory` | 项目记忆 |
-| `<项目>\.spalecontest` | SpaleSwarm 的消息和计划文件 |
+| `%APPDATA%\spalestudio` | 数据库、设置、会话、日志、内置浏览器数据、Agent Access 审计 |
+| `%APPDATA%\Spale` | 智能体钩子使用的共享文件 |
+| `%LOCALAPPDATA%\spalestudio` | 智能体请求密钥时使用的文件 |
+| `%LOCALAPPDATA%\com.spalestudio.app` | WebView2 数据（Tauri 默认位置） |
+| `%USERPROFILE%\SpaleMemory` | 全局记忆 |
+| `<项目>\.spalememory` | 项目记忆 |
+| `<项目>\.spale` | SpaleSwarm 的消息和计划文件 |
 | `127.0.0.1:47655` | 智能体钩子的本机端口 |
-| 端口 47656 | SSH 设备名片；只在有 `SpaleStudio Competition card` 防火墙规则时监听 Tailscale 等网络 |
-| 注册表 `HKCU\...\Run` 的 `SpaleStudioCompetition` | 只在使用者打开“随 Windows 启动”时写入 |
-| Windows 凭据 `SpaleStudio Competition Sunshine` | 只在使用者设置 Sunshine 时写入 |
+| 端口 47656 | SSH 设备名片；只在有 `SpaleStudio card` 防火墙规则时监听 Tailscale 等网络 |
+| 注册表 `HKCU\...\Run` 的 `SpaleStudio` | 只在使用者打开“随 Windows 启动”时写入 |
+| Windows 凭据 `SpaleStudio Sunshine` | 只在使用者设置 Sunshine 时写入 |
 
-本程序不读取其他 SpaleStudio 安装的数据目录。
+这些位置与其他 SpaleStudio 安装相同：同一台电脑上的 SpaleStudio 共用这些数据。
 
 ## 不包含的内容
 
@@ -154,10 +154,6 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - 遥测和使用分析：程序不收集也不发送任何遥测或分析数据，设置中也没有相关选项
 - 构建产物和安装包
 - `node_modules`
-
-## 华为云码道（CodeArts）使用情况
-
-2026-11-24 使用 CodeArts Agent 26.11.200（GLM-5.3-Flash）：提取 `src/shared/sanitize-helpers.ts`，新增 `scripts/check-sanitize-helpers.ts`，更新本文件。记录在 `codearts_proof\SpaleStudio`。
 
 ## 许可证
 

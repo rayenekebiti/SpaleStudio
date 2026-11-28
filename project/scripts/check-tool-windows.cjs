@@ -11,7 +11,7 @@ const dock=store({model,_version:0,openTabs:new Map(),bump(){dock.setState({_ver
  addDockTab(id,name,component,config){if(nodes.has(id))throw Error('duplicate add '+id);nodes.set(id,{getId:()=>id,getConfig:()=>config,getName:()=>name,getType:()=> 'tab',getComponent:()=>component,getParent:()=>({getId:()=> 'set-'+id,isMaximized:()=>false})});activeTab=id;dock.getState().bump();},
  activateTab:id=>{activeTab=id;},updateTabName(){},removeTab:id=>{if(nodes.delete(id))closed.push(id);dock.getState().bump();},
  toggleBoard(){if(!nodes.has('dock_spale_board'))dock.getState().addDockTab('dock_spale_board','Board','spale-board',{});},
- toggleMemory(){if(!nodes.has('dock_spale_memory'))dock.getState().addDockTab('dock_spale_memory','Memory','spalecontest-memory',{});},toggleSwarm(){},
+ toggleMemory(){if(!nodes.has('dock_spale_memory'))dock.getState().addDockTab('dock_spale_memory','Memory','spale-memory',{});},toggleSwarm(){},
 });
 const toast=store({addToast:(...args)=>toasts.push(args)}),window=new EventTarget();
 window.spalestudio={};

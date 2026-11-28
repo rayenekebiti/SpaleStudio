@@ -1,4 +1,4 @@
-// spalecontest-agent.mjs - written by SpaleStudio
+// spale-agent.mjs - written by SpaleStudio
 export const SpaleStudioNotify = async ({ $, directory }) => {
   let mine, turn, finalMessage, epoch = 0, queue = Promise.resolve();
   const inFlight = new Map(), messages = new Set(), textParts = new Map(), toolMessages = new Set();

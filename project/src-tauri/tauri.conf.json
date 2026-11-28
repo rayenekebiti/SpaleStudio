@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SpaleStudio Competition",
-  "mainBinaryName": "SpaleStudioCompetition",
+  "productName": "SpaleStudio",
+  "mainBinaryName": "SpaleStudio",
   "version": "1.8.65",
-  "identifier": "com.spalestudio.competition",
+  "identifier": "com.spalestudio.app",
   "build": {
     "devUrl": "http://localhost:5180",
     "beforeDevCommand": { "script": "npm run dev:renderer -- --port 5180 --strictPort", "cwd": "..", "wait": false },

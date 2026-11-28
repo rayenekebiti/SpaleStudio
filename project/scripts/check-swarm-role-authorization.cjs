@@ -65,7 +65,7 @@ async function until(fn) {for(let n=0;n<100;n++){if(fn())return;await delay(1)}t
 function cli(source,args,patch={},child={status:0}) {
   const calls=[],output=[],stopped={};
   const process={execPath:'C:/node/node.exe',argv:['node','sp-swarm',...args],env:{SPALE_BUS_HELPER:'C:/fixture/spale-bus.mjs',SPALE_BUS_URL:'http://127.0.0.1:1',SPALE_BUS_TOKEN:'fixture-token',SPALE_AGENT_ID:'fixture-stamp',...patch},exitCode:0,exit(n){this.exitCode=n;throw stopped}};
-  try {vm.runInNewContext(source,{__dirname:'D:/fixture/.spalecontest/swarms/scope/bin',process,console:{log:s=>output.push(s),error:s=>output.push(s)},require:name=>{
+  try {vm.runInNewContext(source,{__dirname:'D:/fixture/.spale/swarms/scope/bin',process,console:{log:s=>output.push(s),error:s=>output.push(s)},require:name=>{
     if(name==='child_process')return{spawnSync:(...argv)=>{calls.push(argv);return child}};
     if(name==='fs')return new Proxy({},{get:()=>()=>{throw Error('role CLI must not read/write swarm JSON')}});
     return require(name);

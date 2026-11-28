@@ -46,14 +46,14 @@ async function main() {
   const value = response => { assert.equal(response.result?.isError, false, JSON.stringify(response)); return JSON.parse(response.result.content[0].text); };
   let db;
   try {
-    assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo.name, 'spalecontest-memory');
+    assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo.name, 'spale-memory');
     const tools = (await rpc('tools/list')).result.tools;
     assert.equal(tools.filter(tool => tool.name === 'memory_init').length, 1);
     const missing = await tool('memory_recent');
     assert.equal(missing.result.isError, true); assert.match(missing.result.content[0].text, /memory_init/);
     const denied = await tool('memory_init');
     assert.equal(denied.result.isError, true); assert.match(denied.result.content[0].text, /trust/);
-    assert(!fs.existsSync(path.join(project, '.spalecontestmemory')));
+    assert(!fs.existsSync(path.join(project, '.spalememory')));
     const database = path.join(profile, 'spalestudio/spalestudio.db');
     db = new DatabaseSync(database); db.exec('PRAGMA foreign_keys = OFF');
     db.prepare('INSERT INTO trusted_folders (user_id,folder_path,trust_level) VALUES (0,?,?)').run(project, 'trusted');
@@ -69,7 +69,7 @@ async function main() {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM trusted_folders').get().n, 1, 'The tool grants no extra trust');
     const hubs = JSON.parse(fs.readFileSync(path.join(profile, 'spalestudio/memory-hubs.json'), 'utf8'));
     assert.deepEqual(hubs.map(p => p.toLowerCase()), [project.toLowerCase()]);
-    assert(!fs.existsSync(path.join(root, '.spalecontestmemory')));
+    assert(!fs.existsSync(path.join(root, '.spalememory')));
     fs.writeFileSync(path.join(root, 'result.json'), JSON.stringify({ passed: true, binary, project, tools: tools.map(t => t.name), checks: ['missing-hub recovery hint', 'untrusted refusal', 'trusted init', 'write/read', 'idempotency', 'target override refusal', 'no trust expansion'] }, null, 2));
     console.log('PASS real native MCP: missing hub → trust refusal → init → write/read → repeat init; no path override or trust expansion.');
     console.log(`Evidence: ${root}`);

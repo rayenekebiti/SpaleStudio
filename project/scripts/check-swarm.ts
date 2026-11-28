@@ -69,8 +69,8 @@ check('scope id matches the Rust port (default)', sid === '13158eb7985464', sid)
 check('scope id matches the Rust port (empty)', swarmScopeId('') === '0bdcb81aee8d83', swarmScopeId(''));
 check('scope id matches the Rust port (ws-1)', swarmScopeId('ws-1') === '1a9e349d3b02d7', swarmScopeId('ws-1'));
 check('scope id differs by input', swarmScopeId('other') !== sid);
-check('joinPath keeps the root separator', joinPath('D:\\proj', '.spalecontest', 'swarms') === 'D:\\proj\\.spalecontest\\swarms' && joinPath('/home/me', '.spalecontest') === '/home/me/.spalecontest');
-check('board path is relative with the root separator', boardRelPath('D:\\proj', sid) === `.spalecontest\\swarms\\${sid}\\SWARM_BOARD.md`);
+check('joinPath keeps the root separator', joinPath('D:\\proj', '.spale', 'swarms') === 'D:\\proj\\.spale\\swarms' && joinPath('/home/me', '.spale') === '/home/me/.spale');
+check('board path is relative with the root separator', boardRelPath('D:\\proj', sid) === `.spale\\swarms\\${sid}\\SWARM_BOARD.md`);
 
 const ws = 'ws';
 const seedRaw = JSON.parse(generatePrimaryGoalEvent('Ship it'));
@@ -120,8 +120,8 @@ check('activity text: one welded glyph is stripped from a real sentence', extrac
 check('activity text: a raw burst with cursor codes still collapses', extractActivityText('\x1b[2K\r6 \x1b[36m✳\x1b[0m\x1b[3D✻⁺●·Recombobulating… \x1b[90m4.8k tokens · thinking with xhigh effort\x1b[0m)thought for…\x1b[1A\r') === THINKING_TEXT);
 check('activity text: what it hands back reads as chatter to the dashboard walk', /[a-z]{3,24}ing…/.test(THINKING_TEXT.toLowerCase()) && /[a-z]{3,24}ing…/.test(WORKING_TEXT.toLowerCase()));
 
-const ps = buildAgentCommand({ agentType: 'claude', prompt: 'p', shell: 'powershell', autoApprove: true, launchMode: 'normal', promptFilePath: 'D:\\p\\brief.md', promptRelPath: '.spalecontest\\swarms\\x\\brief.md' });
-check('claude command: guard + flag + file instruction (powershell)', ps.type === 'single' && ps.command.startsWith("if (Get-Command 'claude'") && ps.command.includes('--dangerously-skip-permissions') && ps.command.includes("'Follow every instruction in .spalecontest\\swarms\\x\\brief.md"));
+const ps = buildAgentCommand({ agentType: 'claude', prompt: 'p', shell: 'powershell', autoApprove: true, launchMode: 'normal', promptFilePath: 'D:\\p\\brief.md', promptRelPath: '.spale\\swarms\\x\\brief.md' });
+check('claude command: guard + flag + file instruction (powershell)', ps.type === 'single' && ps.command.startsWith("if (Get-Command 'claude'") && ps.command.includes('--dangerously-skip-permissions') && ps.command.includes("'Follow every instruction in .spale\\swarms\\x\\brief.md"));
 const kimi = buildAgentCommand({ agentType: 'kimi', prompt: 'p', shell: 'posix', autoApprove: false, launchMode: 'plan' });
 check('kimi is two-step with the plan flag', kimi.type === 'two-step' && kimi.launchCommand.includes('kimi --plan') && kimi.followUpText === 'p');
 for (const shell of ['cmd', 'powershell', 'posix'] as const) {
@@ -135,7 +135,7 @@ const positionedScreen = createLaunchScreenTracker(['What can I do for you?']);
 check('positioned TUI ready wording survives collapsed spacing', positionedScreen('What\x1b[4Gcan\x1b[8GI\x1b[10Gdo\x1b[13Gfor\x1b[17Gyou?') === 'ready');
 check('CLIs without explicit ready wording retain the generic screen heuristic', createLaunchScreenTracker()('\x1b[?1049h') === 'drawing');
 check('cmd guard uses where', guardCommand('codex', 'codex x', 'npm i', 'cmd').startsWith('where codex >nul'));
-check('env preamble puts bin first on PATH (posix)', envPreamble({ SWARM_AGENT_NAME: "Builder 1" }, '/r/.spalecontest/swarms/s/bin', 'posix').includes("export PATH='/r/.spalecontest/swarms/s/bin':\"$PATH\""));
+check('env preamble puts bin first on PATH (posix)', envPreamble({ SWARM_AGENT_NAME: "Builder 1" }, '/r/.spale/swarms/s/bin', 'posix').includes("export PATH='/r/.spale/swarms/s/bin':\"$PATH\""));
 check('shell type detection', detectShellType('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe') === 'powershell' && detectShellType('/bin/zsh') === 'posix' && detectShellType('C:\\Windows\\system32\\cmd.exe') === 'cmd');
 
 const brief = buildSwarmBoardPromptPrefix({ rootPath: 'D:\\proj', agentLabel: 'Builder 1', role: 'builder', goal: 'Ship it', swarmScopeId: sid, allAgents: [{ label: 'Coordinator 1', role: 'coordinator' }, { label: 'Builder 1', role: 'builder' }], selectedSkills: ['ci-green'] });
@@ -664,16 +664,16 @@ try {
   check('claude: --model and --effort in the CLI\'s form', cmdOf(withBoth).includes("--model 'opus'") && cmdOf(withBoth).includes("--effort 'xhigh'"), cmdOf(withBoth));
   const codex = buildAgentCommand({ ...base, agentType: 'codex', choices: { model: 'gpt-5.3-codex', effort: 'high', caps: codexCaps } });
   check('codex: effort goes through -c model_reasoning_effort=…', cmdOf(codex).includes("-c 'model_reasoning_effort=high'") && cmdOf(codex).includes("--model 'gpt-5.3-codex'"), cmdOf(codex));
-  const codexNotify = buildAgentCommand({ ...base, agentType: 'codex', binDir: 'D:\\proj\\.spalecontest\\swarms\\abc\\bin' });
-  const literal = "notify=['node','D:/proj/.spalecontest/swarms/abc/bin/sp-codex-notify.cjs']";
+  const codexNotify = buildAgentCommand({ ...base, agentType: 'codex', binDir: 'D:\\proj\\.spale\\swarms\\abc\\bin' });
+  const literal = "notify=['node','D:/proj/.spale/swarms/abc/bin/sp-codex-notify.cjs']";
   check('codex: the swarm notify override names the scope bin script (posix)', cmdOf(codexNotify).includes('-c ' + quoteArg(literal, 'posix')), cmdOf(codexNotify));
-  const codexNotifyCmd = buildAgentCommand({ ...base, shell: 'cmd' as const, agentType: 'codex', binDir: 'D:\\proj\\.spalecontest\\swarms\\abc\\bin' });
+  const codexNotifyCmd = buildAgentCommand({ ...base, shell: 'cmd' as const, agentType: 'codex', binDir: 'D:\\proj\\.spale\\swarms\\abc\\bin' });
   check('codex: the notify override survives the cmd shell', cmdOf(codexNotifyCmd).includes('-c "' + literal + '"'), cmdOf(codexNotifyCmd));
-  const codexNotifyPs = buildAgentCommand({ ...base, shell: 'powershell' as const, agentType: 'codex', binDir: 'D:\\proj\\.spalecontest\\swarms\\abc\\bin' });
-  check('codex: the notify override survives PowerShell (single quotes doubled, no double quotes inside)', cmdOf(codexNotifyPs).includes("-c 'notify=[''node'',''D:/proj/.spalecontest/swarms/abc/bin/sp-codex-notify.cjs'']'") && !cmdOf(codexNotifyPs).includes('"node"'), cmdOf(codexNotifyPs));
-  const codexResume = buildResumeCommand({ agentType: 'codex', nativeId: 'thread-1', autoApprove: false, launchMode: 'normal', shell: 'posix', binDir: 'D:\\proj\\.spalecontest\\swarms\\abc\\bin' });
+  const codexNotifyPs = buildAgentCommand({ ...base, shell: 'powershell' as const, agentType: 'codex', binDir: 'D:\\proj\\.spale\\swarms\\abc\\bin' });
+  check('codex: the notify override survives PowerShell (single quotes doubled, no double quotes inside)', cmdOf(codexNotifyPs).includes("-c 'notify=[''node'',''D:/proj/.spale/swarms/abc/bin/sp-codex-notify.cjs'']'") && !cmdOf(codexNotifyPs).includes('"node"'), cmdOf(codexNotifyPs));
+  const codexResume = buildResumeCommand({ agentType: 'codex', nativeId: 'thread-1', autoApprove: false, launchMode: 'normal', shell: 'posix', binDir: 'D:\\proj\\.spale\\swarms\\abc\\bin' });
   check('codex: a resumed session carries the same notify override', !!codexResume && codexResume.includes('sp-codex-notify.cjs') && codexResume.includes('thread-1'), codexResume);
-  const claudeNoNotify = buildAgentCommand({ ...base, agentType: 'claude', binDir: 'D:\\proj\\.spalecontest\\swarms\\abc\\bin' });
+  const claudeNoNotify = buildAgentCommand({ ...base, agentType: 'claude', binDir: 'D:\\proj\\.spale\\swarms\\abc\\bin' });
   check('claude: no notify override', !cmdOf(claudeNoNotify).includes('notify='), cmdOf(claudeNoNotify));
   const unknown = buildAgentCommand({ ...base, agentType: 'claude', choices: { model: 'opus', effort: 'high', caps: null } });
   check('unknown capabilities: no flag is guessed', !cmdOf(unknown).includes('--model') && !cmdOf(unknown).includes('--effort'), cmdOf(unknown));
@@ -1282,7 +1282,7 @@ try {
     pr.includes('sp-swarm task update --id <task-id> --status done --note "approved: summary"')
     && pr.includes('--status building'));
   check('the pair reviewer is handed the patch folder, not scrollback',
-    pr.includes(`.spalecontest\\swarms\\${sid}\\review`));
+    pr.includes(`.spale\\swarms\\${sid}\\review`));
   check('approval ends the mission: swarm_complete to @all and @operator, from the reviewer',
     pr.includes('--to "@all" --type swarm_complete') && pr.includes('--to "@operator" --type swarm_complete'));
   check('a swarm-shaped brief is untouched by the pair work',
@@ -1320,8 +1320,8 @@ try {
   }
   const rel = reviewPatchRelPath('D:\\proj', sid, 'task-1', 2);
   check('the round patch lives inside the ignored .spale folder',
-    rel === `.spalecontest\\swarms\\${sid}\\review\\task-1-2.patch`
-    && reviewPatchRelPath('/home/me/p', sid, 'task-1', 1) === `.spalecontest/swarms/${sid}/review/task-1-1.patch`);
+    rel === `.spale\\swarms\\${sid}\\review\\task-1-2.patch`
+    && reviewPatchRelPath('/home/me/p', sid, 'task-1', 1) === `.spale/swarms/${sid}/review/task-1-1.patch`);
   const mail = reviewRequestMailBody({ taskTitle: 'Ship it', taskId: 'task-1', round: 1, patchRelPath: rel });
   check('the review mail opens with a bold headline, names the patch path and both verdict commands',
     mail.startsWith('**Review requested: Ship it**') && mail.includes(rel)
@@ -1366,7 +1366,7 @@ try {
     + '❯ No, exit\r\n  Yes, I trust this folder\r\n\r\nEnter to confirm · Esc to cancel\r\n');
   check('the folder-trust dialog holds the gate', permissionPatternFor('claude').test(trust.tail('t6') ?? ''));
   const mcp = createMenuTailKeeper();
-  mcp.feed('t7', 'New MCP server found in this project: spalecontest-memory\r\n\r\n  Use this MCP server\r\n'
+  mcp.feed('t7', 'New MCP server found in this project: spale-memory\r\n\r\n  Use this MCP server\r\n'
     + '❯ Continue without using this MCP server\r\n\r\nEnter to confirm · Esc to cancel\r\n');
   check('any Enter-to-confirm selector holds the gate', permissionPatternFor('claude').test(mcp.tail('t7') ?? ''));
 
@@ -1858,7 +1858,7 @@ async function checkClaudeHooks(): Promise<void> {
     check('the drafts folder sits beside the board, under the ignored .spale folder',
       draftsLine === joinPath(paths.swarm, 'drafts') && draftsLine.startsWith(paths.spale));
     check('the rule that forbids .spale and the transport rule agree on that folder',
-      launches.every((t) => /Under `\.spalecontest\/` you edit only your section of the board, through normal file edits, and your own files in the drafts folder/.test(t))
+      launches.every((t) => /Under `\.spale\/` you edit only your section of the board, through normal file edits, and your own files in the drafts folder/.test(t))
       && MAIL_BODY_TRANSPORT_LINE.includes('`drafts` folder beside `SWARM_BOARD.md`') && RESOURCE_HANDOFF_PROMPT.includes('`drafts` folder beside `SWARM_BOARD.md`'));
     const body = '**Probe**\nA second line.\n';
     const carried = tool('Builder 1', 'sp-mail', ['send', '--to', 'Scout 1', '--body-file', bodyFile]);

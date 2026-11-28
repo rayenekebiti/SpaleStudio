@@ -81,7 +81,7 @@ fn relative_hub(source:&Path,relative:&str)->Result<std::path::PathBuf,String>{
 }
 fn existing_hub_identity(path:&Path)->Result<Value,String>{
     let hub=path.join(crate::memvault::HUB_DIR);
-    if !crate::memvault::modern_hub_ready(path){return Err("Only a complete existing .spalecontestmemory hub can be registered; initialize or recover it in Memory first.".into());}
+    if !crate::memvault::modern_hub_ready(path){return Err("Only a complete existing .spalememory hub can be registered; initialize or recover it in Memory first.".into());}
     Ok(json!({"folder":identity(path)?,"hub":identity(&hub)?}))
 }
 fn discover_at(source:&Path,source_id:&str,depth:usize,limit:usize)->Result<Value,String>{
@@ -289,24 +289,24 @@ fn delete_skill_draft_at(path:&Path,expected:&str)->Result<Value,String> {
     }
     #[test] fn automation_content_hub_discovery_is_bounded_and_read_only(){
         let root=fixture("discovery");
-        std::fs::create_dir_all(root.join("first/.spalecontestmemory")).unwrap();
-        std::fs::write(root.join("first/.spalecontestmemory/private.md"),b"PRIVATE NOTE BODY").unwrap();
-        std::fs::create_dir_all(root.join("second/nested/.spalecontestmemory")).unwrap();
+        std::fs::create_dir_all(root.join("first/.spalememory")).unwrap();
+        std::fs::write(root.join("first/.spalememory/private.md"),b"PRIVATE NOTE BODY").unwrap();
+        std::fs::create_dir_all(root.join("second/nested/.spalememory")).unwrap();
         std::fs::create_dir_all(root.join("unrelated/.other-memory")).unwrap();
-        std::fs::create_dir_all(root.join("node_modules/hidden/.spalecontestmemory")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/hidden/.spalememory")).unwrap();
         let shallow=discover_at(&root,"known",1,100).unwrap();
         assert_eq!(shallow["hubs"].as_array().unwrap().len(),1);assert_eq!(shallow["hubs"][0]["relativePath"],"first");
         assert!(!shallow.to_string().contains("PRIVATE NOTE BODY"));
         let all=discover_at(&root,"known",4,100).unwrap();assert_eq!(all["hubs"].as_array().unwrap().len(),2);
         let limited=discover_at(&root,"known",4,1).unwrap();assert_eq!(limited["hubs"].as_array().unwrap().len(),1);assert_eq!(limited["truncated"],true);
-        assert!(root.join("unrelated/.other-memory").is_dir());assert!(!root.join("unrelated/.spalecontestmemory").exists());
+        assert!(root.join("unrelated/.other-memory").is_dir());assert!(!root.join("unrelated/.spalememory").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test] fn automation_content_hub_selection_cannot_leave_known_source(){
         let root=fixture("selection");assert_eq!(relative_hub(&root,".").unwrap(),root);
         assert_eq!(relative_hub(&root,"one/two").unwrap(),root.join("one/two"));
         for bad in ["","..","../outside","one/../outside","/outside","C:/outside","one\\outside","one//two","one.","one "]{assert!(relative_hub(&root,bad).is_err(),"{bad}");}
-        assert!(existing_hub_identity(&root).is_err());std::fs::create_dir(root.join(".spalecontestmemory")).unwrap();assert!(existing_hub_identity(&root).is_ok());
+        assert!(existing_hub_identity(&root).is_err());std::fs::create_dir(root.join(".spalememory")).unwrap();assert!(existing_hub_identity(&root).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test] fn automation_content_skill_sources_are_named_bounded_and_stale_checked(){

@@ -125,7 +125,7 @@ fn snapshot(
         .map_err(|_| "Choose an existing working folder before attaching files")?;
     let id = crate::core::new_uuid();
     let mut dir = root.clone();
-    for segment in [".spalecontest", "chat-files", &thread.id, &id] {
+    for segment in [".spale", "chat-files", &thread.id, &id] {
         dir = dir.join(segment);
         if !dir.exists() {
             fs::create_dir(&dir)
@@ -392,7 +392,7 @@ pub fn delete_thread(db: &Path, id: &str, now: i64) -> Result<(), String> {
             Ok(root) => {
                 let mut path = root.clone();
                 let mut missing = false;
-                for segment in [".spalecontest", "chat-files", id] {
+                for segment in [".spale", "chat-files", id] {
                     path = path.join(segment);
                     match fs::symlink_metadata(&path) {
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => { missing = true; break; }
@@ -786,11 +786,11 @@ mod tests {
         let kept = snapshot(&db, &other, "keep.txt", b"keep", true, None).unwrap();
         delete_thread(&db, &thread.id, 4).unwrap();
         assert!(!Path::new(&own.path).exists());
-        assert!(!root.join(".spalecontest/chat-files/thread-1").exists());
+        assert!(!root.join(".spale/chat-files/thread-1").exists());
         assert_eq!(fs::read(&original).unwrap(), b"original");
         assert_eq!(fs::read(&kept.path).unwrap(), b"keep");
         assert!(handle(&db, &thread, "attach", &json!({"name":"late.txt","data":"bGF0ZQ=="})).is_err());
-        assert!(!root.join(".spalecontest/chat-files/thread-1").exists());
+        assert!(!root.join(".spale/chat-files/thread-1").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -798,7 +798,7 @@ mod tests {
     fn unsafe_attachment_tree_preserves_visible_thread_for_retry() {
         let (db, thread) = thread_fixture();
         let root = Path::new(&thread.config.cwd);
-        let parent = root.join(".spalecontest/chat-files");
+        let parent = root.join(".spale/chat-files");
         fs::create_dir_all(&parent).unwrap();
         fs::write(parent.join(&thread.id), b"unexpected file").unwrap();
         assert!(delete_thread(&db, &thread.id, 4).is_err());
@@ -815,8 +815,8 @@ mod tests {
         let other = root.join("originals");
         fs::create_dir(&other).unwrap();
         fs::write(other.join("keep.txt"), b"keep").unwrap();
-        fs::create_dir_all(root.join(".spalecontest/chat-files")).unwrap();
-        std::os::unix::fs::symlink(&other, root.join(".spalecontest/chat-files").join(&thread.id)).unwrap();
+        fs::create_dir_all(root.join(".spale/chat-files")).unwrap();
+        std::os::unix::fs::symlink(&other, root.join(".spale/chat-files").join(&thread.id)).unwrap();
         assert!(delete_thread(&db, &thread.id, 4).is_err());
         assert!(store::summary_at(&db, &thread.id).is_ok());
         assert_eq!(fs::read(other.join("keep.txt")).unwrap(), b"keep");

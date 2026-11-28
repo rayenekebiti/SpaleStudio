@@ -65,7 +65,7 @@ export function AgentBridgeAddon({ shelf, active }: { shelf: AddonShelf; active:
   const canDisconnect = picked.length > 0 && picked.every(row => row.configuration === 'current');
   return <div className="bridge-addon-page">
     <div className="bridge-addon-shelf"><span>Official MCP addon</span><button className="addons-button" type="button" disabled={busy || checking} onClick={() => void refresh()}><RefreshCw size={13} />{checking ? 'Checking' : 'Refresh'}</button></div>
-    <article className="bridge-addon" data-addon-id="spalecontest-agent-bridge">
+    <article className="bridge-addon" data-addon-id="spale-agent-bridge">
       <header className="bridge-addon-head"><span className="bridge-addon-mark" aria-hidden="true"><ArrowLeftRight size={22} /></span><div><h2>Agent Bridge</h2><p>Let your agents exchange messages and files while you keep working.</p></div><span className="bridge-addon-label">SpaleStudio</span></header>
       <div className="bridge-addon-capabilities">{descriptions.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}</div>
       {error && <div className="addons-error" role="alert">{error}</div>}

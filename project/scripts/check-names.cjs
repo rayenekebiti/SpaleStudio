@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const skip = new Set(['node_modules', 'target', 'dist', '.git', 'release-notes', '.spalecontestmemory']);
+const skip = new Set(['node_modules', 'target', 'dist', '.git', 'release-notes', '.spalememory']);
 const exts = new Set(['.ts', '.tsx', '.rs', '.css', '.cjs', '.mjs', '.md', '.html', '.json']);
 const forbidden = /bridge[\s_-]*(?:mind|space|voice)/i;
 const hits = [];

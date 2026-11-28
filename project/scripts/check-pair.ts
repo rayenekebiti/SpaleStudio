@@ -159,10 +159,10 @@ async function main() {
 
   {
     const many = Array.from({ length: 500 }, (_, i) => ({ path: `src/f${i}.ts`, changeType: 'modified' }));
-    const scriptPath = 'D:\\proj\\.spalecontest\\pair\\p1\\bin\\sp-review.cjs';
+    const scriptPath = 'D:\\proj\\.spale\\pair\\p1\\bin\\sp-review.cjs';
     const r = composeReviewRequest({
       round: 2, maxRounds: 3, files: many,
-      patchPath: 'D:\\proj\\.spalecontest\\pair\\p1\\round-2\\diff.patch', patchTruncated: false,
+      patchPath: 'D:\\proj\\.spale\\pair\\p1\\round-2\\diff.patch', patchTruncated: false,
       reviewScriptPath: scriptPath,
       summary: firstPartySummary('Refactored the \u001b[31mparser\u0007 and split the giant file.'),
     });

@@ -328,5 +328,5 @@ export const BUILTIN_MARKS: Record<string, React.FC<MarkProps>> = {
   'spale-seo': SkillReachMark,
   'spale-github': SkillCommitMark,
   'spale-obsidian': SkillVaultMark,
-  'spalecontest-memory': SkillNotesMark,
+  'spale-memory': SkillNotesMark,
 };

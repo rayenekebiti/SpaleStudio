@@ -44,7 +44,7 @@ fn directory(r: &Receipt) -> Result<PathBuf> {
     }
     let mut dir = root.clone();
     for component in [
-        ".spalecontest",
+        ".spale",
         "swarms",
         r.binding.scope_id.as_str(),
         "plan",

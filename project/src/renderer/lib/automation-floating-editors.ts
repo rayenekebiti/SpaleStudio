@@ -35,7 +35,7 @@ const noteOperations=new Set(['note_read','note_editor_read','note_editor_select
 const memoryOperations=new Set(['memory_editor_read','memory_editor_edit','memory_editor_view','memory_editor_save','memory_editor_copy_link']);
 export function floatingDraftPaths(component:string,state:any,toolWindowState?:unknown):string[] {
   if(component==='note-editor')return [];
-  if(component!=='spalecontest-memory')throw Error('Unsupported detached draft owner.');
+  if(component!=='spale-memory')throw Error('Unsupported detached draft owner.');
   if(typeof state?.path!=='string'||!state.path)throw Error('Open a Memory note before using detached editor controls.');
   const paths=[state.path];
   if(toolWindowState!==undefined){
@@ -50,7 +50,7 @@ const same=(left:unknown,right:unknown)=>JSON.stringify(left)===JSON.stringify(r
 export async function runFloatingEditorRequest(api:FloatingEditorPort,runtime:FloatingEditorRuntime,request:FloatingEditorRequest,isCurrent:()=>boolean=()=>true):Promise<unknown> {
   const identity=runtime.identity(),{job}=request,a=job.input,name=job.operation;
   if(identity.panelId!==request.panelId||identity.component!==request.component)throw Error('The detached source identity changed.');
-  if(name!=='panel_dock'&&!(identity.component==='note-editor'?noteOperations:identity.component==='spalecontest-memory'?memoryOperations:new Set()).has(name))throw Error('Unsupported detached editor operation.');
+  if(name!=='panel_dock'&&!(identity.component==='note-editor'?noteOperations:identity.component==='spale-memory'?memoryOperations:new Set()).has(name))throw Error('Unsupported detached editor operation.');
   if(a.panelId!==undefined&&a.panelId!==identity.panelId)throw Error('The requested editor belongs to another window.');
   if(name==='panel_dock'&&a.id!==identity.panelId)throw Error('The reviewed panel changed.');
   const owner=runtime.owner(identity.component,identity.config),release=owner.hold(),thaw=runtime.freeze();
@@ -63,7 +63,7 @@ export async function runFloatingEditorRequest(api:FloatingEditorPort,runtime:Fl
   try {
     const before=owner.read();
     if(identity.component==='note-editor'&&name!=='panel_dock'&&before.id!==a.id)throw Error('This detached window owns another Note.');
-    if(identity.component==='spalecontest-memory'&&name!=='panel_dock'&&memoryPathKey(before.path??'')!==memoryPathKey(a.path??''))throw Error('This detached window owns another Memory note.');
+    if(identity.component==='spale-memory'&&name!=='panel_dock'&&memoryPathKey(before.path??'')!==memoryPathKey(a.path??''))throw Error('This detached window owns another Memory note.');
     const view=name==='panel_dock'?owner.transfer?.():undefined;
     await active(floatingDraftPaths(identity.component,before,view));
     if(owner.read().revision!==before.revision)throw Error('The detached draft changed during scope verification. Read it again.');
@@ -89,7 +89,7 @@ export async function runFloatingEditorRequest(api:FloatingEditorPort,runtime:Fl
       if(!saved?.ok||saved.note?.id!==id)return false;
       useNotesStore.setState(state=>({notes:state.notes.map(note=>note.id===id?saved.note:note)}));
       return true;
-    }:undefined,identity.component==='spalecontest-memory'?async(_path,title,body,baseline)=>api.automationFloatingSaveMemory(request.transferId,{title,body},baseline):undefined):before;
+    }:undefined,identity.component==='spale-memory'?async(_path,title,body,baseline)=>api.automationFloatingSaveMemory(request.transferId,{title,body},baseline):undefined):before;
     else if(name==='memory_editor_copy_link'){
       if(!await runtime.copy(`[[${before.title}]]`))throw Error('The OS clipboard could not be written.');
       result={copied:true,format:'memory-link'};
@@ -141,7 +141,7 @@ export function floatingEditorOwner(component:string,config:any):Owner {
       throw Error('Unsupported detached Note mutation.');
     }};
   }
-  if(component==='spalecontest-memory'){
+  if(component==='spale-memory'){
     const owner=memoryEditorOwner(config?.toolInstanceId??'dock_spale_memory');
     return {...owner,save:(expected,_persist,memoryPersist)=>memoryEditorSave(owner.read().path!,expected,memoryPersist),change:(name,a)=>{
       if(name==='memory_editor_edit')return memoryEditorEdit(a.path,a.expectedRevision,a.title,a.body);

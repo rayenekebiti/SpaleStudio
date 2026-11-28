@@ -60,7 +60,7 @@ fn scope_id(workspace:&str)->String{
 fn locked_helpers(root:&str,workspace:&str,scope:&str)->Result<(Value,Vec<std::fs::File>),String>{
     if workspace.is_empty()||workspace.len()>128||scope.len()!=14||!scope.bytes().all(|b|b.is_ascii_hexdigit()&&!b.is_ascii_uppercase()){return Err("Invalid saved Swarm mailbox scope.".into());}
     crate::automation::check_path(root,root)?;
-    let bin=Path::new(root).join(".spalecontest").join("swarms").join(scope).join("bin");
+    let bin=Path::new(root).join(".spale").join("swarms").join(scope).join("bin");
     if !no_links(&bin){return Err("Saved Swarm helper directory is missing or linked.".into());}
     let mut guards=lock_parents(&bin)?;
     let mut hashes=serde_json::Map::new();for name in ["sp-mail.cjs","sp-mail","sp-mail.cmd","sp-swarm.cjs","sp-swarm","sp-swarm.cmd","sp-notify.cjs"]{
@@ -77,7 +77,7 @@ pub struct ReviewedSwarmEnvironment {pub env:Vec<(String,String)>,_guards:Vec<st
 pub fn terminal_environment(input:&Value,cwd:&str)->Result<ReviewedSwarmEnvironment,String>{
     let root=input["root"].as_str().ok_or("Reviewed Swarm root missing")?;let workspace=input["workspaceId"].as_str().ok_or("Reviewed Swarm workspace missing")?;let scope=input["scopeId"].as_str().ok_or("Reviewed Swarm scope missing")?;crate::automation::check_path(cwd,root)?;
     let (current,guards)=locked_helpers(root,workspace,scope)?;if current["helpersRevision"]!=input["helpersRevision"]{return Err("Reviewed Swarm helpers changed before process creation.".into());}
-    let bin=Path::new(root).join(".spalecontest").join("swarms").join(scope).join("bin");let mut paths=vec![bin];if let Some(path)=std::env::var_os("PATH"){paths.extend(std::env::split_paths(&path));}
+    let bin=Path::new(root).join(".spale").join("swarms").join(scope).join("bin");let mut paths=vec![bin];if let Some(path)=std::env::var_os("PATH"){paths.extend(std::env::split_paths(&path));}
     let path=std::env::join_paths(paths).map_err(|_|"Swarm helper PATH is invalid")?;
     Ok(ReviewedSwarmEnvironment{env:vec![("PATH".into(),path.to_string_lossy().into()),("SPALESTUDIO_SWARM_SCOPE_ID".into(),scope.into()),("SPALESTUDIO_FAST_SHELL".into(),"1".into())],_guards:guards})
 }
@@ -147,7 +147,7 @@ pub fn execute(name:&str,input:&Value,root:&str)->Result<Value,String>{action(na
  fn isolated_root(test:&str)->Option<std::path::PathBuf>{
     const MARKER:&str="SPALE_RESTORE_VIEWS_FIXTURE";
     if let Some(base)=std::env::var_os(MARKER){let base=std::path::PathBuf::from(base);assert!(base.starts_with(std::env::temp_dir())&&base.file_name().unwrap().to_string_lossy().starts_with("spale-restore-native-"));assert_eq!(crate::core::app_data_root(),base.join("profile"));return Some(base.join("project"));}
-    let base=std::env::temp_dir().join(format!("spale-restore-native-{}",crate::core::new_uuid()));let root=base.join("project");let profile=base.join("profile/spalestudio-contest");std::fs::create_dir_all(&root).unwrap();std::fs::create_dir_all(&profile).unwrap();
+    let base=std::env::temp_dir().join(format!("spale-restore-native-{}",crate::core::new_uuid()));let root=base.join("project");let profile=base.join("profile/spalestudio");std::fs::create_dir_all(&root).unwrap();std::fs::create_dir_all(&profile).unwrap();
     let conn=Connection::open(profile.join("spalestudio.db")).unwrap();conn.execute_batch("CREATE TABLE trusted_folders(folder_path TEXT,user_id INTEGER)").unwrap();conn.execute("INSERT INTO trusted_folders VALUES(?1,0)",[root.to_string_lossy().as_ref()]).unwrap();drop(conn);
     let output=std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact",&format!("automation_projects::views::tests::{test}"),"--nocapture","--test-threads=1"]).env(MARKER,&base).env("APPDATA",base.join("profile")).output().unwrap();
     assert!(base.starts_with(std::env::temp_dir())&&base.file_name().unwrap().to_string_lossy().starts_with("spale-restore-native-"));std::fs::remove_dir_all(base).unwrap();assert!(output.status.success(),"isolated fixture failed: {} {}",String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));None
@@ -181,7 +181,7 @@ pub fn execute(name:&str,input:&Value,root:&str)->Result<Value,String>{action(na
     conn.execute("INSERT INTO messages(project,workspace,id,payload)VALUES('p','w','large',zeroblob(4194305))",[]).unwrap();assert!(swarm_read_at(&path,"p","w",&dir.to_string_lossy()).unwrap_err().contains("4 MiB"));drop(conn);std::fs::remove_dir_all(dir).unwrap();
  }
  #[test]fn automation_restore_swarm_helper_revision_rechecked_before_start(){
-    let Some(dir)=isolated_root("automation_restore_swarm_helper_revision_rechecked_before_start")else{return};let scope=scope_id("workspace");let bin=dir.join(".spalecontest").join("swarms").join(&scope).join("bin");std::fs::create_dir_all(&bin).unwrap();for name in ["sp-mail.cjs","sp-mail","sp-mail.cmd","sp-swarm.cjs","sp-swarm","sp-swarm.cmd","sp-notify.cjs"]{std::fs::write(bin.join(name),"fixture").unwrap();}
+    let Some(dir)=isolated_root("automation_restore_swarm_helper_revision_rechecked_before_start")else{return};let scope=scope_id("workspace");let bin=dir.join(".spale").join("swarms").join(&scope).join("bin");std::fs::create_dir_all(&bin).unwrap();for name in ["sp-mail.cjs","sp-mail","sp-mail.cmd","sp-swarm.cjs","sp-swarm","sp-swarm.cmd","sp-notify.cjs"]{std::fs::write(bin.join(name),"fixture").unwrap();}
     let bound=helper_snapshot(&dir.to_string_lossy(),"workspace",&scope).unwrap();assert!(terminal_environment(&bound,&dir.to_string_lossy()).is_ok());std::fs::write(bin.join("sp-mail.cjs"),"changed").unwrap();assert!(terminal_environment(&bound,&dir.to_string_lossy()).unwrap_err().contains("changed"));assert!(helper_snapshot(&dir.to_string_lossy(),"workspace","../../escape").is_err());std::fs::remove_dir_all(dir).unwrap();
  }
 }

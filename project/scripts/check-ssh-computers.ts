@@ -31,15 +31,15 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 {
   check('a real terminal there', sshCommand({ user: 'alex', host: '100.64.10.34' })
-    === 'ssh -t alex@100.64.10.34 "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
-  check('without a user', sshCommand({ user: '', host: 'desk' }) === 'ssh -t desk "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
-  check('an unusual port', sshCommand({ user: 'me', host: 'box', port: 2222 }) === 'ssh -t me@box -p 2222 "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
+    === 'ssh -t alex@100.64.10.34 "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
+  check('without a user', sshCommand({ user: '', host: 'desk' }) === 'ssh -t desk "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
+  check('an unusual port', sshCommand({ user: 'me', host: 'box', port: 2222 }) === 'ssh -t me@box -p 2222 "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
   check('never a plain ssh shell, even for a computer saved as one', sshCommand({ user: 'me', host: 'box', own: false } as Parameters<typeof sshCommand>[0])
-    === 'ssh -t me@box "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
+    === 'ssh -t me@box "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
   check('a key elsewhere and a port', sshCommand({ user: 'me', host: 'box', port: 2222 }, 'D:\\keys\\work')
-    === 'ssh -t -i "D:\\keys\\work" me@box -p 2222 "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
-  check('an administrator terminal there', sshCommand({ user: 'me', host: 'box', admin: true }) === 'ssh -t me@box "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd --admin"');
-  check('a key kept elsewhere is named, quoted', sshCommand({ user: 'me', host: 'box' }, 'D:\\my keys\\work') === 'ssh -t -i "D:\\my keys\\work" me@box "cmd /c AppData\\Roaming\\spalestudio-contest\\attach.cmd"');
+    === 'ssh -t -i "D:\\keys\\work" me@box -p 2222 "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
+  check('an administrator terminal there', sshCommand({ user: 'me', host: 'box', admin: true }) === 'ssh -t me@box "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd --admin"');
+  check('a key kept elsewhere is named, quoted', sshCommand({ user: 'me', host: 'box' }, 'D:\\my keys\\work') === 'ssh -t -i "D:\\my keys\\work" me@box "cmd /c AppData\\Roaming\\spalestudio\\attach.cmd"');
   check('no key kept elsewhere, nothing named', identityOption('') === '' && identityOption(undefined) === '');
   for (const unsafe of ['C:\\k"x', 'C:\\$HOME\\id', 'C:\\a`b', 'C:\\a;b', 'C:\\a&b', 'C:\\a%b%']) {
     check(`a key path that a shell would read differently is left out: ${unsafe}`, identityOption(unsafe) === '', identityOption(unsafe));

@@ -66,9 +66,9 @@ pub fn handles(name:&str)->bool {matches!(name,"agent_hooks_plan"|"agent_hooks_a
 fn footprint(id:&str,action:&str)->Result<Vec<(PathBuf,bool)>,String> {
     let install=matches!(action,"install"|"update");let remove=action=="uninstall";
     let shared=crate::core::shared_dir();
-    let mut paths=vec![(shared.join("notify.json"),install),(shared.join("spalecontest-agent.mjs"),install),(shared.join("spalecontest-agent-hook.mjs"),install),(super::receipt_path(),install||remove)];
+    let mut paths=vec![(shared.join("notify.json"),install),(shared.join("spale-agent.mjs"),install),(shared.join("spale-agent-hook.mjs"),install),(super::receipt_path(),install||remove)];
     for p in crate::agenthooks::automation_configuration_paths(id)?{paths.push((p,install||remove));}
-    if id=="codex"{paths.push((shared.join("spalecontest-codex-notify-chain.mjs"),install));}
+    if id=="codex"{paths.push((shared.join("spale-codex-notify-chain.mjs"),install));}
     let mut seen=BTreeSet::new();for(p,_)in &paths{if !seen.insert(key(p)){return Err("Hook configuration paths alias each other".into());}}
     paths.sort_by_key(|(p,_)|key(p));Ok(paths)
 }

@@ -41,7 +41,7 @@ const SCOPE_B = 'bbbbbbbbbbbbb2';
 const DEFAULT_ROSTER = [{ label: 'Coordinator 1', role: 'coordinator', status: 'ready' }, { label: 'Builder 1', role: 'builder', status: 'ready' }];
 
 function makeScope(root: string, id: string, roster: unknown = DEFAULT_ROSTER) {
-  const dir = path.join(root, '.spalecontest', 'swarms', id);
+  const dir = path.join(root, '.spale', 'swarms', id);
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'sp-mail.cjs'), mailScript());
@@ -53,7 +53,7 @@ function makeScope(root: string, id: string, roster: unknown = DEFAULT_ROSTER) {
 }
 type Scope = ReturnType<typeof makeScope>;
 const marker = (root: string, id: string, binDir = `swarms/${id}/bin`) => {
-  const dir = path.join(root, '.spalecontest', 'claude-hooks', 'scopes');
+  const dir = path.join(root, '.spale', 'claude-hooks', 'scopes');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({ scopeId: id, binDir, registeredAt: new Date().toISOString() }));
 };
@@ -118,7 +118,7 @@ function hostileRecipients() {
     check('refuses recipient ' + JSON.stringify(bad.slice(0, 20)), r.status === 1 && r.stdout === '', { status: r.status, out: r.stdout });
   }
   check('a refused recipient writes nothing anywhere', every(root).length === before, every(root).length - before);
-  const escaped = every(path.join(root, '.spalecontest')).filter((p) => !p.startsWith(s.dir) && p !== path.join(root, '.spalecontest', 'swarms'));
+  const escaped = every(path.join(root, '.spale')).filter((p) => !p.startsWith(s.dir) && p !== path.join(root, '.spale', 'swarms'));
   check('no file left the scope after hostile recipients', escaped.length === 0, escaped);
   const trimmed = mail(s, ['send', '--to', ' Builder 1 ', '--body', 'spaced']);
   check('a spaced recipient is trimmed', trimmed.status === 0 && trimmed.stdout.startsWith('Sent to Builder 1'), trimmed);
@@ -164,7 +164,7 @@ async function sendCases(s: Scope) {
   const tamperRoot = tempDir('tamper');
   const t = makeScope(tamperRoot, SCOPE_A, [{ label: '../../../evil', role: 'x' }, { label: 'Builder 1', role: 'builder' }]);
   mail(t, ['send', '--to', '@all', '--body', 'x']);
-  check('a roster label that cannot name a folder is skipped', !fs.existsSync(path.join(tamperRoot, '.spalecontest', 'evil')) && !fs.existsSync(path.join(tamperRoot, 'evil')) && jsonNames(path.join(t.dir, 'inbox', 'Builder 1')).length === 1);
+  check('a roster label that cannot name a folder is skipped', !fs.existsSync(path.join(tamperRoot, '.spale', 'evil')) && !fs.existsSync(path.join(tamperRoot, 'evil')) && jsonNames(path.join(t.dir, 'inbox', 'Builder 1')).length === 1);
 
   const m = makeScope(tempDir('many'), SCOPE_A);
   await Promise.all(Array.from({ length: 20 }, (_, n) => asyncRun([path.join(m.bin, 'sp-mail.cjs'), 'send', '--to', 'Builder 1', '--body', 'concurrent ' + n], { SWARM_AGENT_NAME: 'Coordinator 1' })));

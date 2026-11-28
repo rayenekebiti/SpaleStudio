@@ -20,7 +20,7 @@ function selectionFixture(){
 }
 const stubs={
 '/components/terminal/agent-session-gui-drafts.ts': 'export const pendingDrafts=new Map();export const chatDraftKey=id=>"chat:"+id;export const draftByteLength=s=>s.length;export const MAX_AGENT_DRAFT_BYTES=16384;export function observeAgentDraftRevision(){};export function replaceAgentDraftRevision(){};export async function saveDraft(){};export async function trackPendingAgentSend(){};export async function waitForAgentDraftSave(){};',
-'/stores/project-store.ts': 'import{create}from"zustand";export const useProjectStore=create(()=>({currentProject:{metadata:{id:"project-a"}},currentFilePath:"D:/fixture.spalecontest",isSwitchingProject:false}));',
+'/stores/project-store.ts': 'import{create}from"zustand";export const useProjectStore=create(()=>({currentProject:{metadata:{id:"project-a"}},currentFilePath:"D:/fixture.spale",isSwitchingProject:false}));',
 '/stores/file-explorer-store.ts': 'import{create}from"zustand";export const useFileExplorerStore=create(()=>({rootPath:"D:/fixture"}));',
 '/stores/toast-store.ts':'export const useToastStore={getState:()=>({addToast:(type,message)=>window.__fixture.toasts.push({type,message})})};',
 '/lib/open-spale-chat.ts':'export function openSpaleChat(id){window.__fixture.opens.push(id)}',

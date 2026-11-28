@@ -477,7 +477,7 @@ struct Stage {
 impl Stage {
     fn new(extension: &str) -> Result<Self, String> {
         let directory = crate::core::user_data_path()
-            .join(".spalecontest")
+            .join(".spale")
             .join("automation-transfer")
             .join(crate::core::new_uuid());
         std::fs::create_dir_all(&directory).map_err(|_| "Transfer staging unavailable")?;

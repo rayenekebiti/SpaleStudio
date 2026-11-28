@@ -17,9 +17,9 @@ if (!EVENTS.has(EVENT) || !/^[a-z][a-z0-9-]{0,39}$/.test(CLI)) process.exit(0);
 const PORT = 47655;
 const PATHNAME = '/spale-notify/v1';
 function sharedDir() {
-  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'SpaleStudioContest');
-  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'SpaleStudioContest');
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'SpaleStudioContest');
+  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Spale');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Spale');
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Spale');
 }
 function token() {
   try { return String(JSON.parse(readFileSync(join(sharedDir(), 'notify.json'), 'utf8')).token ?? ''); }

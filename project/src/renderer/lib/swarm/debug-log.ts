@@ -170,7 +170,7 @@ export function unbindSwarmDebug(workspaceId: string): void {
 }
 
 function logPath(binding: Bound): string {
-  return joinPath(binding.rootPath, '.spalecontest', 'swarms', binding.scopeId, 'debug.log');
+  return joinPath(binding.rootPath, '.spale', 'swarms', binding.scopeId, 'debug.log');
 }
 
 async function writeSnapshot(binding: Bound, body: string): Promise<void> {

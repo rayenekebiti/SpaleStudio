@@ -36,7 +36,7 @@ export function newestRoundNoteAt(notes: readonly SwarmTaskNote[] | null | undef
 
 export function reviewPatchRelPath(root: string, scopeId: string, taskId: string, round: number): string {
   const sep = sepOf(root);
-  return ['.spalecontest', 'swarms', scopeId, 'review', `${safeLabelName(taskId)}-${round}.patch`].join(sep);
+  return ['.spale', 'swarms', scopeId, 'review', `${safeLabelName(taskId)}-${round}.patch`].join(sep);
 }
 
 export function reviewPatchAbsPath(root: string, scopeId: string, taskId: string, round: number): string {

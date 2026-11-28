@@ -59,7 +59,7 @@ fn exact(name: &str, input: &Value) -> Result<()> {
 }
 fn staging_trusted(root: &str, rows: &Value) -> Result<()> {
     if !crate::automation_teleport::execution_trusted(
-        &Path::new(root).join(".spalecontest/aab-signing").to_string_lossy(),
+        &Path::new(root).join(".spale/aab-signing").to_string_lossy(),
         rows,
     ) {
         return Err(
@@ -212,7 +212,7 @@ fn prepare_at(
         "effect":"Sign this existing non-debuggable Android App Bundle with the selected local RSA/EC private key, independently verify every payload entry and certificate, then create one NEW AAB. Existing source/key stay unchanged. No Gradle override, key creation, upload, device install, timestamp service or APK output.",
         "secretHandling":"Two one-use native masked prompts; passwords go only to the fixed reviewed JDK receiver over private stdin. No password in MCP, renderer, arguments, environment, terminal, audit, config or returned diagnostics. Available adapter/helper buffers are wiped; JDK internal ephemeral copies cannot be guaranteed erased.",
         "limits":{"aabBytes":MAX_APK,"keystoreBytes":MAX_KEYSTORE,"jdkBytes":2u64*1024*1024*1024,"jvmHeapMiB":1024,"processSeconds":180},
-        "staging":"A new protected .spalecontest/aab-signing/<random> recovery folder retains fixed helper/config, a bounded unsigned artifact copy and staged signed AAB only; no passwords or keystore copies. No recursive cleanup."});
+        "staging":"A new protected .spale/aab-signing/<random> recovery folder retains fixed helper/config, a bounded unsigned artifact copy and staged signed AAB only; no passwords or keystore copies. No recursive cleanup."});
     Ok(Bundle {
         input: input.clone(),
         root: root.into(),
@@ -591,7 +591,7 @@ mod tests {
         )
         .is_err());
         assert_eq!(asks, 1);
-        let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spalecontest"),"level":"read-only"}]);
+        let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
         assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_err());
         let mut source = open(
             Path::new(field(&f.input, "path").unwrap()),

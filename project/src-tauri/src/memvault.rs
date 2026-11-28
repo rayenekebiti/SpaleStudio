@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 pub mod automation_save;
 use std::path::{Path, PathBuf};
 
-pub const HUB_DIR: &str = ".spalecontestmemory";
-pub(crate) const PUBLICATION_PENDING: &str = ".spalecontest-memory-publication.pending";
+pub const HUB_DIR: &str = ".spalememory";
+pub(crate) const PUBLICATION_PENDING: &str = ".spale-memory-publication.pending";
 pub(crate) fn publication_pending(hub:&Path)->bool{
     !matches!(std::fs::symlink_metadata(hub.join(PUBLICATION_PENDING)),Err(e) if e.kind()==std::io::ErrorKind::NotFound)
 }
@@ -29,7 +29,7 @@ pub const META_DIR: &str = "_spale";
 pub const ENTRY_FILE: &str = "MEMORY.md";
 pub const ENTRY_TITLE: &str = "Memory index";
 
-const GLOBAL_HUB_DIR: &str = "SpaleMemoryContest";
+const GLOBAL_HUB_DIR: &str = "SpaleMemory";
 
 pub const LOG_MAX_LINES: usize = 2000;
 pub const LOG_MAX_BYTES: usize = 256 * 1024;
@@ -2609,7 +2609,7 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("spale-memvault-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory").join("_spale").join("sessions")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory").join("_spale").join("sessions")).unwrap();
         dir
     }
 
@@ -2617,7 +2617,7 @@ mod tests {
     fn the_apps_own_files_are_not_memories() {
         let dir = scratch("hidden");
         let hub = dir.to_string_lossy().to_string();
-        let mem = dir.join(".spalecontestmemory");
+        let mem = dir.join(".spalememory");
         std::fs::write(mem.join("A real note.md"), compose_note("A real note", "x")).unwrap();
         std::fs::write(mem.join("_layout.json"), "{}").unwrap();
         super::log_prepend(&hub, &["- one".into()]).unwrap();
@@ -2719,7 +2719,7 @@ mod tests {
     #[test]
     fn a_title_is_read_from_the_head_and_not_from_the_body() {
         let dir = scratch("title");
-        let mem = dir.join(".spalecontestmemory");
+        let mem = dir.join(".spalememory");
         let path = mem.join("MEMORY.md");
         let mut raw = compose_note("Memory index", "the index");
         raw.push_str(&"filler filler filler\n".repeat(2000));
@@ -2802,7 +2802,7 @@ mod tests {
             .unwrap_or_else(|_| std::env::current_dir().unwrap().join("target"));
         let dir = root.join(format!("spale-memvault-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".spalecontestmemory")).unwrap();
+        std::fs::create_dir_all(dir.join(".spalememory")).unwrap();
         dir
     }
 
@@ -2901,7 +2901,7 @@ mod tests {
         assert_eq!(out["ok"], serde_json::json!(true), "{out}");
         assert!(super::hub_registered(&path));
 
-        let mem = dir.join(".spalecontestmemory");
+        let mem = dir.join(".spalememory");
         assert!(mem.join(super::ENTRY_FILE).is_file());
         assert!(mem.join(super::META_DIR).join("sessions").is_dir());
         assert_eq!(
@@ -2925,7 +2925,7 @@ mod tests {
         super::remember(super::discovered(), &path);
         super::memory_hub_trust_and_add(path.clone()).unwrap();
 
-        let file = dir.join(".spalecontestmemory").join("Big front matter.md");
+        let file = dir.join(".spalememory").join("Big front matter.md");
         let mut raw = String::from("---\ntitle: Big front matter\n");
         for i in 0..500 {
             raw.push_str(&format!("k{i}: v\n"));
@@ -2948,7 +2948,7 @@ mod tests {
             "{out}"
         );
 
-        let small = dir.join(".spalecontestmemory").join("Small.md");
+        let small = dir.join(".spalememory").join("Small.md");
         std::fs::write(&small, "---\ntitle: Small\ntype: decision\n---\n\nx\n").unwrap();
         let ok = super::memory_note_save(
             small.to_string_lossy().to_string(),
@@ -2990,7 +2990,7 @@ mod tests {
         let before = "---\ntitle: Secret\n---\n\nnot ours\n";
         std::fs::write(&victim, before).unwrap();
 
-        let link = dir.join(".spalecontestmemory").join("out");
+        let link = dir.join(".spalememory").join("out");
         let made = std::process::Command::new("cmd")
             .args([
                 "/c",
@@ -3030,7 +3030,7 @@ mod tests {
         assert!(victim.is_file(), "a delete went through the junction");
 
         let dotted = dir
-            .join(".spalecontestmemory")
+            .join(".spalememory")
             .join("..")
             .join("..")
             .join(outside.file_name().unwrap())
@@ -3061,7 +3061,7 @@ mod tests {
         let out = super::memory_project_hub_create(path.clone()).unwrap();
         assert_eq!(out["ok"], serde_json::json!(false), "{out}");
 
-        let mem = dir.join(".spalecontestmemory");
+        let mem = dir.join(".spalememory");
         assert!(
             !mem.join(super::ENTRY_FILE).exists(),
             "a folder nobody granted was seeded"
@@ -3188,7 +3188,7 @@ mod tests {
         super::register(&hub).unwrap();
         super::ensure_areas(&hub).unwrap();
 
-        let note = dir.join(".spalecontestmemory").join("A capture.md");
+        let note = dir.join(".spalememory").join("A capture.md");
         std::fs::write(&note, "---\ntitle: A capture\n---\n\nsomething\n").unwrap();
         assert!(super::file_into_area(&hub, &note, super::AREA_RAW));
         assert_eq!(super::section_of_path(&hub, &note), super::AREA_RAW);
@@ -3203,7 +3203,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(saved["renamed"], serde_json::json!(true), "{saved}");
-        let moved = dir.join(".spalecontestmemory").join("A better name.md");
+        let moved = dir.join(".spalememory").join("A better name.md");
         assert!(moved.is_file());
         assert_eq!(
             super::section_of_path(&hub, &moved),
@@ -3220,7 +3220,7 @@ mod tests {
         let hub = dir.to_string_lossy().to_string();
         super::register(&hub).unwrap();
 
-        let note = dir.join(".spalecontestmemory").join("Marked.md");
+        let note = dir.join(".spalememory").join("Marked.md");
         let body = "---\ntitle: Marked\ntype: decision\n---\n\nThe body, [[linked]] and all.\n";
         std::fs::write(&note, body).unwrap();
         assert!(super::set_front_key(&note, "distilled", "2026-08-31 12:00:00").unwrap());
@@ -3426,7 +3426,7 @@ mod tests {
         own_hub_list(&dir);
         let hub = dir.to_string_lossy().to_string();
         super::write_hub_list(&[hub.clone()]).unwrap();
-        let file = dir.join(".spalecontestmemory").join("NSIS fork.md");
+        let file = dir.join(".spalememory").join("NSIS fork.md");
         std::fs::write(&file, "# NSIS fork\n\nThe installer is ours.\n").unwrap();
 
         let out = save_note(
@@ -3453,7 +3453,7 @@ mod tests {
         );
         assert!(raw.contains("[[Release pipeline]]"), "{raw}");
 
-        let other = dir.join(".spalecontestmemory").join("Kept.md");
+        let other = dir.join(".spalememory").join("Kept.md");
         std::fs::write(&other, "# Something else\n\nbody\n").unwrap();
         save_note(
             other.to_string_lossy().to_string(),
@@ -3476,7 +3476,7 @@ mod tests {
         let hub = dir.to_string_lossy().to_string();
         super::write_hub_list(&[hub.clone()]).unwrap();
         let file = dir
-            .join(".spalecontestmemory")
+            .join(".spalememory")
             .join(format!("{}.md", safe_file_name(title)));
         std::fs::write(&file, compose_note(title, body)).unwrap();
         (dir, hub, file.to_string_lossy().to_string())
@@ -3544,7 +3544,7 @@ mod tests {
         let hub = dir.to_string_lossy().to_string();
         super::write_hub_list(&[hub.clone()]).unwrap();
         seed_hub_files(&dir).unwrap();
-        let entry = dir.join(".spalecontestmemory").join(ENTRY_FILE);
+        let entry = dir.join(".spalememory").join(ENTRY_FILE);
         assert!(entry.is_file());
 
         let out = save_note(
@@ -3564,7 +3564,7 @@ mod tests {
             "the file was moved for a title that did not change: {out}"
         );
         assert!(entry.is_file(), "MEMORY.md is gone");
-        assert!(!dir.join(".spalecontestmemory").join("Memory index.md").exists());
+        assert!(!dir.join(".spalememory").join("Memory index.md").exists());
 
         seed_hub_files(&dir).unwrap();
         let named: Vec<_> = hub_files(&hub)
@@ -3711,7 +3711,7 @@ mod tests {
         own_hub_list(&root);
         let mut hubs = Vec::new();
         for tag in TAGS {
-            let mem = root.join(tag).join(".spalecontestmemory");
+            let mem = root.join(tag).join(".spalememory");
             std::fs::create_dir_all(&mem).unwrap();
             std::fs::write(
                 mem.join(format!("{}.md", safe_file_name(shared))),
@@ -3731,7 +3731,7 @@ mod tests {
 
     fn note_at(root: &Path, tag: &str, file: &str) -> String {
         root.join(tag)
-            .join(".spalecontestmemory")
+            .join(".spalememory")
             .join(file)
             .to_string_lossy()
             .to_string()
@@ -3785,7 +3785,7 @@ mod tests {
     #[test]
     fn a_title_its_own_hub_does_not_have_still_reaches_across() {
         let root = three_hubs_sharing_a_title("link-across-hubs", "Memory index");
-        let fourth = root.join("fourth").join(".spalecontestmemory");
+        let fourth = root.join("fourth").join(".spalememory");
         std::fs::create_dir_all(&fourth).unwrap();
         std::fs::write(
             fourth.join("Stranger.md"),
@@ -3844,7 +3844,7 @@ mod tests {
         let hubs: Vec<String> = ["owner", "reader"]
             .iter()
             .map(|tag| {
-                std::fs::create_dir_all(root.join(tag).join(".spalecontestmemory")).unwrap();
+                std::fs::create_dir_all(root.join(tag).join(".spalememory")).unwrap();
                 root.join(tag).to_string_lossy().to_string()
             })
             .collect();
@@ -3892,7 +3892,7 @@ mod tests {
         let unrelated = dir.join(".other-memory");
         std::fs::create_dir_all(&unrelated).unwrap();
         std::fs::write(unrelated.join("Kept.md"), "untouched").unwrap();
-        let notes = dir.join(".spalecontestmemory");
+        let notes = dir.join(".spalememory");
         assert_eq!(super::memory_dir_of(&dir), notes);
         assert!(!super::is_hub_dir(&dir));
         assert!(!notes.exists(), "resolving a hub must not create or rename folders");

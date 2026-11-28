@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   const b = swarm('swarm-b', 'D:/project-one');
   const elsewhere = swarm('swarm-a', 'D:/project-two');
   check('a swarm timeline lives under its own scope inside the project',
-    activityLogPath(a).startsWith('D:/project-one') && /[\\/]\.spalecontest[\\/]swarms[\\/][0-9a-f]{14}[\\/]activity\.jsonl$/.test(activityLogPath(a)), activityLogPath(a));
+    activityLogPath(a).startsWith('D:/project-one') && /[\\/]\.spale[\\/]swarms[\\/][0-9a-f]{14}[\\/]activity\.jsonl$/.test(activityLogPath(a)), activityLogPath(a));
   check('two swarms in one project never share a timeline', activityLogPath(a) !== activityLogPath(b));
   check('the same swarm id in another project is another timeline', activityLogPath(a) !== activityLogPath(elsewhere));
   check('a swarm with no folder has no timeline to write', activityLogPath(swarm('swarm-c', '')) === '' && activityLogPath(swarm('swarm-c', '   ')) === '');

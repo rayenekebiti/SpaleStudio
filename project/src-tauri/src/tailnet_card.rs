@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
 pub const PORT: u16 = 47656;
-pub const RULE: &str = "SpaleStudio Competition card";
+pub const RULE: &str = "SpaleStudio card";
 
 pub fn card_rule(network: &str) -> String { format!("{RULE} {network}") }
 
@@ -224,7 +224,7 @@ mod tests {
         assert!(!card_asker_ok(&net, ip(200)), "on the network's addresses, but not one of its devices");
         net.list = Some(CardList::default());
         assert!(!card_asker_ok(&net, ip(2)), "a list with nobody on it lets nobody ask");
-        assert_eq!(card_rule("StarVPN"), "SpaleStudio Competition card StarVPN");
+        assert_eq!(card_rule("StarVPN"), "SpaleStudio card StarVPN");
     }
 
     #[test]

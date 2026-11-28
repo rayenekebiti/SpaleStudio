@@ -6,7 +6,7 @@ async function main() {
   const body=source.slice(source.indexOf('fn opencode_source()'),source.indexOf('fn uninstall_opencode()'));
   const raw=body.match(/r#"([\s\S]*?)"#/);
   assert.ok(raw,'production OpenCode plugin exists');
-  const script=raw[1].replaceAll('{MARKER}','spalecontest-agent.mjs').replaceAll('{shim}','fixture-hook.mjs').replaceAll('{{','{').replaceAll('}}','}');
+  const script=raw[1].replaceAll('{MARKER}','spale-agent.mjs').replaceAll('{shim}','fixture-hook.mjs').replaceAll('{{','{').replaceAll('}}','}');
   const plugin=await import('data:text/javascript,'+encodeURIComponent(script));
   const calls:{kind:string;payload:any}[]=[];
   const $=(_parts:TemplateStringsArray,...args:any[])=>({quiet:()=>({nothrow:async()=>{calls.push({kind:args[0],payload:JSON.parse(args[1])});}})});

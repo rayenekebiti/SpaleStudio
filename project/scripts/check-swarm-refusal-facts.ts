@@ -4,7 +4,7 @@ import { DIAGNOSTIC_SCHEMA } from '../src/shared/diagnostic-details';
 
 const CLI_DIR = 'Swarm CLI directory differs from its installed profile';
 const npm = 'C:\\Users\\someone\\AppData\\Roaming\\npm';
-const bin = 'D:\\work\\.spalecontest\\swarms\\00112233445566\\bin';
+const bin = 'D:\\work\\.spale\\swarms\\00112233445566\\bin';
 
 const shapes = [
   swarmRefusalFacts(CLI_DIR, 'C:\\WINDOWS\\system32\\cmd.exe', ['/d', '/s', '/c', `${npm}\\claude.cmd`], [bin, npm]),

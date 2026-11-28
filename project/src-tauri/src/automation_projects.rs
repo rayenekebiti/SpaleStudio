@@ -16,7 +16,7 @@ fn restore_component(node:&Value,ids:&[Value])->Result<(),String>{
                     "terminal"|"agent"=>{if !ids.iter().any(|id|id==&config["sessionId"]){return Err("Saved terminal panel has no matching terminal slot.".into());}},
                     "editor"=>{if config["filePath"].as_str().is_none(){return Err("Saved editor has no exact file path.".into());}},
                     "spale-browser"|"spale-swarm"=>(),
-                    "explorer"|"problems"|"playlist"|"queue"|"source-control"|"git-panel"|"git-diff"|"git-history"|"git-branches"|"notes-browser"|"note-editor"|"journal"|"study-timer"|"android-preview"|"android-toolchain"|"extensions-manager"|"spale-assist"|"claude-sessions"|"agent-history"|"spale-chat"|"spale-board"|"spalecontest-memory"|"spale-skills"|"spale-dashboard"|"spale-plugins"=>(),
+                    "explorer"|"problems"|"playlist"|"queue"|"source-control"|"git-panel"|"git-diff"|"git-history"|"git-branches"|"notes-browser"|"note-editor"|"journal"|"study-timer"|"android-preview"|"android-toolchain"|"extensions-manager"|"spale-assist"|"claude-sessions"|"agent-history"|"spale-chat"|"spale-board"|"spale-memory"|"spale-skills"|"spale-dashboard"|"spale-plugins"=>(),
                     _=>return Err(format!("Extension component '{component}' has no reviewed mount contract.")),
                 }
             }
@@ -30,7 +30,7 @@ fn reviewed_panels(node:&mut Value,out:&mut Vec<Value>){
         Value::Object(o)=>{
             if let Some(component)=o.get("component").and_then(Value::as_str).map(str::to_owned){
                 let config=o.entry("config").or_insert_with(||json!({}));
-                if matches!(component.as_str(),"spalecontest-memory"|"spale-board"|"spale-browser"|"spale-swarm"){
+                if matches!(component.as_str(),"spale-memory"|"spale-board"|"spale-browser"|"spale-swarm"){
                     if !config.is_object(){*config=json!({});}config["reviewedRestore"]=json!(true);
                 }
                 out.push(json!({"component":component,"id":o.get("id"),"noteId":o.get("config").and_then(|c|c.get("noteId")),"boardId":o.get("config").and_then(|c|c.pointer("/toolWindowState/boardId"))}));
@@ -293,7 +293,7 @@ fn rename_at(path:&Path,name:&str,expected:&str,project_id:&str)->Result<Value,S
 #[cfg(test)]mod tests{
     use super::*;
     #[test]fn automation_project_restore_snapshot_is_immutable_and_marks_read_existing_panels(){
-        let data=json!({"id":"space","projectId":"project","name":"Fixture","terminalConfigs":[],"terminalSessionIds":[],"mediaState":{"queue":[],"currentItem":null},"dockLayout":{"children":[{"component":"spalecontest-memory","id":"memory","config":{}},{"component":"spale-board","id":"board","config":{"toolWindowState":{"version":1,"kind":"board","boardId":"exact"}}},{"component":"notes-browser"},{"component":"source-control"}]}});
+        let data=json!({"id":"space","projectId":"project","name":"Fixture","terminalConfigs":[],"terminalSessionIds":[],"mediaState":{"queue":[],"currentItem":null},"dockLayout":{"children":[{"component":"spale-memory","id":"memory","config":{}},{"component":"spale-board","id":"board","config":{"toolWindowState":{"version":1,"kind":"board","boardId":"exact"}}},{"component":"notes-browser"},{"component":"source-control"}]}});
         let snap=restore_snapshot(&data,"D:/fixture","project").unwrap();assert_eq!(snap["record"]["dockLayout"]["children"][0]["config"]["reviewedRestore"],true);assert!(data["dockLayout"]["children"][0]["config"]["reviewedRestore"].is_null());assert_eq!(snap["manifest"]["panels"][1]["boardId"],"exact");
         let mut changed=data.clone();changed["name"]=json!("changed");assert_ne!(snap["revision"],restore_snapshot(&changed,"D:/fixture","project").unwrap()["revision"]);assert!(restore_snapshot(&data,"D:/fixture","another").is_err());
     }

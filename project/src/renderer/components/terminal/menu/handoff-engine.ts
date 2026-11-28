@@ -177,10 +177,10 @@ async function ensureFolder(dir: string, name: string): Promise<string> {
 
 async function promptFolderFor(cwd: string): Promise<string> {
   const st = cwd ? await window.spalestudio.fsStat(cwd).catch(() => null) : null;
-  if (st?.exists && st.isDirectory) return ensureFolder(cwd, '.spalecontest');
+  if (st?.exists && st.isDirectory) return ensureFolder(cwd, '.spale');
   const home = (await window.spalestudio.getHomePath()) || '';
   if (!home) throw new HandoffError('Could not find a folder to write the handoff prompt to.');
-  return ensureFolder(home, '.spalecontest');
+  return ensureFolder(home, '.spale');
 }
 
 export async function generateHandoff(

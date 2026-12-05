@@ -198,7 +198,12 @@ fn locate_cli_found(command: &str, probe: bool) -> Option<(PathBuf, &'static str
         dirs.push((pf.join(command), "program-files"));
     }
     for (dir, source) in &dirs {
-        if let Some(found) = cli_on_paths(command, None, std::slice::from_ref(dir)) { return Some((found, source)); }
+        if let Some(found) = cli_on_paths(command, None, std::slice::from_ref(dir)) {
+            // A folder named after the command is also where a desktop app of
+            // that name installs itself.
+            if matches!(*source, "programs" | "program-files") && desktop_program(&found) { continue; }
+            return Some((found, source));
+        }
     }
     let fresh = registry_path_dirs();
     if let Some(found) = cli_on_paths(command, None, &fresh) { return Some((found, "path-registry")); }
@@ -262,6 +267,30 @@ fn complete_windows_image(path: &Path) -> bool {
         if size > 0 && (at == 0 || at + size > meta.len()) { return false; }
     }
     true
+}
+
+/// A windowed program that only shares the CLI's name. `Kimi.exe` in
+/// `%LOCALAPPDATA%\Programs\kimi` is the Kimi desktop app, not the `kimi` CLI:
+/// taken for the CLI, it was opened with `--help` and `--version` on every
+/// capability read and killed fifteen seconds later, twice every ten minutes,
+/// on a computer where the Kimi CLI was not installed (2026-12-06). A CLI is a
+/// console program; the PE header says which of the two an `.exe` is, without
+/// running it. Anything that is not a readable `.exe` is left as before.
+fn desktop_program(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    const WINDOWS_GUI: u16 = 2;
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) { return false; }
+    let Ok(mut file) = std::fs::File::open(path) else { return false; };
+    let mut dos = [0u8; 64];
+    if file.read_exact(&mut dos).is_err() || &dos[..2] != b"MZ" { return false; }
+    let pe_at = u32::from_le_bytes(dos[60..64].try_into().unwrap()) as u64;
+    if pe_at < 64 || file.seek(SeekFrom::Start(pe_at)).is_err() { return false; }
+    // Signature (4), COFF header (20), then the optional header, whose
+    // Subsystem field is at offset 68 in both PE32 and PE32+.
+    let mut pe = [0u8; 94];
+    if file.read_exact(&mut pe).is_err() || &pe[..4] != b"PE\0\0" { return false; }
+    let optional = u16::from_le_bytes(pe[20..22].try_into().unwrap());
+    optional >= 70 && u16::from_le_bytes(pe[92..94].try_into().unwrap()) == WINDOWS_GUI
 }
 
 fn executable_reports_version(path: &Path) -> bool {
@@ -433,6 +462,26 @@ mod tests {
         image[168..172].copy_from_slice(&256u32.to_le_bytes());
         image[172..176].copy_from_slice(&256u32.to_le_bytes());
         image
+    }
+
+    fn image_with_subsystem(subsystem: u16) -> Vec<u8> {
+        let mut image = image_bytes();
+        image[148..150].copy_from_slice(&240u16.to_le_bytes());
+        image[220..222].copy_from_slice(&subsystem.to_le_bytes());
+        image
+    }
+
+    #[test]
+    fn a_desktop_app_with_the_clis_name_is_not_the_cli() {
+        let f = Fixture::new();
+        let app = f.file("Programs/kimi/Kimi.exe", &image_with_subsystem(2));
+        let cli = f.file("bin/kimi.exe", &image_with_subsystem(3));
+        assert!(desktop_program(&app), "a windowed program is a desktop app");
+        assert!(!desktop_program(&cli), "a console program is a CLI");
+        assert!(!desktop_program(&f.file("npm/kimi.cmd", b"@echo off")), "a shim is never a desktop app");
+        assert!(!desktop_program(&f.file("bin/placeholder.exe", b"not an image")), "an unreadable header decides nothing");
+        assert!(!desktop_program(&f.file("bin/short.exe", &image_with_subsystem(2)[..200])), "a header cut before the field decides nothing");
+        assert!(!desktop_program(&f.0.join("missing.exe")));
     }
 
     #[test]

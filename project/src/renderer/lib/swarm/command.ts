@@ -165,12 +165,19 @@ export interface BuildCommandInput {
   cliVersion?: string;
   executablePath?: string;
   binDir?: string;
+  writable?: readonly string[];
 }
 
 function withCodexNotify(base: string, cli: AgentCli | undefined, binDir: string | undefined, shell: ShellType): string {
   if (cli?.id !== 'codex' || !binDir) return base;
   const script = `${binDir.replace(/\\/g, '/').replace(/\/+$/, '')}/sp-codex-notify.cjs`;
   return `${base} -c ${quoteArg(`notify=['node','${script}']`, shell)}`;
+}
+
+function withCodexWritable(base: string, cli: AgentCli | undefined, writable: readonly string[] | undefined, shell: ShellType): string {
+  const roots = (writable ?? []).map(dir => dir.replace(/\\/g, '/').replace(/\/+$/, '')).filter(dir => dir && !dir.includes("'"));
+  if (cli?.id !== 'codex' || !roots.length) return base;
+  return `${base} -c ${quoteArg(`sandbox_workspace_write.writable_roots=[${roots.map(dir => `'${dir}'`).join(',')}]`, shell)}`;
 }
 
 export type BuiltCommand =
@@ -188,7 +195,7 @@ export function buildPermissionCommand(input: Omit<BuildCommandInput, 'prompt' |
 export function buildAgentCommand(input: BuildCommandInput): BuiltCommand {
   const cli = getAgentCli(input.agentType);
   const bin = cli?.bin ?? input.agentType;
-  const base = withCodexNotify(withChoices(withModeFlags(baseCommand(executableCommand(bin, input.executablePath, input.shell), cli, input.managedUpdates, input.cliVersion), cli, input.autoApprove, input.launchMode, input.choices?.caps, input.approvalMode), input.choices, input.shell), cli, input.binDir, input.shell) + (input.automationArgs??[]).map(a=>' '+quoteArg(a,input.shell)).join('');
+  const base = withCodexWritable(withCodexNotify(withChoices(withModeFlags(baseCommand(executableCommand(bin, input.executablePath, input.shell), cli, input.managedUpdates, input.cliVersion), cli, input.autoApprove, input.launchMode, input.choices?.caps, input.approvalMode), input.choices, input.shell), cli, input.binDir, input.shell), cli, input.writable, input.shell) + (input.automationArgs??[]).map(a=>' '+quoteArg(a,input.shell)).join('');
   const text = input.promptFilePath ? promptFileInstruction(input.promptFilePath, input.promptRelPath) : input.prompt;
   const hint = cli?.installHint ?? `install ${bin}`;
   if (cli?.promptStrategy === 'type-after-launch') {
@@ -199,7 +206,7 @@ export function buildAgentCommand(input: BuildCommandInput): BuiltCommand {
   return { type: 'single', command: guardCommand(input.executablePath ?? binOf(bin, bin), full, hint, input.shell) };
 }
 
-export function buildResumeCommand(input: { agentType: string; nativeId?: string | null; autoApprove: boolean; launchMode: SwarmLaunchMode; approvalMode?: SwarmApprovalMode; requireNativeId?: boolean; shell: ShellType; choices?: AgentChoices; managedUpdates?: boolean; cliVersion?: string; executablePath?: string; resolvedCommand?: string; binDir?: string; automationArgs?:string[] }): string | null {
+export function buildResumeCommand(input: { agentType: string; nativeId?: string | null; autoApprove: boolean; launchMode: SwarmLaunchMode; approvalMode?: SwarmApprovalMode; requireNativeId?: boolean; shell: ShellType; choices?: AgentChoices; managedUpdates?: boolean; cliVersion?: string; executablePath?: string; resolvedCommand?: string; binDir?: string; writable?: readonly string[]; automationArgs?:string[] }): string | null {
   const cli = getAgentCli(input.agentType);
   if (!cli) return null;
   const base = baseCommand(input.resolvedCommand ?? executableCommand(cli.bin, input.executablePath, input.shell), cli, input.managedUpdates, input.cliVersion);
@@ -212,7 +219,7 @@ export function buildResumeCommand(input: { agentType: string; nativeId?: string
     if (cli.continueTemplate) cmd = plainDashes(cli.continueTemplate.replace('{command}', base));
   }
   if (!cmd) return null;
-  cmd = withCodexNotify(withChoices(withModeFlags(cmd, cli, input.autoApprove, input.launchMode, input.choices?.caps, input.approvalMode), input.choices, input.shell), cli, input.binDir, input.shell);
+  cmd = withCodexWritable(withCodexNotify(withChoices(withModeFlags(cmd, cli, input.autoApprove, input.launchMode, input.choices?.caps, input.approvalMode), input.choices, input.shell), cli, input.binDir, input.shell), cli, input.writable, input.shell);
   cmd += (input.automationArgs??[]).map(a=>' '+quoteArg(a,input.shell)).join('');
   return guardCommand(input.executablePath ?? cli.bin, cmd, cli.installHint, input.shell);
 }

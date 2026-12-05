@@ -1289,6 +1289,20 @@ export type BrowserBridgePoint =
   | { workspaceId: string; closed: true }
   | { workspaceId: string; closed?: undefined; id: string; name: string; job: string; cli: string; about: string };
 
+export interface SwarmBranchPrepared { ok: boolean; error?: string; branch?: string; path?: string; cwd?: string; base?: string }
+export interface SwarmBranchStatus {
+  ok: boolean; repo?: boolean; reason?: string; error?: string; userBranch?: string | null; integration?: boolean;
+  waiting?: number; behind?: number; files?: Array<{ status: string; path: string }>; integrationPath?: string | null;
+}
+export interface SwarmBranchRow { branch: string; exists: boolean; ahead?: number; files?: number; uncommitted?: number }
+export interface SwarmBranchOutcome {
+  ok: boolean; error?: string; state?: 'merged' | 'nothing' | 'missing' | 'conflict' | 'checks_failed' | 'error' | 'taken' | 'refused' | 'undone';
+  message?: string; commit?: string; files?: string[]; uncommitted?: string[]; output?: string; timedOut?: boolean; checked?: boolean; branch?: string; commits?: number;
+}
+export interface SwarmBranchChanges {
+  ok: boolean; error?: string; files?: Array<{ path: string; added: number | null; removed: number | null }>; diff?: string; truncated?: boolean; uncommitted?: string[];
+}
+
 export type AgentWorkspaceRequest =
   | { action: 'browser'; url: string; from: string; fromArchiveId: string }
   | { action: 'browser-bind'; nonce: string; from: string; fromArchiveId: string; remote?: boolean }
@@ -1297,7 +1311,8 @@ export type AgentWorkspaceRequest =
   | { action: 'close'; terminalId: string; from: string }
   | { action: 'layout'; count: number; from: string }
   | { action: 'open'; path: string; from: string }
-  | { action: 'trust'; path: string; from: string };
+  | { action: 'trust'; path: string; from: string }
+  | { action: 'merge-branch'; agent: string; from: string; fromArchiveId: string };
 
 export interface RecentWorkspace {
   id: string;
@@ -1423,6 +1438,14 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   swarmSetExecutable?: (path: string) => Promise<{ success: boolean }>;
   swarmProcessHasChildren?: (pid: number) => Promise<boolean>;
   cliTrustFolder?: (cli: string, folder: string) => Promise<{ ok: boolean; changed?: boolean; error?: string }>;
+  swarmBranchPrepare?: (root: string, label: string) => Promise<SwarmBranchPrepared>;
+  swarmBranchStatus?: (root: string) => Promise<SwarmBranchStatus>;
+  swarmBranchList?: (root: string, branches: Array<{ branch: string }>) => Promise<{ ok: boolean; error?: string; branches?: SwarmBranchRow[] }>;
+  swarmBranchMerge?: (root: string, branch: string, label: string, check: string) => Promise<SwarmBranchOutcome>;
+  swarmBranchChanges?: (root: string, branch: string, commit: string) => Promise<SwarmBranchChanges>;
+  swarmBranchTakeOver?: (root: string) => Promise<SwarmBranchOutcome>;
+  swarmBranchUndo?: (root: string, commit: string, check: string) => Promise<SwarmBranchOutcome>;
+  swarmBranchRemove?: (root: string, path: string, branch: string, base: string) => Promise<{ ok: boolean; removed?: boolean; reason?: string; error?: string }>;
   cliAccounts?: (op: string, input: Record<string, unknown>) => Promise<CliAccountsAnswer>;
   usageLimits?: (input: { cli: string; account: string; force?: boolean }) => Promise<UsageLimits>;
   agentUsageBatch?: (rootPath: string, agents: Array<{ agentId: string; cli: string; nativeId?: string; startedAt: number; since?: number }>) => Promise<{

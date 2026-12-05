@@ -109,6 +109,10 @@ if (verb === 'agents' || verb === 'list') {
   if (operation === 'request' && rest.length === 3) call('/workspace', 'POST', { action: 'roles', operation, target, role }).then(out).catch(unavailable);
   else if (operation === 'status' && rest.length === 2) call('/workspace', 'POST', { action: 'roles', operation, id: target }).then(out).catch(unavailable);
   else { console.error('Usage: roles request <agent-id-or-name> <role> | roles status <request-id>. Only the Operator approves.'); process.exit(1); }
+} else if (verb === 'branches') {
+  const [operation, agent] = rest;
+  if (operation !== 'merge' || rest.length !== 2 || !agent) { console.error('Usage: branches merge <agent-name>. SpaleStudio merges the branch of that agent into spale/integration and runs the checks.'); process.exit(1); }
+  call('/workspace', 'POST', { action: 'branches', operation, agent }).then(out).catch(unavailable);
 } else if (verb === 'permissions') {
   const [operation = 'list', key, value] = rest;
   if (!['list', 'request', 'status'].includes(operation)) { console.error('Only the Operator may approve permission changes. Usage: permissions list | request <key> <value> | status <request-id>'); process.exit(1); }
@@ -118,6 +122,6 @@ if (verb === 'agents' || verb === 'list') {
   if (!text) { console.error('Usage: broadcast <text...>'); process.exit(1); }
   call('/broadcast', 'POST', { text }).then(out).catch(unavailable);
 } else {
-  console.error('Usage: agents | workspace | inbox [since] | send <id-or-name> <text...> | broadcast <text...> | browser <http-or-https-url> | secret request --label <what> --reason <why> | language [code] | permissions list | permissions request <key> <value> | permissions status <request-id>');
+  console.error('Usage: agents | workspace | inbox [since] | send <id-or-name> <text...> | broadcast <text...> | browser <http-or-https-url> | secret request --label <what> --reason <why> | language [code] | permissions list | permissions request <key> <value> | permissions status <request-id> | branches merge <agent-name>');
   process.exit(1);
 }

@@ -63,6 +63,7 @@ interface SwarmStoreState {
   destroySwarm: (workspaceId: string) => Promise<void>;
   setSwarmStatus: (workspaceId: string, status: SwarmStatus) => void;
   setSwarmGoal: (workspaceId: string, goal: string) => void;
+  patchSwarm: (workspaceId: string, patch: Partial<Pick<SwarmRecord, 'ownBranches' | 'checkCommand' | 'merges'>>) => void;
   setAgents: (workspaceId: string, agents: SwarmAgent[]) => void;
   addAgent: (workspaceId: string, agent: SwarmAgent) => void;
   removeAgent: (workspaceId: string, agentId: string) => void;
@@ -363,6 +364,8 @@ const createSwarmState: StateCreator<SwarmStoreState> = (set, get) => {
     setSwarmStatus: (workspaceId, status) => mutate(workspaceId, (s) => (s.status === status ? s : { ...s, status })),
 
     setSwarmGoal: (workspaceId, goal) => mutate(workspaceId, (s) => ({ ...s, goal })),
+
+    patchSwarm: (workspaceId, patch) => mutate(workspaceId, (s) => ({ ...s, ...patch })),
 
     setAgents: (workspaceId, agents) => mutate(workspaceId, (s) => {
       const now = Date.now();

@@ -1099,6 +1099,7 @@ const USAGE = [
   '       sp-swarm state',
   '       sp-swarm role request --target <agent> --role <role>',
   '       sp-swarm role status --id <request>',
+  '       sp-swarm merge --agent <builder>',
 ].join('\n');
 
 function fail(message) {
@@ -1636,6 +1637,7 @@ const COMMANDS = new Map(Object.entries({
   },
   'role request': { busFlags: ['--target', '--role'], busArgs: (pairs) => ['roles', 'request', pairs.get('--target'), pairs.get('--role')] },
   'role status': { busFlags: ['--id'], busArgs: (pairs) => ['roles', 'status', pairs.get('--id')] },
+  'merge': { busFlags: ['--agent'], busArgs: (pairs) => ['branches', 'merge', pairs.get('--agent')], usage: 'Usage: sp-swarm merge --agent <builder>' },
 }));
 
 function subjectFor(row, input, plan) {
@@ -1678,14 +1680,14 @@ function strictPairs(words, allowed) {
 function runBusCommand(row, words) {
   const pairs = strictPairs(words, row.busFlags);
   if (!pairs || (pairs.has('--role') && !ROLE_NAMES.includes(pairs.get('--role')))) {
-    fail('Usage: sp-swarm role request --target <agent> --role <' + ROLE_NAMES.join('|') + '>\n       sp-swarm role status --id <request>');
+    fail(row.usage || 'Usage: sp-swarm role request --target <agent> --role <' + ROLE_NAMES.join('|') + '>\n       sp-swarm role status --id <request>');
   }
   const { SPALE_BUS_HELPER: helper, SPALE_BUS_URL: url, SPALE_BUS_TOKEN: token, SPALE_AGENT_ID: agent } = process.env;
   const absolute = !!helper && (path.win32.isAbsolute(helper) || path.posix.isAbsolute(helper));
-  if (!absolute || !url || !token || !agent) fail('Role requests need the SpaleStudio bus, which this terminal does not have.');
+  if (!absolute || !url || !token || !agent) fail((row.usage ? 'Merging needs' : 'Role requests need') + ' the SpaleStudio bus, which this terminal does not have.');
   const { spawnSync } = require('child_process');
   const result = spawnSync(process.execPath, [helper, ...row.busArgs(pairs)], { shell: false, windowsHide: true, stdio: 'inherit', timeout: ROLE_TIMEOUT_MS });
-  if (result.error || result.signal || typeof result.status !== 'number') fail('The role helper did not finish, so the outcome is unknown. Check it with sp-swarm role status.');
+  if (result.error || result.signal || typeof result.status !== 'number') fail(row.usage ? 'The bus helper did not answer, so it is not known whether the merge was asked for.' : 'The role helper did not finish, so the outcome is unknown. Check it with sp-swarm role status.');
   process.exitCode = result.status;
 }
 

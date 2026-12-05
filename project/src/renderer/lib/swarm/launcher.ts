@@ -144,6 +144,7 @@ export interface SpawnInput {
   signal?: AbortSignal;
   workspaceId: string;
   rootPath: string;
+  workdir?: string;
   scopeId: string;
   config: SwarmAgentConfig;
   prompt: string;
@@ -387,7 +388,9 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   if (freshReason) resume = undefined;
   const prompt = freshReason ? (input.freshPrompt ?? input.prompt) : input.prompt;
   const history = continuation?.history ?? (freshReason ? lineage : undefined);
-  const cwd = history?.cwd || rootPath;
+  const cwd = input.workdir || history?.cwd || rootPath;
+  const elsewhere = cwd !== rootPath;
+  const writable = elsewhere ? [paths.swarm] : [];
   const resolution = await installedCliResolution(config.agentType, progress => {
     if (!input.signal?.aborted) input.onPreparationProgress?.(progress);
   }, input.reviewedAutomation);
@@ -454,7 +457,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   if (resume) {
     const command = buildResumeCommand({ agentType: config.agentType, nativeId: resume.nativeId, autoApprove: config.autoApprove,
       launchMode: config.launchMode, approvalMode: config.approvalMode, shell: shellType, choices: choicesFor(config), executablePath, managedUpdates, cliVersion,
-      binDir: paths.bin, automationArgs: internalLaunchWitness?.args ?? [] });
+      binDir: paths.bin, writable, automationArgs: internalLaunchWitness?.args ?? [] });
     if (!command) throw new SwarmSpawnError(`${cli.name} cannot resume a saved conversation`);
     built = { type: 'single', command };
   } else {
@@ -462,13 +465,13 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     let promptRelPath: string | undefined;
     try {
       const file = await writePromptFile(rootPath, scopeId, config.label, prompt);
-      promptFilePath = file.promptFilePath; promptRelPath = file.promptRelPath;
+      promptFilePath = file.promptFilePath; promptRelPath = elsewhere ? undefined : file.promptRelPath;
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prompt));
       promptFile = { path: promptFilePath, sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') };
     } catch (error) { console.warn(`[swarm] Failed to write prompt file for ${config.label}, falling back to inline:`, error); }
     built = buildAgentCommand({ agentType: config.agentType, prompt, shell: shellType, autoApprove: config.autoApprove,
       launchMode: config.launchMode, approvalMode: config.approvalMode, promptFilePath, promptRelPath, choices: choicesFor(config), executablePath,
-      managedUpdates, cliVersion, binDir: paths.bin, automationArgs: internalLaunchWitness?.args ?? [] });
+      managedUpdates, cliVersion, binDir: paths.bin, writable, automationArgs: internalLaunchWitness?.args ?? [] });
   }
   const command = (witnessedLaunch ? '' : envPreamble(env, paths.bin, shellType, cliDir ? [cliDir] : []))
     + (built.type === 'single' ? built.command : built.launchCommand);
@@ -516,7 +519,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
       swarmDebug('resume-fresh-line', { label: config.label, reason }, input.workspaceId);
       freshReason += ', and its old history line could not be continued (' + reason.replace(/;.*$/, '') + '), so it starts on a new one; the earlier archives stay under the old key';
       freshLine = true;
-      session = await createTerminalSession({ ...onLineage, cwd: rootPath, historyKey: undefined, historyArchiveId: undefined, historyArchiveIds: undefined, requireExistingCwd: false }, true);
+      session = await createTerminalSession({ ...onLineage, cwd: input.workdir || rootPath, historyKey: undefined, historyArchiveId: undefined, historyArchiveIds: undefined, requireExistingCwd: false }, true);
     }
     session.workspaceId = input.workspaceId;
   } catch (e) {

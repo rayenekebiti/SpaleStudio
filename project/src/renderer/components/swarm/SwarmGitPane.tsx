@@ -3,6 +3,7 @@ import type { SwarmRecord } from '../../lib/swarm/types';
 import { GitTab } from '../right-panel/GitTab';
 import { useRightPanelStyles } from '../right-panel/right-panel-styles';
 import { subscribeGitEvents } from '../../lib/swarm/git-feed';
+import { SwarmBranches } from './SwarmBranches';
 
 
 export interface SwarmGitPaneProps {
@@ -18,6 +19,7 @@ export const SwarmGitPane: React.FC<SwarmGitPaneProps> = ({ swarm }) => {
 
   return (
     <div className="ssd-pane ssd-pane-git">
+      {root && <SwarmBranches swarm={swarm} beat={beat} />}
       <GitTab
         workspaceRootPath={root}
         workspaceKey={`swarm:${swarm.workspaceId}`}

@@ -61,7 +61,7 @@ function lineKind(line: string): 'hunk' | 'meta' | 'add' | 'del' | 'ctx' {
   return 'ctx';
 }
 
-const DiffBody: React.FC<{ diff: string }> = ({ diff }) => {
+export const DiffBody: React.FC<{ diff: string }> = ({ diff }) => {
   const lines = useMemo(() => diff.split('\n'), [diff]);
   if (lines.length > 4000) return <pre className="rpg-diff-plain">{diff}</pre>;
   return (

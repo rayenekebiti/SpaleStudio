@@ -118,6 +118,7 @@ mod background_work;
 mod resource_policy;
 mod resource_system;
 mod swarm_history;
+mod swarm_branches;
 mod swarm_workflow;
 mod terminal_archive;
 mod terminal_continuity;
@@ -2374,6 +2375,14 @@ fn bridge_sync(
         }
 
         "cliTrustFolder" => clitrust::trust_folder(S(0), S(1)),
+        "swarmBranchPrepare" => swarm_branches::prepare(S(0), S(1)),
+        "swarmBranchStatus" => swarm_branches::status(S(0)),
+        "swarmBranchList" => swarm_branches::branches(S(0), A(1)),
+        "swarmBranchMerge" => swarm_branches::merge(S(0), S(1), S(2), S(3)),
+        "swarmBranchChanges" => swarm_branches::changes(S(0), S(1), S(2)),
+        "swarmBranchTakeOver" => swarm_branches::take_over(S(0)),
+        "swarmBranchUndo" => swarm_branches::undo(S(0), S(1), S(2)),
+        "swarmBranchRemove" => swarm_branches::remove(S(0), S(1), S(2), S(3)),
 
         "skillsList" => skillsfs::list(),
         "skillsWrite" => skillsfs::write(S(0), S(1)),

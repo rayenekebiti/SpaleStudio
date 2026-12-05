@@ -50,6 +50,7 @@
     "check:agent-secrets": "node scripts/check-agent-secrets.cjs",
     "check:agent-secrets-browser": "node scripts/check-agent-secrets-browser.cjs",
     "check:swarm-helpers": "tsx scripts/check-swarm-helpers.ts",
+    "check:swarm-branches": "tsx scripts/check-swarm-branches.ts",
     "check:swarm-history": "tsx scripts/check-swarm-history.ts",
     "check:pane-history": "tsx scripts/check-swarm-pane-history.ts",
     "check:permission-consent": "tsx scripts/check-permission-consent.ts",

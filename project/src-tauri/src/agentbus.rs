@@ -1700,6 +1700,20 @@ fn workspace_request(
         respond(stream,if failed {400}else{200},&result);
         return;
     }
+    if payload["action"] == "branches" {
+        let agent = payload["agent"].as_str().unwrap_or("").trim();
+        if from.is_empty() || archive.is_empty() {
+            respond(stream, 400, &json!({"error": "unknown_sender"}));
+            return;
+        }
+        if payload["operation"] != "merge" || agent.is_empty() || agent.chars().count() > 160 || agent.chars().any(char::is_control) {
+            respond(stream, 400, &json!({"error": "Usage: branches merge <agent-name>"}));
+            return;
+        }
+        emit("agent-bus:workspace", json!({"action": "merge-branch", "agent": agent, "from": from, "fromArchiveId": archive}));
+        respond(stream, 200, &json!({"ok": true, "accepted": "SpaleStudio merges the branch into spale/integration, runs the checks and sends you the outcome as mail."}));
+        return;
+    }
     if payload["action"] == "permissions" {
         let result = match payload["operation"].as_str().unwrap_or("request") {
             "list" => Ok(crate::swarm_permissions::list()),

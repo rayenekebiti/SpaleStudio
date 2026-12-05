@@ -29,6 +29,8 @@ import type {
 } from './types';
 import { OPERATOR_LABEL, ROLE_LABEL, SYSTEM_LABEL, isPairRoster, swarmShapeOf } from './types';
 import { newAgentId, newMailId, newPaneId, swarmScopeId, basename, joinPath, swarmPaths } from './scope';
+import { agentNamed, branchBrief, keepMerge, mergeReport, mergeState, mergesBranches, sharedFolderLine, usesBranches, writesOnOwnBranch, INTEGRATION_BRANCH } from './branches';
+import type { SwarmBranchOutcome, SwarmBranchPrepared } from '../../../shared/types';
 import { retractSwarmMail, rosterFingerprint, initSwarmMailbox, syncSwarmMailboxAgents, teardownSwarmMailbox, sendSwarmMail, hasNudge, clearNudge, writeTaskRemovedEvent, writeSwarmTaskNoteEvent } from './mailbox';
 import { currentGoal, latestGoalRevision } from './plan-fold';
 import { wakeBudget } from './wake-budget';
@@ -244,6 +246,9 @@ class SwarmController {
   private guardrail: ReturnType<typeof setInterval> | null = null;
   private usageTimer: ReturnType<typeof setInterval> | null = null;
   private offHooks: (() => void) | null = null;
+  private offBranchRequests: (() => void) | null = null;
+  private branchQueue = new Map<string, Promise<unknown>>();
+  private sharedNoted = new Set<string>();
   private nativeIds = new Map<string, string>();
   private knownArchives = new Map<string, string>();
   private launching = new Set<string>();
@@ -323,6 +328,7 @@ class SwarmController {
       onHeartbeatStale: (ws, agentId) => void this.onHeartbeatStale(ws, agentId),
     });
     this.offHooks = window.spalestudio.onClaudeHookEvent?.(({ agentId, event }) => this.onHookEvent(agentId, event)) ?? null;
+    this.offBranchRequests = window.spalestudio.onAgentWorkspaceRequest?.((r) => { if (r.action === 'merge-branch') void this.onMergeRequest(r); }) ?? null;
     this.offFeedData = onTerminalData((sessionId, data) => {
       if (!this.isSwarmSession(sessionId)) return;
       this.menuTails.feed(sessionId, data);
@@ -349,6 +355,7 @@ class SwarmController {
     if (this.usageTimer) clearInterval(this.usageTimer);
     this.guardrail = null; this.usageTimer = null;
     this.offHooks?.(); this.offHooks = null;
+    this.offBranchRequests?.(); this.offBranchRequests = null;
     this.offFeedData?.(); this.offFeedData = null;
     this.offFeedExit?.(); this.offFeedExit = null;
     this.monitor?.destroy(); this.monitor = null;
@@ -725,6 +732,7 @@ class SwarmController {
       agents, messages: [], goals: [], tasks: [], planEventIds: [],
       mailSecret: newMailSecret(),
       lazyWorkers: initialWorkers(agents).length < agents.length,
+      ownBranches: !this.automationLaunchScopes.has(workspaceId) && !!(await window.spalestudio.swarmBranchStatus?.(req.rootPath).catch(() => null))?.repo,
     };
     useSwarmStore.getState().upsertSwarm(record);
     const launchedBoard = await this.ensureBoard(workspaceId);
@@ -997,7 +1005,10 @@ class SwarmController {
       const prepared = this.swarm(workspaceId);
       if (prepared) await saveSwarm(prepared);
       if (abort.signal.aborted || this.launchAborts.get(agentId) !== abort || this.halted.has(workspaceId)) return;
-      const mission = (opts?.promptFor ? opts.promptFor(a) : this.buildPrompt(s, a)) + (a.resourceCheckpoint ? '\n\nSAVED HANDOFF (new process, prior context is in the durable plan and inbox):\n' + a.resourceCheckpoint : '') + (a.wslPlanId ? '' : RESOURCE_HANDOFF_PROMPT);
+      const placed = await this.ownBranchFor(workspaceId, this.agent(workspaceId, agentId) ?? a, !!opts?.resumeSessions);
+      if (abort.signal.aborted || this.launchAborts.get(agentId) !== abort || this.halted.has(workspaceId)) return;
+      const brief = branchBrief(this.swarm(workspaceId) ?? s, placed);
+      const mission = (opts?.promptFor ? opts.promptFor(placed) : this.buildPrompt(s, placed)) + (brief ? '\n\n' + brief : '') + (a.resourceCheckpoint ? '\n\nSAVED HANDOFF (new process, prior context is in the durable plan and inbox):\n' + a.resourceCheckpoint : '') + (a.wslPlanId ? '' : RESOURCE_HANDOFF_PROMPT);
       const r = await spawnSwarmAgentWithRetry({
         reviewedAutomation:this.automationLaunchScopes.has(workspaceId),
         signal: abort.signal,
@@ -1020,7 +1031,7 @@ class SwarmController {
           if (fresh) await saveSwarm(fresh);
           if (reason && current.handoffReason!==reason) toast('warning',a.label+': '+reason);
         },
-        workspaceId, rootPath: s.rootPath, scopeId: this.scopeOf(s), config, index,
+        workspaceId, rootPath: s.rootPath, workdir: placed.branch?.cwd, scopeId: this.scopeOf(s), config, index,
         historyKey: identity.historyKey, historyArchiveId: identity.archiveId,
         knownNativeSessionId: opts?.resumeSessions ? a.nativeSessionId : undefined,
         prompt: opts?.operatorOnly ? '' : mission,
@@ -1493,7 +1504,167 @@ class SwarmController {
     if (s) {
       void syncSwarmMailboxAgents(s.rootPath, this.scopeOf(s), s.agents).catch(() => {});
       this.mail.get(workspaceId)?.updateAgents(s.agents.map((x) => x.label));
+      if (a.branch) void this.dropCopy(s.rootPath, a.label, a.branch);
     }
+  }
+
+  private async dropCopy(rootPath: string, label: string, branch: NonNullable<SwarmAgent['branch']>): Promise<void> {
+    const out: { ok: boolean; removed?: boolean; reason?: string; error?: string } | undefined = await window.spalestudio.swarmBranchRemove?.(rootPath, branch.path, branch.name, branch.base).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    if (out && !out.removed) toast('info', `${label}'s copy was kept${out.reason ? ` because ${out.reason}` : ''}. It is in ${branch.path} on ${branch.name}.`);
+  }
+
+  private serialBranches<T>(workspaceId: string, job: () => Promise<T>): Promise<T> {
+    const before = this.branchQueue.get(workspaceId) ?? Promise.resolve();
+    const next = before.catch(() => undefined).then(job);
+    this.branchQueue.set(workspaceId, next);
+    void next.finally(() => { if (this.branchQueue.get(workspaceId) === next) this.branchQueue.delete(workspaceId); }).catch(() => undefined);
+    return next;
+  }
+
+  private async ownBranchFor(workspaceId: string, a: SwarmAgent, resuming: boolean): Promise<SwarmAgent> {
+    const s = this.swarm(workspaceId);
+    const api = window.spalestudio;
+    if (!s || !api.swarmBranchPrepare) return a;
+    const wanted = writesOnOwnBranch(s, a);
+    if (a.branch) {
+      const listed = await api.swarmBranchList?.(s.rootPath, [{ branch: a.branch.name }]).catch(() => null);
+      if (!listed?.ok || listed.branches?.[0]?.exists) return a;
+      useSwarmStore.getState().updateAgent(workspaceId, a.id, { branch: undefined });
+      this.postLifecycleLine(workspaceId, 'status', wanted
+        ? `**${a.label}'s branch \`${a.branch.name}\` is gone**, so it starts in a new copy.`
+        : `**${a.label}'s branch \`${a.branch.name}\` is gone**, so it works in the project folder.`);
+      if (!wanted) return this.agent(workspaceId, a.id) ?? { ...a, branch: undefined };
+    } else if (!wanted || (resuming && a.nativeSessionId)) {
+      return a;
+    }
+    const made: SwarmBranchPrepared = await api.swarmBranchPrepare(s.rootPath, a.label).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    if (!made.ok || !made.branch || !made.path || !made.cwd || !made.base) {
+      if (!this.sharedNoted.has(a.id)) {
+        this.sharedNoted.add(a.id);
+        this.postLifecycleLine(workspaceId, 'status', sharedFolderLine(a.label, made.error ?? 'no copy could be made'));
+      }
+      return this.agent(workspaceId, a.id) ?? a;
+    }
+    const branch = { name: made.branch, path: made.path, cwd: made.cwd, base: made.base };
+    useSwarmStore.getState().updateAgent(workspaceId, a.id, { branch });
+    if (a.agentType === 'claude' || a.agentType === 'codex' || a.agentType === 'gemini') {
+      await api.cliTrustFolder?.(a.agentType, branch.cwd).catch(() => undefined);
+    }
+    const saved = this.swarm(workspaceId);
+    if (saved) await saveSwarm(saved).catch(() => undefined);
+    return this.agent(workspaceId, a.id) ?? { ...a, branch };
+  }
+
+  private mergerOf(s: SwarmRecord): SwarmAgent | undefined {
+    return s.agents.find((x) => mergesBranches(s, x));
+  }
+
+  private async mailAgent(workspaceId: string, target: SwarmAgent, body: string): Promise<void> {
+    const s = this.swarm(workspaceId);
+    if (!s) return;
+    try {
+      await sendSwarmMail({ rootPath: s.rootPath, scopeId: this.scopeOf(s), targets: [target.label], from: SYSTEM_LABEL, type: 'message', body });
+    } catch (error) {
+      console.warn('[swarm] branch mail could not be sent', error);
+      return;
+    }
+    if (!this.ownsWatcher(s) || this.halted.has(workspaceId) || this.watchOnly.has(workspaceId)) return;
+    const live = this.agent(workspaceId, target.id);
+    if (!live || this.launching.has(live.id) || this.stopping.has(live.id) || live.status === 'running' || live.status === 'spawning') return;
+    if (live.sessionId) await this.wakeAgent(workspaceId, live, this.mailWakeText(live, SYSTEM_LABEL), false);
+  }
+
+  private async onMergeRequest(r: { agent: string; from: string; fromArchiveId: string }): Promise<void> {
+    for (const s of Object.values(useSwarmStore.getState().swarms)) {
+      const asker = s.agents.find((x) => x.sessionId === r.from);
+      if (!asker) continue;
+      if (asker.archiveId && r.fromArchiveId && asker.archiveId !== r.fromArchiveId) return;
+      const reply = (body: string) => this.mailAgent(s.workspaceId, asker, body);
+      if (!usesBranches(s)) return void await reply('**Nothing was merged:** in this swarm every agent works in the project folder, so there are no branches to merge.');
+      if (!mergesBranches(s, asker)) return void await reply(`**Nothing was merged:** merging is the job of ${this.mergerOf(s)?.label ?? 'the Coordinator'}. Tell them the work is ready.`);
+      const target = agentNamed(s, r.agent);
+      if (!target?.branch) {
+        return void await reply(`**Nothing was merged:** ${target ? `${target.label} works in the project folder, not on a branch of its own` : `no agent in this swarm is called "${r.agent}"`}.`);
+      }
+      await this.mergeAgentBranch(s.workspaceId, target.id, asker.label);
+      return;
+    }
+  }
+
+  async mergeAgentBranch(workspaceId: string, agentId: string, by: string = OPERATOR_LABEL): Promise<SwarmBranchOutcome | null> {
+    return this.serialBranches(workspaceId, async () => {
+      const s = this.swarm(workspaceId);
+      const a = this.agent(workspaceId, agentId);
+      const run = window.spalestudio.swarmBranchMerge;
+      if (!s || !a?.branch || !run) return null;
+      const check = (s.checkCommand ?? '').trim();
+      this.postLifecycleLine(workspaceId, 'status', `Merging ${a.label}'s branch \`${a.branch.name}\` into \`${INTEGRATION_BRANCH}\`${check ? ' and running the checks' : ''}…`);
+      const out: SwarmBranchOutcome = await run(s.rootPath, a.branch.name, a.label, check).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      const fresh = this.swarm(workspaceId);
+      if (fresh) {
+        useSwarmStore.getState().patchSwarm(workspaceId, { merges: keepMerge(fresh.merges, {
+          id: newMailId(), branch: a.branch.name, agentLabel: a.label, by, at: Date.now(), state: mergeState(out),
+          commit: out.commit, files: out.files, message: out.message ?? out.error,
+        }) });
+      }
+      const report = mergeReport(a.label, a.branch.name, out);
+      this.postLifecycleLine(workspaceId, 'status', report.line);
+      const told = by === OPERATOR_LABEL ? (fresh && this.mergerOf(fresh)) : fresh?.agents.find((x) => x.label === by);
+      if (told) await this.mailAgent(workspaceId, told, by === OPERATOR_LABEL ? `The Operator merged ${a.label}'s work from the Git tab. ${report.mail}` : report.mail);
+      return out;
+    });
+  }
+
+  async takeOverMergedWork(workspaceId: string): Promise<SwarmBranchOutcome | null> {
+    return this.serialBranches(workspaceId, async () => {
+      const s = this.swarm(workspaceId);
+      const run = window.spalestudio.swarmBranchTakeOver;
+      if (!s || !run) return null;
+      const out: SwarmBranchOutcome = await run(s.rootPath).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (out.ok && out.state === 'taken') {
+        this.postLifecycleLine(workspaceId, 'status', `**The merged work is now on ${out.branch}.**`);
+        const merger = this.mergerOf(s);
+        if (merger) await this.mailAgent(workspaceId, merger, `The Operator took the merged work over onto their branch ${out.branch}. New merges start from there.`);
+      }
+      return out;
+    });
+  }
+
+  async undoMerge(workspaceId: string, mergeId: string): Promise<SwarmBranchOutcome | null> {
+    return this.serialBranches(workspaceId, async () => {
+      const s = this.swarm(workspaceId);
+      const m = s?.merges?.find((x) => x.id === mergeId);
+      const run = window.spalestudio.swarmBranchUndo;
+      if (!s || !m?.commit || m.state !== 'merged' || !run) return null;
+      const out: SwarmBranchOutcome = await run(s.rootPath, m.commit, (s.checkCommand ?? '').trim()).catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (out.ok && out.state === 'undone') {
+        const fresh = this.swarm(workspaceId);
+        if (fresh) useSwarmStore.getState().patchSwarm(workspaceId, { merges: (fresh.merges ?? []).map((x) => (x.id === mergeId ? { ...x, state: 'undone' as const } : x)) });
+        this.postLifecycleLine(workspaceId, 'status', `**The Operator took ${m.agentLabel}'s merged work out of \`${INTEGRATION_BRANCH}\` again.**`);
+        const merger = this.mergerOf(s);
+        if (merger) await this.mailAgent(workspaceId, merger, `The Operator took ${m.agentLabel}'s merged work (\`${m.branch}\`) out of \`${INTEGRATION_BRANCH}\`. Do not merge it again unless the Operator asks.`);
+      }
+      return out;
+    });
+  }
+
+  setOwnBranches(workspaceId: string, on: boolean): void {
+    const s = this.swarm(workspaceId);
+    if (!s || !!s.ownBranches === on) return;
+    useSwarmStore.getState().patchSwarm(workspaceId, { ownBranches: on });
+    this.postLifecycleLine(workspaceId, 'status', on
+      ? 'Builders started from now on work in their own copy, on their own branch. The ones running now stay in the project folder until they are started again.'
+      : 'Builders without a copy work in the project folder from now on. Those that have one keep it, and their branches can still be merged.');
+    const merger = this.mergerOf(s);
+    const fresh = this.swarm(workspaceId);
+    if (on && merger && fresh) void this.mailAgent(workspaceId, merger, branchBrief(fresh, merger));
+  }
+
+  setCheckCommand(workspaceId: string, command: string): void {
+    const s = this.swarm(workspaceId);
+    const next = command.trim().slice(0, 2000);
+    if (!s || (s.checkCommand ?? '') === next) return;
+    useSwarmStore.getState().patchSwarm(workspaceId, { checkCommand: next || undefined });
   }
 
 
@@ -1666,7 +1837,9 @@ class SwarmController {
         return;
       }
       if (opts.destroySwarmState) {
+        const gone = this.swarm(workspaceId);
         await useSwarmStore.getState().destroySwarm(workspaceId);
+        for (const x of gone?.agents ?? []) if (gone && x.branch) void this.dropCopy(gone.rootPath, x.label, x.branch);
         this.policy.delete(workspaceId);
         this.attached.delete(workspaceId);
         this.memoryStarted.delete(workspaceId);

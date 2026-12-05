@@ -65,6 +65,28 @@ export interface SwarmAgent {
   historyOwner?: string;
   sessionSuspended?: { status: SwarmAgentStatus; at: number };
   usage?: AgentUsage;
+  branch?: SwarmAgentBranch;
+}
+
+export interface SwarmAgentBranch {
+  name: string;
+  path: string;
+  cwd: string;
+  base: string;
+}
+
+export type SwarmMergeState = 'merged' | 'undone' | 'conflict' | 'checks_failed' | 'nothing' | 'missing' | 'error';
+
+export interface SwarmMerge {
+  id: string;
+  branch: string;
+  agentLabel: string;
+  by: string;
+  at: number;
+  state: SwarmMergeState;
+  commit?: string;
+  files?: string[];
+  message?: string;
 }
 
 export interface AgentUsage {
@@ -230,6 +252,9 @@ export interface SwarmRecord {
   mailSecret?: string;
   projectId?: string | null;
   lazyWorkers?: boolean;
+  ownBranches?: boolean;
+  checkCommand?: string;
+  merges?: SwarmMerge[];
 }
 
 export type SwarmApprovalMode = 'edits' | 'auto';

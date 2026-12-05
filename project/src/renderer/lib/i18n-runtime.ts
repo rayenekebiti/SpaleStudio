@@ -1,7 +1,7 @@
 import { createContext, createElement, Fragment, useContext, useSyncExternalStore, type ReactNode } from 'react';
 
 export const SOURCE_LANGUAGE = 'en';
-export const DEFAULT_LANGUAGE = 'zh-CN';
+export const DEFAULT_LANGUAGE = 'en';
 export const SYSTEM_LANGUAGE = 'system';
 
 export interface LanguageInfo {

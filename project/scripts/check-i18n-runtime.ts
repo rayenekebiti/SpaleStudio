@@ -20,8 +20,8 @@ async function main() {
   assert.deepEqual(availableLanguages().map((l) => l.code), ['en', 'zh-CN']);
   assert.equal(resolveLanguage('zh-CN'), 'zh-CN');
   assert.equal(resolveLanguage('en'), 'en');
-  assert.equal(resolveLanguage('xx'), 'zh-CN');
-  assert.equal(resolveLanguage(undefined), 'zh-CN');
+  assert.equal(resolveLanguage('xx'), 'en');
+  assert.equal(resolveLanguage(undefined), 'en');
   ok('only a known language is chosen, and Chinese without a choice');
 
   let heard = 0;

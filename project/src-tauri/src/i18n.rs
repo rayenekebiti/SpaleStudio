@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 pub const SOURCE: &str = "en";
-pub const DEFAULT: &str = "zh-CN";
+pub const DEFAULT: &str = "en";
 pub const SYSTEM: &str = "system";
 pub const EVENT: &str = "language:changed";
 pub const TOOL: &str = "studio_language";

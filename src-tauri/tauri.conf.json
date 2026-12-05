@@ -21,7 +21,7 @@
     "targets": ["nsis"],
     "publisher": "spixyy7",
     "copyright": "Copyright (c) 2026 spixyy7",
-    "license": "SEE LICENSE IN LICENSE",
+    "license": "MIT",
     "icon": ["icons/icon.ico"],
     "licenseFile": "nsis/license.txt",
     "resources": {

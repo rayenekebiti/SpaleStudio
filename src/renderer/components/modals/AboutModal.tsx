@@ -98,7 +98,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
 
         <div className="about-footer">
           <span>Built with Rust, Tauri, React and TypeScript</span>
-          <span className="about-copyright">&copy; {new Date().getFullYear()} SpaleStudio. All rights reserved.</span>
+          <span className="about-copyright">&copy; {new Date().getFullYear()} spixyy7. Open source under the MIT License.</span>
         </div>
       </div>
     </div>

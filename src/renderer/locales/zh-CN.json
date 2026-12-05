@@ -8960,7 +8960,7 @@
   "| sampled process peak {0}": "| 进程采样峰值 {0}",
   "| startup peak {0}": "| 启动峰值 {0}",
   "~{0} min read": "约 {0} 分钟阅读",
-  "© {0} SpaleStudio. All rights reserved.": "© {0} SpaleStudio。保留所有权利。",
+  "© {0} spixyy7. Open source under the MIT License.": "© {0} spixyy7。基于 MIT 许可证开源。",
   "· Working": "· 运行中",
   "· availability not confirmed": "· 可用性未确认",
   "· not on {0}": "· 未安装在 {0}",

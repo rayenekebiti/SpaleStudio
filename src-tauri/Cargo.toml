@@ -3,7 +3,7 @@ name = "spale-shell"
 version = "1.8.65"
 edition = "2021"
 authors = ["spixyy7"]
-license-file = "../LICENSE"
+license = "MIT"
 publish = false
 
 [features]

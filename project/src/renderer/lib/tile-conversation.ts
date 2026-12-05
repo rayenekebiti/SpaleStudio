@@ -52,6 +52,8 @@ export function seedTileConversation(terminalId: string, archive: string, cli: s
   remember(key, { archive, nativeId: id, reported: false, opens: false });
 }
 
+export const settingPrompt = (event: Record<string, unknown>): boolean => /^\/(?:model|effort)(?:\s|$)/.test(String(event.prompt ?? '').trim());
+
 type Turn = { archive: string; running: boolean; at: number; ended?: number };
 const turns = new Map<string, Turn>();
 export const TURN_QUIET_MS = 15 * 60_000;
@@ -69,7 +71,7 @@ export function observeTileTurnHook(agentId: unknown, event: Record<string, unkn
   const nativeId = reportedConversationId(event.session_id);
   if (conversation?.archive === archive && nativeId && conversation.nativeId !== nativeId) return false;
   const name = String(event.hook_event_name ?? '');
-  const running = name === 'UserPromptSubmit' ? true : TURN_ENDS.has(name) ? false : null;
+  const running = name === 'UserPromptSubmit' ? (settingPrompt(event) ? null : true) : TURN_ENDS.has(name) ? false : null;
   const current = turns.get(key);
   if (running === null || (current?.archive === archive && current.running === running)) {
     if (current?.archive === archive && current.running) current.at = now;

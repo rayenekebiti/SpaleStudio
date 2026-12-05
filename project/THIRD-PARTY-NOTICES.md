@@ -26,6 +26,7 @@ Parts of SpaleStudio are adapted from **T3 Code**, https://github.com/pingdotgg/
 - `src/renderer/components/chat/ChatQuote.tsx`: quoting selected answer text.
 - `src/renderer/components/chat/ComposerMenu.tsx`: the `/` and `@` list.
 - `src/renderer/components/terminal/chat-composer.tsx`: the filter in a long model list.
+- `src/renderer/components/terminal/tile-chat-items.ts`: the line that marks a model change in a conversation, from commit `54702074a9988eb42ce3fec55e03feed78bfe23d`.
 - `src/renderer/components/chat/ChatPane.tsx`, `ChatTranscript.tsx`: the plan-ready line, message times and the scroll-to-end button.
 - `src/renderer/components/chat/chat-pane.css`, `SidebarChats.css`, `usage-limits.css`, `src/renderer/components/terminal/agent-session-gui.css`: visual values.
 

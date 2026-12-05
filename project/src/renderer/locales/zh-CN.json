@@ -8992,6 +8992,11 @@
   "🔄 Retrying build...": "🔄 正在重试构建...",
   "Its Swarms and Chats, run on {0} and shown here, and that computer’s programs and screen": "它的蜂群和聊天会在 {0} 上运行并显示在这里，还有那台电脑的程序和屏幕",
   "Pick a Swarm, a chat or a terminal, or make a new one. It runs on {0}; what you write here is sent there. Programs and Screen show {1} itself.": "选择一个蜂群、聊天或终端，或新建一个。它在 {0} 上运行，你在这里写的内容会发送过去。“程序”和“屏幕”显示的是 {1} 本身。",
-  "SpaleStudio there: its Swarms and Chats, and that computer’s programs and screen": "那边的 SpaleStudio：它的蜂群和聊天，以及那台电脑的程序和屏幕"
+  "SpaleStudio there: its Swarms and Chats, and that computer’s programs and screen": "那边的 SpaleStudio：它的蜂群和聊天，以及那台电脑的程序和屏幕",
+  "Model changed: {0}": "模型已切换：{0}",
+  "Model (changes when the current turn ends)": "模型（当前回合结束后切换）",
+  "The model was not changed: {0}": "模型未切换：{0}",
+  "Switch mid-conversation; nothing is lost.": "可在对话中途切换，内容不会丢失。",
+  "Switches when the current turn ends.": "当前回合结束后切换。"
  }
 }

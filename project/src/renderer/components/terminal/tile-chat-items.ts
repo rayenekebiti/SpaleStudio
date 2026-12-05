@@ -1,7 +1,7 @@
 import type { ChatItem } from '../../../shared/chat-types';
 
 
-export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean };
+export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string };
 
 const INJECTED = new Set([
   'environment_context', 'user_instructions', 'INSTRUCTIONS', 'permissions instructions', 'permissions_instructions',
@@ -97,25 +97,70 @@ export function describeTool(name: string, body: string, cwd: string | undefined
   return { kind: 'tool', title: name, detail: input ? '' : firstLine(body.trim()) };
 }
 
+export interface ModelInUse { model: string; effort?: string }
+
+const SETTING_COMMAND = /^\/(?:model|effort)\s+\S/;
+const FAMILY = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/i;
+const WORD = (word: string) => word ? word[0].toUpperCase() + word.slice(1) : word;
+
+export function modelLabel(id: string): string {
+  const model = id.trim();
+  const family = FAMILY.exec(model);
+  if (family) return `${WORD(family[1].toLowerCase())} ${family[2]}${family[3] ? `.${family[3]}` : ''}`;
+  if (/^(opus|sonnet|haiku|fable|default|opusplan)(\[1m\])?$/i.test(model)) return WORD(model.toLowerCase());
+  const gpt = /^gpt-([\d.]+)(?:-(.+))?$/i.exec(model);
+  if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ' ' + gpt[2].split('-').map(WORD).join(' ') : ''}`;
+  return model;
+}
+
+export function modelInUse(messages: readonly HistoryMessage[]): ModelInUse | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const { model, effort } = messages[index];
+    if (model) return effort ? { model, effort } : { model };
+  }
+  return null;
+}
+
+function switchLabel(from: ModelInUse, to: ModelInUse): string | null {
+  const modelChanged = from.model !== to.model;
+  const effortChanged = !!from.effort && !!to.effort && from.effort !== to.effort;
+  if (!modelChanged && !effortChanged) return null;
+  const side = (use: ModelInUse) => [modelChanged ? modelLabel(use.model) : '', effortChanged ? use.effort : ''].filter(Boolean).join(' ');
+  return `${side(from)} → ${side(to)}`;
+}
+
 export function tileChatItems(messages: readonly HistoryMessage[], cwd?: string): ChatItem[] {
   const items: ChatItem[] = [];
   const calls = new Map<string, ChatItem>();
   let openTool: ChatItem | null = null;
+  let using: ModelInUse | null = null;
+  let turnStart: number | null = null;
   messages.forEach((message, index) => {
     const base = { id: message.id, createdAt: 0, seq: index, streaming: false };
+    if (message.model) {
+      const next: ModelInUse = { model: message.model, effort: message.effort ?? using?.effort };
+      const label = using ? switchLabel(using, next) : null;
+      const startsTurn = message.role === 'system';
+      if (startsTurn) turnStart = null;
+      if (label) items.splice(turnStart ?? items.length, 0, { ...base, id: `switch:${message.id}`, kind: 'note', detail: 'switch', text: label });
+      using = next;
+    }
     if (message.role === 'user') {
-      if (injectedOnly(message.text)) return;
-      if (/^\[Request interrupted/.test(message.text)) { items.push({ ...base, kind: 'note', text: 'Stopped.' }); openTool = null; return; }
+      if (injectedOnly(message.text) || SETTING_COMMAND.test(message.text.trim())) return;
+      if (/^\[Request interrupted/.test(message.text)) { items.push({ ...base, kind: 'note', text: 'Stopped.' }); openTool = null; turnStart = null; return; }
+      if (turnStart === null) turnStart = items.length;
       items.push({ ...base, kind: 'user', text: message.text.trim() });
       openTool = null;
       return;
     }
     if (message.role === 'assistant') {
+      turnStart = null;
       if (!message.text.trim()) return;
       items.push({ ...base, kind: 'assistant', text: message.text.trim() });
       openTool = null;
       return;
     }
+    if (message.role === 'tool') turnStart = null;
     if (message.role === 'tool') {
       const call = /^Tool: ([^\n]+)(?:\n([\s\S]*))?$/.exec(message.text);
       const owner = message.callId ? calls.get(message.callId) : undefined;

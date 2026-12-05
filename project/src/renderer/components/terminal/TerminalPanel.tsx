@@ -18,6 +18,7 @@ import { reportDiagnostic } from '../../stores/diagnostic-report-store';
 import { activateWarmTerminal, checkpointTerminal, discoverTerminalArchive, registerTerminalAncestors, retainedTerminalAncestors, registerTerminalArchive, retainedTerminalArchive, restoreTerminalHistory, restoreLegacyTerminalBuffer, writeParsed } from '../../lib/terminal-history';
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { ArrowDown, Check } from 'lucide-react';
+import { AgentViewSwitch } from './AgentViewSwitch';
 import { Terminal } from '@xterm/xterm';
 import { acquireTerminalScreen, recordTerminalScreen } from '../../lib/swarm/agent-focus';
 import { emitTerminalInput } from '../../lib/swarm/terminal-feed';
@@ -2287,6 +2288,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
               onSend={sendChat} onInterrupt={interruptChat} onShowTerminal={() => setChatView(false)} />
           </React.Suspense>
         </div>}
+        {embedded && !deck && chatAvailable && panelVisible && <AgentViewSwitch chat={guiMode} onChange={setChatView} floating />}
         <div className="terminal-jump-wrap">
           <button type="button" className="terminal-jump" data-visible={jumpToLatest || undefined}
             disabled={!jumpToLatest} tabIndex={jumpToLatest ? 0 : -1} aria-hidden={!jumpToLatest}

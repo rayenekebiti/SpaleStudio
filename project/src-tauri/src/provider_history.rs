@@ -650,7 +650,33 @@ fn codex_user(content: &Value, position: u64, out: &mut Vec<Value>) {
     }
     out.extend(rows);
 }
+fn answered_by(value: &Value, provider: &str) -> Option<(String, Option<String>)> {
+    let named = |v: &Value| v.as_str().map(|s| clean(s.trim(), 128, false)).filter(|s| !s.is_empty() && !s.starts_with('<'));
+    match provider {
+        "codex" if value["type"] == "turn_context" => {
+            let p = &value["payload"];
+            Some((named(&p["model"])?, named(&p["effort"])))
+        }
+        "claude" if value["type"] == "assistant" => Some((named(&value["message"]["model"])?, None)),
+        _ => None,
+    }
+}
 fn messages(value: &Value, provider: &str, position: u64) -> Vec<Value> {
+    let mut out = said_messages(value, provider, position);
+    if let Some((model, effort)) = answered_by(value, provider) {
+        if out.is_empty() && provider == "codex" {
+            out.push(message("system", "", position, 0));
+        }
+        for item in &mut out {
+            item["model"] = json!(model);
+            if let Some(effort) = &effort {
+                item["effort"] = json!(effort);
+            }
+        }
+    }
+    out
+}
+fn said_messages(value: &Value, provider: &str, position: u64) -> Vec<Value> {
     let mut out = Vec::new();
     if provider == "codex" {
         if value["type"] != "response_item" {
@@ -1501,6 +1527,22 @@ mod tests {
         assert_eq!(page["title"], "Build the GUI");
         assert!(!page.to_string().contains("hidden"));
         assert_eq!(page["more"], false);
+    }
+    #[test]
+    fn replies_name_the_model_that_gave_them() {
+        let reply = json!({"type":"assistant","sessionId":A,"message":{"role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"Done"},{"type":"tool_use","name":"Bash","input":{}}]}});
+        let said = messages(&reply, "claude", 4);
+        assert_eq!(said.len(), 2);
+        assert!(said.iter().all(|m| m["model"] == "claude-sonnet-5-5" && m.get("effort").is_none()));
+        let synthetic = json!({"type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"API Error"}});
+        assert!(messages(&synthetic, "claude", 5)[0].get("model").is_none());
+        let typed = json!({"type":"user","message":{"role":"user","model":"claude-sonnet-5-5","content":"hi"}});
+        assert!(messages(&typed, "claude", 6).iter().all(|m| m.get("model").is_none()));
+        let turn = json!({"type":"turn_context","payload":{"cwd":"D:/fixture","model":"gpt-6.2-astra","effort":"xhigh"}});
+        let marker = messages(&turn, "codex", 7);
+        assert_eq!(marker, vec![json!({"id":"7:0","role":"system","text":"","model":"gpt-6.2-astra","effort":"xhigh"})]);
+        assert!(messages(&json!({"type":"turn_context","payload":{"cwd":"D:/fixture"}}), "codex", 8).is_empty());
+        assert!(messages(&turn, "claude", 9).is_empty());
     }
     #[test]
     fn codex_uses_latest_native_title_and_avoids_event_duplicates() {

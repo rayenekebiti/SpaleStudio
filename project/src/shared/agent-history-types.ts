@@ -49,7 +49,7 @@ export interface ProviderHistoryEntry {
 
 export interface ProviderHistoryResult {
   entries?: ProviderHistoryEntry[];
-  messages?: Array<{ id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean }>;
+  messages?: Array<{ id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string }>;
   more?: boolean;
   nextOffset?: number;
   cursor?: string;

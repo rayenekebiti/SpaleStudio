@@ -1046,6 +1046,9 @@
 .terminal-view-switch button:hover { color: var(--text-primary); }
 .terminal-view-switch button[aria-pressed="true"] { color: var(--text-primary); }
 .terminal-view-switch button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.terminal-view-switch--floating { position: absolute; top: 8px; right: 12px; z-index: 6; margin: 0; opacity: 0.55; background: color-mix(in srgb, var(--bg-tertiary) 88%, transparent); backdrop-filter: blur(6px); transition: opacity var(--dur-fast) var(--ease-out); }
+.terminal-body:hover > .terminal-view-switch--floating, .terminal-view-switch--floating:focus-within, .terminal-view-switch--floating[data-chat="true"] { opacity: 1; }
+.terminal-body:has(> .terminal-view-switch--floating) .tile-chat .chat-transcript__column { padding-top: 40px; }
 .terminal-xterm-host { transition: opacity 200ms var(--ease-out); }
 .terminal-xterm-host--parked { visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease-out), visibility 0s linear 200ms; }
 .terminal-gui-layer { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-primary);

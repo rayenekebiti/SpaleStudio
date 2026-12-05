@@ -4,8 +4,9 @@ import type { TerminalSession } from '../../../shared/types';
 import type { ChatPendingSend } from '../../stores/chat-store';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { terminalArchiveId } from '../../lib/terminal-io';
-import { seedTileConversation, subscribeTileConversations, tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
-import { tileChatItems, type HistoryMessage } from './tile-chat-items';
+import { seedTileConversation, settingPrompt, subscribeTileConversations, tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
+import { modelInUse, tileChatItems, type HistoryMessage } from './tile-chat-items';
+import { TileModelChips, useTileModel } from './tile-model';
 import { ChatTranscript } from '../chat/ChatTranscript';
 import { ChatComposer, ChipSelect } from './chat-composer';
 import { AgentSpeed } from '../chat/AgentSpeed';
@@ -166,7 +167,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
       if (!archive || event.spale_archive_id !== archive) return;
       if ((typeof event.cli === 'string' ? event.cli : event.agent) !== provider) return;
       const name = String(event.hook_event_name ?? '');
-      if (name === 'UserPromptSubmit') setRunning(true);
+      if (name === 'UserPromptSubmit' && !settingPrompt(event)) setRunning(true);
       if (name === 'Stop' || name === 'StopFailure' || name === 'SessionEnd' || name === 'Interrupt') setRunning(false);
       if (timer) clearTimeout(timer);
       timer = synced.current ? setTimeout(() => { void latest.current(); }, 250)
@@ -200,6 +201,8 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
   } : undefined, [pending]);
 
   const [sending, setSending] = useState(false);
+  const inUse = useMemo(() => (reported ? null : modelInUse(messages)), [reported, messages]);
+  const tileModel = useTileModel({ cli: provider, archive, inUse, idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError });
   const deliver = async (text: string) => {
     await onSend(text);
     if (reported) { noteSaid(session.id, archive, text); return; }
@@ -210,7 +213,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
   };
   const heldKey = `tile:${session.id}`;
   const held = useHeldMessages(heldKey, {
-    ready: !busy && !asking && !sending && session.isActive !== false,
+    ready: !busy && !asking && !sending && session.isActive !== false && !tileModel.queued,
     deliver,
     onRestore: value => setDraft(current => current ? `${value}\n${current}` : value),
     onError: error => { if (alive.current) setSendError(error instanceof Error ? error.message : String(error)); },
@@ -285,7 +288,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
               placeholder={session.isActive ? `Message ${who}…` : 'This agent has stopped. Open the terminal to start it again.'}
               ariaLabel={`Message ${who}`}
               controls={<><ChipSelect label="Agent" value={provider} rows={[{ id: provider, title: providerName }]} onSelect={() => {}} locked
-                icon={<SquareTerminal size={12} />} help="The agent running in this tile" /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
+                icon={<SquareTerminal size={12} />} help="The agent running in this tile" /><TileModelChips tile={tileModel} providerName={providerName} disabled={!session.isActive} /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
           </div>
         </div>
       </section>
@@ -333,7 +336,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
             placeholder={session.isActive ? `Message ${session.name || providerName}…` : 'This agent has stopped. Open the terminal to start it again.'}
             ariaLabel={`Message ${session.name || providerName}`}
             controls={<><ChipSelect label="Agent" value={provider} rows={[{ id: provider, title: providerName }]} onSelect={() => {}} locked
-              icon={<SquareTerminal size={12} />} help="The agent running in this tile" /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
+              icon={<SquareTerminal size={12} />} help="The agent running in this tile" /><TileModelChips tile={tileModel} providerName={providerName} disabled={!session.isActive} /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
         </div>
       </div>}
     </section>

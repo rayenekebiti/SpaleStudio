@@ -11,7 +11,7 @@ with a swarm that splits one goal between them and a chat face for every termina
 
 `Windows 11` · `Tauri 2 + WebView2` · `React + TypeScript` · `v1.8.65` · `MIT`
 
-[Features](#features) · [Swarm](#swarm) · [Build](#build-and-run) · [Layout](#project-layout) · [Tests](#tests) · [Data](#where-data-lives) · [中文说明](使用说明.md)
+[Download](#download) · [Features](#features) · [Swarm](#swarm) · [Build](#build-and-run) · [Layout](#project-layout) · [Tests](#tests) · [Data](#where-data-lives) · [中文说明](使用说明.md)
 
 </div>
 
@@ -22,6 +22,16 @@ SpaleStudio is a Windows desktop app that runs several coding-agent command-line
 The agent CLIs are third-party programs: you install them and sign in with your own accounts. Without any agent CLI, the terminals, files, editor, Git, board and notes still work.
 
 The interface is in English by default; Simplified Chinese can be chosen in Settings.
+
+## Download
+
+Get the newest `.exe` from **[Releases](https://github.com/spixyy7/SpaleStudio/releases/latest)**. Every new version is published there.
+
+- The program is not code-signed. When Windows shows *Windows protected your PC*, choose **More info**, then **Run anyway**.
+- It needs the WebView2 runtime, which comes with Windows 11.
+- No account, key or activation is needed.
+
+To build it yourself, see [Build and run](#build-and-run).
 
 ## Features
 

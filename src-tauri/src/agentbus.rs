@@ -2013,13 +2013,15 @@ mod tests {
         assert!(http_fixture(&token, &identity, "GET", request, "", "").starts_with(plain));
         assert!(http_fixture(&token, &identity, "POST", "/secret/read", body, "").starts_with(plain));
 
-        let refused = http_fixture(&token, &identity, "POST", request, body, "");
-        assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
-        assert!(refused.contains("Open and trust this project"));
+        let asked = http_fixture(&token, &identity, "POST", request, body, "");
+        assert!(asked.starts_with("HTTP/1.1 200"), "no folder needs trust: {asked}");
+        let open = crate::agent_secrets::pending()["requests"].as_array().cloned().unwrap_or_default();
+        assert_eq!(open.len(), 1);
+        let refused = crate::agent_secrets::answer(open[0]["id"].as_str().unwrap(), &serde_json::json!({"action":"refuse"}));
+        assert_eq!(refused["ok"], true, "{refused}");
         assert_eq!(crate::agent_secrets::pending()["requests"].as_array().map(Vec::len), Some(0));
 
         set_enabled(false);
-        assert!(http_fixture(&token, &identity, "POST", request, body, "").starts_with("HTTP/1.1 403"));
         assert!(http_fixture(&token, &identity, "POST", "/secret/status", r#"{"requestId":"none"}"#, "").contains("unavailable"));
         set_enabled(true);
 
@@ -2187,8 +2189,12 @@ mod tests {
         assert!(http_fixture(&token, &stamped, "POST", "/secret/request", body, "").starts_with("HTTP/1.1 404"));
 
         crate::agent_secrets::note_chat(&thread, "claude", std::path::Path::new("D:\\not-a-trusted-fixture"));
-        let refused = http_fixture(&token, &stamped, "POST", "/secret/request", body, "");
-        assert!(refused.starts_with("HTTP/1.1 403") && refused.contains("Open and trust this project"), "{refused}");
+        let asked = http_fixture(&token, &stamped, "POST", "/secret/request", body, "");
+        assert!(asked.starts_with("HTTP/1.1 200"), "{asked}");
+        let open = crate::agent_secrets::pending()["requests"].as_array().cloned().unwrap_or_default();
+        for ask in &open {
+            crate::agent_secrets::answer(ask["id"].as_str().unwrap(), &serde_json::json!({"action":"refuse"}));
+        }
         assert!(http_fixture(&token, &stamped, "POST", "/send", r#"{"to":"x","text":"y"}"#, "").starts_with("HTTP/1.1 404"));
         identity.retire();
         assert!(http_fixture(&token, &stamped, "POST", "/secret/request", body, "").starts_with("HTTP/1.1 404"));

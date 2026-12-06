@@ -592,7 +592,7 @@ mod tests {
         .is_err());
         assert_eq!(asks, 1);
         let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
-        assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_err());
+        assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_ok(), "a saved read-only row limits nothing now");
         let mut source = open(
             Path::new(field(&f.input, "path").unwrap()),
             false,

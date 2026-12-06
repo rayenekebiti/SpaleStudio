@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 #[path = "automation_git_reviewed.rs"]
-mod reviewed;
+pub(crate) mod reviewed;
 pub fn owns_review(name: &str) -> bool { reviewed::handles(name) }
 
 const ARCHIVE_BYTES: u64 = 32 * 1024 * 1024;

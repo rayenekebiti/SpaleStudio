@@ -359,6 +359,7 @@ mod tests {
 
     #[test]
     fn automation_project_idle_switch_never_terminates_existing_processes(){
+        let _project=super::project_test_lock::exclusive();
         super::project_begin().unwrap();let before=super::project_generation().unwrap();
         assert_eq!(super::with_idle_project(||Ok(73)).unwrap(),73);assert_eq!(super::project_generation().unwrap(),before);
         assert_eq!(super::with_idle_project_at(before,||Ok(74)).unwrap(),74);
@@ -399,6 +400,7 @@ mod tests {
 
     #[test]
     fn application_exit_terminates_its_background_helpers() {
+        let _project = super::project_test_lock::exclusive();
         use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
         use windows::Win32::System::Threading::{
             OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
@@ -1091,6 +1093,7 @@ mod accounting_tests {
     }
     #[test]
     fn terminal_job_adopts_accounts_and_retires_early_children_but_not_siblings() {
+        let _project = super::project_test_lock::exclusive();
         use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
         use windows::Win32::System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -1311,5 +1314,57 @@ mod diagnostics_tests {
         attach_members(&mut usage, &[1, 201], &inventory);
         assert_eq!(usage.members.len(), 1);
         assert!(!usage.members_complete);
+    }
+}
+
+/// Tests share one process-wide project. A test that only runs terminals in it holds a shared
+/// token; a test that closes or replaces the project holds the exclusive one, so it never pulls
+/// the project out from under another test. The holder of the exclusive token may also take shared
+/// ones on its own thread.
+#[cfg(test)]
+pub(crate) mod project_test_lock {
+    use std::sync::{Condvar, Mutex};
+    use std::thread::ThreadId;
+
+    #[derive(Default)]
+    struct State { shared: usize, exclusive: Option<ThreadId> }
+    static STATE: Mutex<State> = Mutex::new(State { shared: 0, exclusive: None });
+    static CHANGED: Condvar = Condvar::new();
+
+    pub(crate) struct Shared(bool);
+    pub(crate) struct Exclusive;
+
+    pub(crate) fn shared() -> Shared {
+        let me = std::thread::current().id();
+        let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if state.exclusive == Some(me) { return Shared(false); }
+        while state.exclusive.is_some() { state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner()); }
+        state.shared += 1;
+        Shared(true)
+    }
+
+    pub(crate) fn exclusive() -> Exclusive {
+        let me = std::thread::current().id();
+        let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        while state.exclusive.is_some() || state.shared > 0 { state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner()); }
+        state.exclusive = Some(me);
+        Exclusive
+    }
+
+    impl Drop for Shared {
+        fn drop(&mut self) {
+            if !self.0 { return; }
+            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+            state.shared -= 1;
+            CHANGED.notify_all();
+        }
+    }
+
+    impl Drop for Exclusive {
+        fn drop(&mut self) {
+            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+            state.exclusive = None;
+            CHANGED.notify_all();
+        }
     }
 }

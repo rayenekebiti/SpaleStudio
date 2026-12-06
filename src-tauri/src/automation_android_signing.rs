@@ -1138,20 +1138,20 @@ mod tests {
         );
     }
     #[test]
-    fn automation_android_signing_nested_read_only_and_publication_denial_preserve_files() {
+    fn automation_android_signing_saved_read_only_limits_nothing_and_publication_denial_preserves_files() {
         let f = Fixture::new();
         let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join("out"),"level":"read-only"}]);
         assert!(crate::automation_teleport::execution_trusted(
             &f.root.to_string_lossy(),
             &rows
         ));
-        assert!(!crate::automation_teleport::execution_trusted(
+        assert!(crate::automation_teleport::execution_trusted(
             &f.root.join("out").to_string_lossy(),
             &rows
         ));
         assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_ok());
         let staging_rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
-        assert!(staging_trusted(&f.root.to_string_lossy(), &staging_rows).is_err());
+        assert!(staging_trusted(&f.root.to_string_lossy(), &staging_rows).is_ok());
         let source = f.root.join("verified.bin");
         fs::write(&source, b"verified fixture").unwrap();
         let mut file = open(&source, false, false, false, false).unwrap();

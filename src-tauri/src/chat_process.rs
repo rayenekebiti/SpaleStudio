@@ -83,12 +83,15 @@ pub fn spawn(spec: &Spawn, on_line: impl FnMut(Line) + Send + 'static) -> Result
     spawn_for_project(spec, Some(lease), on_line, generation)
 }
 
+// Per test thread, so a test that simulates the failure cannot break tests running beside it.
 #[cfg(test)]
-static FAIL_WORKER_SPAWN: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static FAIL_WORKER_SPAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 fn worker<F: FnOnce() + Send + 'static>(name: &str, action: F) -> std::io::Result<JoinHandle<()>> {
     #[cfg(test)]
-    if FAIL_WORKER_SPAWN.load(Ordering::SeqCst) {
+    if FAIL_WORKER_SPAWN.with(|fail| fail.get()) {
         return Err(std::io::Error::other("simulated thread creation failure"));
     }
     std::thread::Builder::new()
@@ -608,10 +611,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn worker_creation_failure_stops_the_child_before_returning() {
-        FAIL_WORKER_SPAWN.store(true, Ordering::SeqCst);
+        FAIL_WORKER_SPAWN.with(|fail| fail.set(true));
         let started = Instant::now();
         let result = fixture("ping.exe -n 30 127.0.0.1 >nul", |_| {});
-        FAIL_WORKER_SPAWN.store(false, Ordering::SeqCst);
+        FAIL_WORKER_SPAWN.with(|fail| fail.set(false));
         let error = result.err().expect("a failed worker spawn is an error");
         assert!(error.contains("simulated thread creation failure"), "{error}");
         assert!(started.elapsed() < Duration::from_secs(5), "the failure waited for the child");

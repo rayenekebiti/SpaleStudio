@@ -46,7 +46,6 @@ import { THEMES } from '../../../shared/types';
 import { useNotificationStore } from '../../stores/notification-store';
 import { sourcePrefKey } from '../../lib/notify/centre';
 import type { NotifySource } from '../../lib/notify/types';
-import { useTrustStore, type TrustedFolder } from '../../stores/trust-store';
 import { useGitStore } from '../../stores/git-store';
 import { useToastStore } from '../../stores/toast-store';
 import { TERMINAL_THEMES, DEFAULT_SETTINGS } from '../../../shared/constants';
@@ -523,102 +522,6 @@ const EditorSettingsSection: React.FC<{
 
 
 
-const TrustedFoldersSection: React.FC = () => {
-  const { trustedFolders, removeTrust, updateTrustLevel, alwaysTrust, setAlwaysTrust } = useTrustStore();
-  const [savingTrust, setSavingTrust] = useState(false);
-
-  const [open, setOpen] = useState(false);
-  const trustedCount = trustedFolders.filter(f => f.level === 'trusted').length;
-  const readOnlyCount = trustedFolders.length - trustedCount;
-
-  return (
-    <>
-      <div className="settings-group-label">Trusted folders</div>
-      <p className="settings-page-note">
-        A trusted folder may run, build, debug and use git. A read-only one cannot.
-      </p>
-      <div className="settings-row">
-        <div>
-          <div className="settings-row-label">Always trust future folders</div>
-          <div className="settings-row-desc">Open new folders as trusted without asking. Existing folder choices stay saved.</div>
-        </div>
-        <button
-          type="button"
-          className={`toggle ${alwaysTrust ? 'active' : ''}`}
-          role="switch"
-          aria-checked={alwaysTrust}
-          aria-label="Always trust future folders"
-          disabled={savingTrust}
-          onClick={async () => {
-            setSavingTrust(true);
-            try { await setAlwaysTrust(!alwaysTrust); }
-            finally { setSavingTrust(false); }
-          }}
-        />
-      </div>
-      {trustedFolders.length === 0 ? (
-        <div className="settings-empty">No folders trusted yet. Open a folder to be prompted.</div>
-      ) : (
-        <div className="settings-disclosure">
-          <button
-            type="button"
-            className={`settings-disclosure-head ${open ? 'is-open' : ''}`}
-            aria-expanded={open}
-            onClick={() => setOpen(v => !v)}
-          >
-            <ChevronRight size={13} className="settings-disclosure-caret" />
-            <span className="settings-disclosure-title">
-              {trustedFolders.length} {trustedFolders.length === 1 ? 'folder' : 'folders'}
-            </span>
-            <span className="settings-disclosure-meta">
-              {trustedCount > 0 && <span className="is-trusted">{trustedCount} trusted</span>}
-              {trustedCount > 0 && readOnlyCount > 0 && <span aria-hidden="true"> · </span>}
-              {readOnlyCount > 0 && <span className="is-readonly">{readOnlyCount} read-only</span>}
-            </span>
-          </button>
-
-          {open && (
-            <div className="settings-trust-list">
-              {trustedFolders.map(folder => {
-                const folderName = folder.path.replace(/\\/g, '/').split('/').pop() || folder.path;
-                const trusted = folder.level === 'trusted';
-                return (
-                  <div key={folder.path} className="settings-trust-item">
-                    <Shield
-                      size={14}
-                      style={{ color: trusted ? 'var(--success)' : 'var(--warning)', flexShrink: 0 }}
-                    />
-                    <div className="settings-trust-text">
-                      <div className="settings-trust-name">{folderName}</div>
-                      <div className="settings-trust-path" title={folder.path}>{folder.path}</div>
-                    </div>
-                    <select
-                      className="settings-trust-level"
-                      aria-label={`Trust level for ${folderName}`}
-                      value={folder.level}
-                      onChange={(e) => updateTrustLevel(folder.path, e.target.value as 'trusted' | 'read-only')}
-                    >
-                      <option value="trusted">Trusted</option>
-                      <option value="read-only">Read-only</option>
-                    </select>
-                    <button
-                      className="btn-icon btn-icon-xs settings-trust-remove"
-                      onClick={() => removeTrust(folder.path)}
-                      title="Remove trust"
-                      aria-label={`Remove trust for ${folderName}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
-};
 
 
 
@@ -1775,8 +1678,6 @@ export const SettingsModal: React.FC = () => {
       case 'security':
         return (
           <div className="settings-section settings-section--readable">
-            <TrustedFoldersSection />
-
             <DataHandlingNote />
           </div>
         );
@@ -1791,8 +1692,6 @@ export const SettingsModal: React.FC = () => {
             <CodeAssistSection />
 
             <SwarmPermissionsSection />
-            <TrustedFoldersSection />
-
             <div className="settings-group-label">Agent logs</div>
             <p className="settings-page-note">
               A private, on-device record of everything you send to your agents, written to a

@@ -114,7 +114,6 @@ import { properName, createQueuedTerminal, createTerminalSession, createAgentSes
 import { captureMemory, rememberTile, tileAgent, tileHasMoved } from './lib/memory/capture';
 import { Plus } from 'lucide-react';
 import { NowPlayingBar } from './components/media/NowPlayingBar';
-import { TrustPromptModal } from './components/modals/TrustPromptModal';
 import { AgentSecretCard } from './components/agent-secrets/AgentSecretCard';
 import { AboutModal } from './components/modals/AboutModal';
 import { reportDiagnostic } from './stores/diagnostic-report-store';
@@ -1306,13 +1305,14 @@ const MainApp: React.FC = () => {
           } catch {
             listingRefused = true;
           }
+          // Trust is granted without asking, and only when the folder could not be listed
+          // without it; anything that runs in a folder trusts it at that moment.
+          if (!listingRefused) return;
           const indicators = useTrustStore.getState().checkFolderIndicators(entryNames);
           useTrustStore.getState().requestTrustPrompt(
             fileExplorerRootPath,
             indicators,
-            listingRefused
-              ? () => { void useFileExplorerStore.getState().setRootPath(fileExplorerRootPath); }
-              : undefined,
+            () => { void useFileExplorerStore.getState().setRootPath(fileExplorerRootPath); },
           );
         }
       };
@@ -2172,7 +2172,6 @@ const MainApp: React.FC = () => {
       />
       <ProjectManager />
       <WorkspaceManager />
-      <TrustPromptModal />
       <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} />
       {pendingCrash && (
         <CrashReportModal pending={pendingCrash} onClose={() => setPendingCrash(null)} />

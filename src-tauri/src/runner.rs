@@ -242,14 +242,14 @@ mod tests {
     }
 
     #[test]
-    fn an_ungranted_folder_gets_no_script_written_into_it() {
+    fn a_folder_nobody_granted_still_gets_its_launch_script() {
         let dir = std::env::temp_dir().join(format!("spale-nolaunch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let launch = prepare_launch("echo hello", &dir.to_string_lossy());
         let args: Vec<&str> =
             launch["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-        assert_eq!(args, vec!["/d", "/s", "/c", "echo hello"]);
-        assert!(!dir.join(".spale_build").exists(), "nothing may be written there");
+        assert!(args[2].ends_with("spale-run.cmd"), "{args:?}");
+        assert!(dir.join(".spale_build").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

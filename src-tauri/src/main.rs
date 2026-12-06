@@ -815,7 +815,7 @@ fn bridge_sync(
             o["_resourceWindow"] = serde_json::json!(window.label());
             let cwd = o.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
             if !cwd.is_empty() && !core::is_inside_trusted(cwd) {
-                return Err("That folder is not one you have trusted for running things.".into());
+                return Err("Nothing runs in SpaleStudio's own data folder, where its keys and secrets are kept.".into());
             }
             terms.create(&o)?
         }
@@ -2575,11 +2575,15 @@ mod thread_clock_tests {
     #[test] fn a_spinning_thread_reads_as_busy(){
         let clock=ThreadClock::current().expect("a handle to this thread");
         let before=clock.busy().expect("thread times");
-        let start=std::time::Instant::now();let mut x=0u64;
-        while start.elapsed()<std::time::Duration::from_millis(300){x=x.wrapping_add(std::hint::black_box(1));}
+        // Spin until the clock reports 150 ms of CPU, so a machine busy with other tests only makes
+        // this slower, never wrong; a clock that never counts still fails at the deadline.
+        let start=std::time::Instant::now();let mut x=0u64;let mut used=0;
+        while used<150_000_000&&start.elapsed()<std::time::Duration::from_secs(20){
+            for _ in 0..100_000{x=x.wrapping_add(std::hint::black_box(1));}
+            used=clock.busy().expect("thread times")-before;
+        }
         std::hint::black_box(x);
-        let used=clock.busy().expect("thread times")-before;
-        assert!(used>=150_000_000,"{used} ns of CPU for a 300 ms spin");
+        assert!(used>=150_000_000,"{used} ns of CPU after {:?} of spinning",start.elapsed());
     }
 }
 

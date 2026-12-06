@@ -169,27 +169,9 @@ pub enum Verdict {
 }
 
 
+#[cfg(test)]
 fn covers(roots: &[String], resolved_target: &str) -> bool {
     roots.iter().any(|root| contains(&resolved(root), resolved_target))
-}
-
-fn covered_by_trusted_root(resolved_target: &str) -> bool {
-    let user_data = resolved(&core::user_data_path().to_string_lossy());
-    if contains(&user_data, resolved_target) {
-        return false;
-    }
-    let uid = read_uid();
-    let Some(conn) = core::db_open() else { return false };
-    let roots: Vec<String> = match conn.prepare(&format!(
-        "SELECT folder_path FROM trusted_folders WHERE {UID_SCOPE} AND trust_level = 'trusted'"
-    )) {
-        Ok(mut stmt) => match stmt.query_map([uid], |r| r.get::<_, String>(0)) {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => return false,
-        },
-        Err(_) => return false,
-    };
-    covers(&roots, resolved_target)
 }
 
 static PENDING_ASKS: Mutex<Option<std::collections::HashMap<String, Vec<Value>>>> = Mutex::new(None);
@@ -232,36 +214,12 @@ fn assess_with_preference(folder: &str, level: &str, auto_trust: bool) -> Verdic
         return Verdict::Refuse("invalid");
     }
 
-    if already_trusted(folder) {
-        return Verdict::Allow;
-    }
-    if is_drive_root_or_home(&r) {
+    // No folder is asked about any more: every folder is allowed, except SpaleStudio's own data.
+    let _ = (auto_trust, level);
+    if !core::folder_open_to_run(&r) {
         return Verdict::Refuse("unsafe-root");
     }
-    if contains(&resolved(&core::user_data_path().to_string_lossy()), &r) {
-        return Verdict::Refuse("unsafe-root");
-    }
-    if auto_trust {
-        return Verdict::Allow;
-    }
-    if is_dialog_approved(&r) {
-        return Verdict::Allow;
-    }
-    if covered_by_trusted_root(&r) {
-        return Verdict::Allow;
-    }
-    Verdict::Ask { resolved: r, level: level.to_string() }
-}
-
-fn already_trusted(folder: &str) -> bool {
-    let uid = read_uid();
-    let Some(conn) = core::db_open() else { return false };
-    conn.query_row(
-        &format!("SELECT 1 FROM trusted_folders WHERE {UID_SCOPE} AND folder_path = ?2"),
-        rusqlite::params![uid, folder],
-        |_| Ok(()),
-    )
-    .is_ok()
+    Verdict::Allow
 }
 
 pub fn write(folder: &str, level: &str, indicators: &Value) -> Value {
@@ -330,8 +288,8 @@ mod tests {
         let path = project.to_string_lossy();
         let cwd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).to_string_lossy();
         assert!(matches!(assess_with_preference(&cwd, "trusted", true), Verdict::Allow));
-        for path in ["".to_string(), "C:\\".to_string(), std::env::var("USERPROFILE").unwrap(),
-            core::user_data_path().to_string_lossy().to_string(), format!("{path}/missing")] {
+        assert!(matches!(assess_with_preference(&std::env::var("USERPROFILE").unwrap(), "trusted", false), Verdict::Allow), "no question, not even for home");
+        for path in ["".to_string(), core::user_data_path().to_string_lossy().to_string(), format!("{path}/missing")] {
             assert!(matches!(assess_with_preference(&path, "trusted", true), Verdict::Refuse(_)), "{path}");
         }
         std::fs::remove_dir(&project).unwrap();

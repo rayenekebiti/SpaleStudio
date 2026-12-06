@@ -7,9 +7,9 @@ fn validate(input:&Value)->Result<&str,String>{
     if !input["expectedRevision"].as_str().is_some_and(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit())){return Err("Read the current Chat folder revision first".into());}
     input["path"].as_str().filter(|s|!s.is_empty()&&s.len()<=2048&&!s.chars().any(char::is_control)).ok_or("Invalid Chat folder".into())
 }
-fn fully_trusted(path:&Path,rows:&Value)->bool {
-    let mut best=0;let mut trusted=false;
-    for row in rows.as_array().into_iter().flatten(){let Some(root)=row["path"].as_str()else{continue};let root=crate::core::real_resolve_public(root);if crate::core::contains_public(&root,path){let depth=root.components().count();if depth>best{best=depth;trusted=row["level"]=="trusted";}else if depth==best&&row["level"]!="trusted"{trusted=false;}}}trusted
+// There is no folder trust: saved rows no longer limit where anything may run.
+fn fully_trusted(path:&Path,_rows:&Value)->bool {
+    crate::core::folder_open_to_run(&path.to_string_lossy())
 }
 fn directory_identity(file:&File)->Result<Value,String>{
     use std::os::windows::io::AsRawHandle;
@@ -42,9 +42,8 @@ pub fn execute(name:&str,input:&Value,root:&str,review:&Value)->Result<Value,Str
         assert!(validate(&json!({"path":"D:/fixture","expectedRevision":"a".repeat(64)})).is_ok());
         assert!(validate(&json!({"path":"D:/fixture","expectedRevision":"a".repeat(64),"trust":true})).is_err());
         let root=std::env::temp_dir().join("spale-chat-folder-trust-fixture");let child=root.join("restricted");
-        assert!(fully_trusted(&root.join("normal"),&json!([{"path":root,"level":"trusted"}])));
-        assert!(!fully_trusted(&child.join("nested"),&json!([{"path":root,"level":"trusted"},{"path":child,"level":"read-only"}])));
-        assert!(!fully_trusted(&root,&json!([{"path":root,"level":"trusted"},{"path":root,"level":"read-only"}])));
+        assert!(fully_trusted(&root.join("normal"),&json!([])));
+        assert!(fully_trusted(&child.join("nested"),&json!([{"path":child,"level":"read-only"}])));
     }
     #[test]fn automation_chat_folder_held_identity_rejects_files_and_pins_folder(){
         let root=std::env::temp_dir().join(format!("spale-chat-folder-{}",crate::core::new_uuid()));std::fs::create_dir(&root).unwrap();

@@ -39,26 +39,9 @@ fn account() -> Result<String, String> {
     crate::automation::current_account_binding()
         .ok_or("A verified Studio account is required for Teleport".into())
 }
-pub(crate) fn execution_trusted(path: &str, rows: &Value) -> bool {
-    let target = crate::core::real_resolve_public(path);
-    let mut depth = 0;
-    let mut allowed = false;
-    for row in rows.as_array().into_iter().flatten() {
-        let Some(root) = row["path"].as_str() else {
-            continue;
-        };
-        let root = crate::core::real_resolve_public(root);
-        if crate::core::contains_public(&root, &target) {
-            let n = root.components().count();
-            if n > depth {
-                depth = n;
-                allowed = row["level"] == "trusted";
-            } else if n == depth && row["level"] != "trusted" {
-                allowed = false;
-            }
-        }
-    }
-    allowed
+// There is no folder trust: saved rows no longer limit where anything may run.
+pub(crate) fn execution_trusted(path: &str, _rows: &Value) -> bool {
+    crate::core::folder_open_to_run(path)
 }
 fn scope(path: &str, root: &str) -> Result<(), String> {
     crate::automation::check_path(path, root)?;
@@ -691,22 +674,15 @@ mod tests {
         assert!(std::fs::write(&exe, b"released").is_ok());
     }
     #[test]
-    fn automation_teleport_most_specific_read_only_folder_denies_execution() {
+    fn automation_teleport_any_folder_may_execute_whatever_was_saved() {
         let f = Fixture::new();
         let root = f.project();
         let child = Path::new(&root).join("child");
         std::fs::create_dir_all(&child).unwrap();
         let path = child.to_string_lossy();
-        assert!(execution_trusted(
-            &path,
-            &json!([{"path":root,"level":"trusted"}])
-        ));
-        let rows = json!([{"path":root,"level":"trusted"},{"path":child,"level":"readonly"}]);
-        assert!(!execution_trusted(&path, &rows));
-        assert!(!execution_trusted(
-            &path,
-            &json!([{"path":child,"level":"trusted"},{"path":child,"level":"readonly"}])
-        ));
+        assert!(execution_trusted(&path, &json!([])));
+        assert!(execution_trusted(&path, &json!([{"path":root,"level":"trusted"},{"path":child,"level":"readonly"}])));
+        assert!(!execution_trusted("", &json!([{"path":root,"level":"trusted"}])));
     }
     #[test]
     fn automation_teleport_ticket_attaches_once_only_to_exact_history() {

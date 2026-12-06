@@ -203,6 +203,14 @@ fn ssh_environment(command: &mut Command) -> Result<(), String> {
         Err("Windows OpenSSH is required".into())
     }
 }
+/// Git for Windows keeps git.exe under mingw64 in older releases and under ucrt64 (or clangarm64
+/// on ARM) in newer ones.
+pub(crate) fn git_toolchain(base: &Path) -> &'static str {
+    ["mingw64", "ucrt64", "clangarm64"]
+        .into_iter()
+        .find(|dir| base.join(dir).join("bin/git.exe").is_file())
+        .unwrap_or("mingw64")
+}
 struct Runtime {
     git: PathBuf,
     exec: PathBuf,
@@ -214,8 +222,9 @@ impl Runtime {
         Self::at(&known_folder(true)?.join("Git"))
     }
     fn at(base: &Path) -> Result<Self, String> {
-        let bin = base.join("mingw64/bin");
-        let exec = base.join("mingw64/libexec/git-core");
+        let toolchain = git_toolchain(base);
+        let bin = base.join(toolchain).join("bin");
+        let exec = base.join(toolchain).join("libexec/git-core");
         let shell = base.join("usr/bin/sh.exe");
         let git = bin.join("git.exe");
         let mut paths = vec![

@@ -460,15 +460,17 @@ pub(crate) mod tests {
         unregister(&f.tile);
     }); }
 
-    struct Fixture { tile: String, archive: String, token: String, stamp: String, listener: TcpListener, at: SocketAddrV4 }
+    // Holds the bus test lock: these tests share the one global bus with the real_bus and agentbus tests.
+    struct Fixture { tile: String, archive: String, token: String, stamp: String, listener: TcpListener, at: SocketAddrV4, _switch: std::sync::MutexGuard<'static, ()> }
     fn fixture(tile: &str, archive: &str) -> Fixture {
+        let switch = super::super::tests::switch_guard();
         begin_generation(tile, archive);
         register(tile, "Root", "claude", "");
         let token = super::super::bus().lock().unwrap().token.clone();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let std::net::SocketAddr::V4(at) = listener.local_addr().unwrap() else { panic!() };
-        Fixture { tile: tile.into(), archive: archive.into(), token, stamp: stamp(tile), listener, at }
+        Fixture { tile: tile.into(), archive: archive.into(), token, stamp: stamp(tile), listener, at, _switch: switch }
     }
     fn script(steps: &[(&str, &str, &str, u64)]) -> String {
         serde_json::to_string(&steps.iter().map(|(m, p, b, d)| (m.to_string(), p.to_string(), b.to_string(), *d)).collect::<Vec<_>>()).unwrap()

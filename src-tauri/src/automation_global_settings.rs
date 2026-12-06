@@ -47,7 +47,7 @@ fn git_executable() -> Result<PathBuf, String> {
     #[link(name="ole32")] unsafe extern "system" {fn CoTaskMemFree(ptr:*const std::ffi::c_void);}
     let wide=unsafe{SHGetKnownFolderPath(&FOLDERID_ProgramFiles,KNOWN_FOLDER_FLAG(0),None)}.map_err(|_|"Windows Program Files is unavailable")?;
     let base=unsafe{wide.to_string()}.map_err(|_|"Windows Program Files path is invalid");unsafe{CoTaskMemFree(wide.0.cast());}
-    let exe=PathBuf::from(base?).join("Git/mingw64/bin/git.exe");
+    let git=PathBuf::from(base?).join("Git");let exe=git.join(crate::automation_files_git::reviewed::git_toolchain(&git)).join("bin/git.exe");
     if !exe.is_file(){return Err("Standard installed Git for Windows is unavailable; use the existing Git configuration UI for another installation".into());}
     Ok(exe)
 }

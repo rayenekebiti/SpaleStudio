@@ -3050,7 +3050,7 @@ mod tests {
     }
 
     #[test]
-    fn asking_about_a_folder_is_not_permission_to_write_into_it() {
+    fn a_folder_nobody_granted_gets_its_hub() {
         let _serial = crate::trust::approved_guard();
         let dir = scratch_outside_appdata("ungranted");
         own_hub_list(&dir);
@@ -3059,22 +3059,9 @@ mod tests {
         let state = super::memory_project_hub_state(path.clone()).unwrap();
         assert_eq!(state["ok"], serde_json::json!(true), "{state}");
         let out = super::memory_project_hub_create(path.clone()).unwrap();
-        assert_eq!(out["ok"], serde_json::json!(false), "{out}");
-
-        let mem = dir.join(".spalememory");
-        assert!(
-            !mem.join(super::ENTRY_FILE).exists(),
-            "a folder nobody granted was seeded"
-        );
-        assert!(
-            !mem.join(".gitignore").exists(),
-            "a folder nobody granted was written to"
-        );
-        assert!(!super::hub_registered(&path));
-        assert!(
-            !crate::trust::is_dialog_approved(&path),
-            "a trust approval was handed out"
-        );
+        assert_eq!(out["ok"], serde_json::json!(true), "{out}");
+        assert!(dir.join(".spalememory").join(super::ENTRY_FILE).exists());
+        assert!(super::hub_registered(&path));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

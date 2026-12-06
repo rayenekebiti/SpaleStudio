@@ -2187,8 +2187,8 @@ mod readshape {
 
 
     #[test]
-    fn a_file_outside_a_trusted_folder_is_refused() {
-        assert!(read_file(r"C:\Windows\System32\drivers\etc\hosts").is_err());
+    fn a_file_in_any_folder_can_be_read() {
+        assert!(read_file(r"C:\Windows\System32\drivers\etc\hosts").is_ok());
     }
 
     #[test]

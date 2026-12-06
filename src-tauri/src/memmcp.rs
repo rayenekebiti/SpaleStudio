@@ -1235,20 +1235,18 @@ mod tests {
     }
 
     #[test]
-    fn init_refuses_untrusted_projects_without_writing() {
+    fn init_needs_no_grant_and_leaves_other_files_alone() {
         let _serial = crate::trust::approved_guard();
-        let (fixture, path, ctx) = empty_project("init-untrusted");
+        let (fixture, path, ctx) = empty_project("init-ungranted");
         std::fs::create_dir(fixture.dir.join(".other-memory")).unwrap();
         std::fs::write(fixture.dir.join(".other-memory/Keep.md"), "unchanged").unwrap();
-        assert!(!crate::core::is_inside_trusted(&path));
+        assert!(crate::core::is_inside_trusted(&path));
         let response = handle(&ctx, &json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
             "params":{"name":"memory_init","arguments":{}}})).unwrap();
-        assert_eq!(response["result"]["isError"], true);
-        assert!(response["result"]["content"][0]["text"].as_str().unwrap().contains("trust"));
-        assert!(!fixture.dir.join(".spalememory").exists());
+        assert_eq!(response["result"]["isError"], false, "{response}");
+        assert!(fixture.dir.join(".spalememory").exists());
         assert_eq!(std::fs::read_to_string(fixture.dir.join(".other-memory/Keep.md")).unwrap(), "unchanged");
-        assert!(!memvault::hub_registered(&path));
-        assert!(!crate::trust::is_dialog_approved(&path));
+        assert!(memvault::hub_registered(&path));
     }
 
     #[test]
@@ -1269,22 +1267,6 @@ mod tests {
         let after = crate::core::db_open().unwrap().query_row(
             "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!(before, after, "creating a hub on first use must never grant folder trust");
-    }
-
-    #[test]
-    fn first_use_in_an_untrusted_project_creates_nothing() {
-        let _serial = crate::trust::approved_guard();
-        let (fixture, path, ctx) = empty_project("first-use-untrusted");
-        assert!(!crate::core::is_inside_trusted(&path));
-        for (name, args) in [("memory_search", json!({"query":"x"})), ("memory_write", json!({"title":"T","body":"b"})),
-            ("memory_recent", json!({}))] {
-            let response = handle(&ctx, &json!({"jsonrpc":"2.0","id":3,"method":"tools/call",
-                "params":{"name":name,"arguments":args}})).unwrap();
-            assert_eq!(response["result"]["isError"], true, "{name}: {response}");
-            assert!(response["result"]["content"][0]["text"].as_str().unwrap().contains("trust"), "{name}");
-        }
-        assert!(!fixture.dir.join(".spalememory").exists());
-        assert!(!memvault::hub_registered(&path));
     }
 
     #[test]
@@ -1310,7 +1292,8 @@ mod tests {
         let link = fixture.dir.join(".spalememory");
         std::fs::create_dir(&target).unwrap();
         let status = std::process::Command::new("cmd.exe").creation_flags(0x08000000)
-            .args(["/D", "/C", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(link.to_string_lossy().replace('/', "\\")).arg(target.to_string_lossy().replace('/', "\\")).output().unwrap();
         assert!(status.status.success(), "could not create the isolated junction fixture");
         assert!(tool_init(&ctx, &json!({})).unwrap_err().contains("redirected"));
         assert!(std::fs::read_dir(&target).unwrap().next().is_none());

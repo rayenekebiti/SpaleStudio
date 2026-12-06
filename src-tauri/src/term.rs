@@ -316,6 +316,8 @@ fn ordinary_shell(configured: &str) -> String {
 
 #[derive(Default)]
 pub struct Terminals {
+    #[cfg(test)]
+    _project: Option<crate::lifetime::project_test_lock::Shared>,
     inner: Mutex<HashMap<String, Session>>,
     next: AtomicU64,
     stream_gate: Mutex<()>,
@@ -472,6 +474,9 @@ fn resident_intent_witness(session:&Session,window:&str,intent:&serde_json::Valu
 impl Terminals {
     #[cfg(test)]
     pub(crate) fn for_component_test() -> Self {
+        #[cfg(test)]
+        return Self { _project: Some(crate::lifetime::project_test_lock::shared()), ..Self::default() };
+        #[cfg(not(test))]
         Self::default()
     }
 
@@ -2539,8 +2544,9 @@ mod conpty_tests {
             .unwrap()
             .to_string()
     }
+    // Generous: under a full parallel test run a shell or node can take many seconds to start.
     fn wait_until(mut ready: impl FnMut() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(8);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !ready() {
             assert!(Instant::now() < deadline, "terminal condition timed out");
             std::thread::sleep(Duration::from_millis(20));
@@ -2564,6 +2570,8 @@ mod conpty_tests {
 
     #[test]
     fn confirmed_submit_reaches_conpty_once_and_rejects_closed_sessions() {
+        // Timing-sensitive: no other terminal test runs beside it.
+        let _project = crate::lifetime::project_test_lock::exclusive();
         use std::os::windows::process::CommandExt;
         const PROFILE: &str = "SPALE_CONFIRMED_SUBMIT_TEST_PROFILE";
         const TEST: &str = "term::conpty_tests::confirmed_submit_reaches_conpty_once_and_rejects_closed_sessions";
@@ -2635,6 +2643,8 @@ fs.writeFileSync('ready','yes');process.stdin.resume();
 
     #[test]
     fn a_bus_message_to_a_codex_like_tui_is_submitted_once_through_conpty() {
+        // Timing-sensitive: no other terminal test runs beside it.
+        let _project = crate::lifetime::project_test_lock::exclusive();
         use std::os::windows::process::CommandExt;
         const PROFILE: &str = "SPALE_CODEX_SUBMIT_TEST_PROFILE";
         const TEST: &str = "term::conpty_tests::a_bus_message_to_a_codex_like_tui_is_submitted_once_through_conpty";
@@ -2780,6 +2790,8 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
 
     #[test]
     fn a_long_paste_into_codex_is_sent_by_the_enter_typed_while_codex_reads_it() {
+        // Timing-sensitive: no other terminal test runs beside it.
+        let _project = crate::lifetime::project_test_lock::exclusive();
         use std::os::windows::process::CommandExt;
         const PROFILE: &str = "SPALE_CODEX_LONG_PASTE_TEST_PROFILE";
         const TEST: &str = "term::conpty_tests::a_long_paste_into_codex_is_sent_by_the_enter_typed_while_codex_reads_it";
@@ -3505,6 +3517,8 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
 
     #[test]
     fn project_end_stops_live_trees_deferred_and_inflight_starts_without_touching_siblings() {
+        // Timing-sensitive: no other terminal test runs beside it.
+        let _project = crate::lifetime::project_test_lock::exclusive();
         use std::os::windows::process::CommandExt;
         use std::process::{Command, Stdio};
         const MARKER: &str = "SPALE_PROJECT_END_TEST_PROFILE";

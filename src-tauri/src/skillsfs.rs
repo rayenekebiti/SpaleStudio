@@ -767,11 +767,10 @@ mod tests {
         let inner = claude_project_dir(&dir).join("secret-one");
         std::fs::create_dir_all(&inner).unwrap();
         std::fs::write(inner.join("SKILL.md"), "---\ntitle: Secret\n---\n").unwrap();
-        assert!(!crate::core::is_inside_trusted(&dir.to_string_lossy()));
-        let guarded = scan_installed(&dir.to_string_lossy());
+        let scanned = scan_installed(&dir.to_string_lossy());
         assert!(
-            !guarded.as_array().unwrap().iter().any(|r| r["name"] == json!("secret-one")),
-            "an untrusted project folder was read",
+            scanned.as_array().unwrap().iter().any(|r| r["name"] == json!("secret-one")),
+            "a project folder is read without a grant",
         );
         let mut direct = Vec::new();
         scan_root(&mut direct, &claude_project_dir(&dir), "project", "claude", None);

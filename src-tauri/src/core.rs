@@ -394,30 +394,18 @@ pub fn contains_public(root: &Path, target: &Path) -> bool {
     t.len() >= r.len() && r.iter().zip(t.iter()).all(|(a, b)| a == b)
 }
 
-pub fn is_inside_trusted(target: &str) -> bool {
-    if target.is_empty() || target.contains('\0') {
+/// SpaleStudio has no folder trust: it may read, write and run in any folder, except its own data
+/// folder, where the secrets vault, keys and database are kept.
+pub fn folder_open_to_run(target: &str) -> bool {
+    if target.trim().is_empty() || target.contains('\0') {
         return false;
     }
     let resolved = real_resolve_public(target);
     let user_data = real_resolve_public(&user_data_path().to_string_lossy());
-    if contains_public(&user_data, &resolved) {
-        return false;
-    }
-    let uid = crate::data::read_uid();
-    let scope = crate::data::UID_SCOPE;
-    let Some(conn) = db_open() else { return false };
-    let roots: Vec<String> = match conn
-        .prepare(&format!("SELECT folder_path FROM trusted_folders WHERE {scope}"))
-    {
-        Ok(mut stmt) => match stmt.query_map([uid], |r| r.get::<_, String>(0)) {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => return false,
-        },
-        Err(_) => return false,
-    };
-    roots
-        .iter()
-        .any(|root| contains_public(&real_resolve_public(root), &resolved))
+    !contains_public(&user_data, &resolved)
+}
+pub fn is_inside_trusted(target: &str) -> bool {
+    folder_open_to_run(target)
 }
 
 

@@ -3,15 +3,14 @@ import {
   FolderOpen, FolderClosed, File, FileCode2, FileJson, FileText, FileImage,
   FileArchive, FileTerminal, FileCog, ChevronRight, ChevronLeft,
   Search, RefreshCw, Star, StarOff, FolderPlus, FilePlus, Trash2, Copy, Pencil,
-  ExternalLink, FolderSearch, X, Clock, Heart, ChevronsDownUp, ShieldCheck,
-  Eye, GitBranch, Terminal, Clipboard, Link2, MoreHorizontal,
+  ExternalLink, FolderSearch, X, Clock, Heart, ChevronsDownUp,
+  GitBranch, Terminal, Clipboard, Link2, MoreHorizontal,
   Check, ListFilter, FolderTree,
 } from 'lucide-react';
 import { useFileExplorerStore, type FileTreeNode } from '../../stores/file-explorer-store';
 import { useDockStore } from '../../stores/dock-store';
 import { useGitStore } from '../../stores/git-store';
 import { useSettingsStore } from '../../stores/settings-store';
-import { useTrustStore } from '../../stores/trust-store';
 import { useToastStore } from '../../stores/toast-store';
 import { createTerminalSession } from '../../lib/create-terminal-session';
 import { SPALE_PATHS_MIME, readDroppedPaths, dragHasPaths } from '../../lib/dropped-paths';
@@ -172,7 +171,6 @@ export const FileExplorerPanel: React.FC<{ editor?: EmbeddedEditor }> = ({ edito
 
   const repoStatus = useGitStore(s => s.repoStatus);
   const repoPath = useGitStore(s => s.repoPath);
-  const getTrustLevel = useTrustStore(s => s.getTrustLevel);
 
   const [activeTab, setActiveTab] = useState<'files' | 'search' | 'recent' | 'favorites'>('files');
   const [searchInput, setSearchInput] = useState('');
@@ -207,7 +205,6 @@ export const FileExplorerPanel: React.FC<{ editor?: EmbeddedEditor }> = ({ edito
     [gitSignature, repoPath],
   );
 
-  const trustLevel = rootPath ? getTrustLevel(rootPath) : 'unknown';
   const toast = useToastStore.getState().addToast;
 
   usePresenceStyles();
@@ -924,15 +921,6 @@ export const FileExplorerPanel: React.FC<{ editor?: EmbeddedEditor }> = ({ edito
           </button>
         ) : (
           <span className="exp-title">Explorer</span>
-        )}
-
-        {rootPath && trustLevel !== 'unknown' && (
-          <span
-            className={`exp-trust exp-trust--${trustLevel === 'trusted' ? 'ok' : 'ro'}`}
-            title={trustLevel === 'trusted' ? 'Trusted folder — edits allowed' : 'Read-only folder'}
-          >
-            {trustLevel === 'trusted' ? <ShieldCheck size={11} /> : <Eye size={11} />}
-          </span>
         )}
 
         <div className="exp-actions">

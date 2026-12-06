@@ -31,12 +31,9 @@ fn message(input:&Value)->Result<String,String>{
 fn get(session:&str,id:&str,root:&str)->Result<Plan,String>{
     plans().lock().unwrap().get(id).filter(|p|p.session==session&&p.root==root&&p.expires>Instant::now()&&!p.spent).cloned().ok_or("Pair plan expired, was used or belongs to another access session".into())
 }
-fn execution_trusted(path:&str,rows:&Value)->bool {
-    let target=crate::core::real_resolve_public(path);let mut best=0;let mut trusted=false;
-    for row in rows.as_array().into_iter().flatten() {
-        let Some(path)=row["path"].as_str() else {continue};let root=crate::core::real_resolve_public(path);
-        if crate::core::contains_public(&root,&target) {let depth=root.components().count();if depth>best {best=depth;trusted=row["level"]=="trusted";}else if depth==best&&row["level"]!="trusted"{trusted=false;}}
-    }trusted
+// There is no folder trust: saved rows no longer limit where anything may run.
+fn execution_trusted(path:&str,_rows:&Value)->bool {
+    crate::core::folder_open_to_run(path)
 }
 fn scope(plan:&Plan)->Result<(),String>{
     if plan.owner_generation!=OWNER_GENERATION.load(Ordering::SeqCst){return Err("The main Pair document was replaced".into());}
@@ -126,7 +123,7 @@ pub fn execute(session:&str,request:&str,input:&Value,root:&str,review:&Value)->
     #[test] fn automation_pair_owner_snapshot_is_closed_and_binds_distinct_members(){let p=pair();assert!(validate_pair(&p).is_ok());for (k,v) in [("round",json!(4)),("mainSessionId",json!("r")),("cwd",json!("D:/fixture\u{0}")),("operation",json!("shell"))]{let mut bad=p.clone();bad[k]=v;assert!(validate_pair(&bad).is_err());}}
     #[test] fn automation_pair_targets_are_finite_and_both_preserves_reviewpane_order(){assert_eq!(targets(&pair(),&json!({"target":"both"})).unwrap(),vec!["r","m"]);assert!(targets(&pair(),&json!({"target":"t5"})).is_err());}
     #[test] fn automation_pair_text_uses_existing_sanitizer_without_terminal_controls(){assert_eq!(message(&json!({"text":"line one\n  line two"})).unwrap(),"line one line two");for s in ["".into()," ".into(),"x".repeat(4001),"\u{1b}[31mtext".into(),"x\ry".into(),"x\u{7f}y".into()]{assert!(message(&json!({"text":s})).is_err());}}
-    #[test] fn automation_pair_most_specific_read_only_trust_refuses_input(){let path="D:/synthetic-pair-fixture/sub";assert!(execution_trusted(path,&json!([{"path":"D:/synthetic-pair-fixture","level":"trusted"}])));for rows in [json!([]),json!([{"path":"D:/synthetic-pair-fixture","level":"trusted"},{"path":path,"level":"read-only"}]),json!([{"path":path,"level":"trusted"},{"path":path,"level":"read-only"}])]{assert!(!execution_trusted(path,&rows));}}
+    #[test] fn automation_pair_input_needs_no_saved_trust(){let path="D:/synthetic-pair-fixture/sub";for rows in [json!([]),json!([{"path":path,"level":"read-only"}])]{assert!(execution_trusted(path,&rows));}assert!(!execution_trusted("",&json!([])));}
     #[test] fn automation_pair_main_navigation_revokes_queued_delivery_before_bytes(){
         let binding=Binding{request:"fixture".into(),id:"lease".into(),screens:json!({}),expires:Instant::now()+DELIVERY_TTL,started:true};
         let plan=Plan{id:"fixture-navigation".into(),session:"fixture".into(),root:"D:/fixture".into(),project:"fixture".into(),account:"fixture".into(),pair:pair(),agents:json!([]),terms:Weak::new(),expires:Instant::now()+PLAN_TTL,binding:Some(binding.clone()),spent:true,owner_generation:OWNER_GENERATION.load(Ordering::SeqCst)};

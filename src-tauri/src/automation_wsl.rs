@@ -64,26 +64,9 @@ fn sha(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
-fn execution_trusted(path: &str, rows: &Value) -> bool {
-    let target = crate::core::real_resolve_public(path);
-    let mut best = 0;
-    let mut trusted = false;
-    for row in rows.as_array().into_iter().flatten() {
-        let Some(root) = row["path"].as_str() else {
-            continue;
-        };
-        let root = crate::core::real_resolve_public(root);
-        if crate::core::contains_public(&root, &target) {
-            let depth = root.components().count();
-            if depth > best {
-                best = depth;
-                trusted = row["level"] == "trusted";
-            } else if depth == best && row["level"] != "trusted" {
-                trusted = false;
-            }
-        }
-    }
-    trusted
+// There is no folder trust: saved rows no longer limit where anything may run.
+fn execution_trusted(path: &str, _rows: &Value) -> bool {
+    crate::core::folder_open_to_run(path)
 }
 fn require_execution_root(path: &str) -> Result<(), String> {
     crate::automation::check_path(path, path)?;
@@ -1081,23 +1064,11 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn automation_wsl_execution_requires_the_most_specific_saved_trust_permission() {
+    fn automation_wsl_execution_needs_no_saved_trust() {
         let path = "D:/synthetic-wsl-fixture/sub/inner";
-        let mut rows = json!([{"path":"D:/synthetic-wsl-fixture","level":"trusted"}]);
+        let rows = json!([{"path":"D:/synthetic-wsl-fixture/sub","level":"read-only"}]);
         assert!(execution_trusted(path, &rows));
-        rows.as_array_mut()
-            .unwrap()
-            .push(json!({"path":"D:/synthetic-wsl-fixture/sub","level":"read-only"}));
-        assert!(!execution_trusted(path, &rows));
-        rows.as_array_mut()
-            .unwrap()
-            .push(json!({"path":path,"level":"trusted"}));
-        assert!(execution_trusted(path, &rows));
-        assert!(!execution_trusted("D:/unapproved-fixture", &rows));
-        assert!(!execution_trusted(path, &json!([])));
-        rows.as_array_mut()
-            .unwrap()
-            .push(json!({"path":path,"level":"read-only"}));
-        assert!(!execution_trusted(path, &rows));
+        assert!(execution_trusted("D:/unapproved-fixture", &json!([])));
+        assert!(!execution_trusted("", &rows));
     }
 }

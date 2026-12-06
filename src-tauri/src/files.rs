@@ -603,7 +603,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn write_file_base64_keeps_bytes_and_keeps_the_gate() {
+    fn write_file_base64_keeps_bytes_and_refuses_bad_input() {
         use base64::Engine;
         let dir = std::env::temp_dir().join(format!("spale-files-{}", core::new_uuid()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -621,10 +621,12 @@ mod tests {
         assert_eq!(bad["success"], false);
         assert_eq!(std::fs::read(&target).unwrap(), bytes, "a refused write leaves the file alone");
 
-        let outside = std::env::temp_dir().join(format!("spale-files-outside-{}", core::new_uuid())).join("x.bin");
-        let refused = write_file_base64(&outside.to_string_lossy(), &encoded);
-        assert_eq!(refused["success"], false, "{refused}");
-        assert!(!outside.exists());
+        let elsewhere_dir = std::env::temp_dir().join(format!("spale-files-outside-{}", core::new_uuid()));
+        let elsewhere = elsewhere_dir.join("x.bin");
+        let written = write_file_base64(&elsewhere.to_string_lossy(), &encoded);
+        assert_eq!(written["success"], true, "no folder needs trust: {written}");
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), bytes);
+        let _ = std::fs::remove_dir_all(&elsewhere_dir);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

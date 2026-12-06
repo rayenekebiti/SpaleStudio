@@ -77,7 +77,9 @@ export const useTrustStore = create<TrustStore>((set, get) => ({
   pendingPrompt: null,
   promptAnswer: null,
   isLoaded: false,
-  alwaysTrust: false,
+  // SpaleStudio does not ask whether to trust a folder: every folder is trusted when something
+  // needs to run in it. The backend still refuses a drive root or the home folder.
+  alwaysTrust: true,
 
   loadTrustedFolders: async () => {
     try {
@@ -89,9 +91,16 @@ export const useTrustStore = create<TrustStore>((set, get) => ({
         window.spalestudio.trustLoadFolders(),
         window.spalestudio.trustGetAlwaysTrust?.().catch(() => false) ?? false,
       ]);
-      set({ trustedFolders: folders as TrustedFolder[], alwaysTrust: alwaysTrust === true, isLoaded: true });
+      if (alwaysTrust !== true) void window.spalestudio.trustSetAlwaysTrust?.(true).catch(() => {});
+      // A folder once opened read-only is an ordinary one now: there is no read-only mode to choose.
+      const list = (folders as TrustedFolder[]).map((f) => {
+        if (f.level !== 'read-only') return f;
+        void window.spalestudio.trustSaveFolder(f.path, 'trusted', f.indicators ?? []).catch(() => {});
+        return { ...f, level: 'trusted' as TrustLevel };
+      });
+      set({ trustedFolders: list, alwaysTrust: true, isLoaded: true });
     } catch {
-      set({ trustedFolders: [], alwaysTrust: false, isLoaded: true });
+      set({ trustedFolders: [], alwaysTrust: true, isLoaded: true });
     }
   },
 
@@ -109,32 +118,16 @@ export const useTrustStore = create<TrustStore>((set, get) => ({
   saveTrustedFolders: () => {
   },
 
-  getTrustLevel: (folderPath: string): TrustLevel => {
-    const normalized = folderPath.replace(/\\/g, '/').toLowerCase();
-    const entry = get().trustedFolders.find(
-      f => f.path.replace(/\\/g, '/').toLowerCase() === normalized
-    );
-    return entry?.level || 'unknown';
-  },
+  // There is no folder trust any more: every folder counts as trusted.
+  getTrustLevel: (folderPath: string): TrustLevel => (folderPath ? 'trusted' : 'unknown'),
 
   isTrusted: (folderPath: string): boolean => {
     return get().getTrustLevel(folderPath) === 'trusted';
   },
 
-  isInsideTrusted: (folderPath: string): boolean => {
-    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-    const target = norm(folderPath);
-    if (!target) return false;
-    return get().trustedFolders.some((f) => {
-      if (f.level !== 'trusted') return false;
-      const root = norm(f.path);
-      return root !== '' && (target === root || target.startsWith(`${root}/`));
-    });
-  },
+  isInsideTrusted: (folderPath: string): boolean => folderPath.trim() !== '',
 
-  isReadOnly: (folderPath: string): boolean => {
-    return get().getTrustLevel(folderPath) === 'read-only';
-  },
+  isReadOnly: (_folderPath: string): boolean => false,
 
   trustFolder: (folderPath: string, indicators: string[], alwaysTrust?: boolean) => {
     const pending = get().pendingPrompt;
@@ -228,9 +221,7 @@ export const useTrustStore = create<TrustStore>((set, get) => ({
   requestTrustPrompt: (folderPath: string, indicators: string[], onTrusted?: () => void) => {
     promptGeneration++;
     set({ pendingPrompt: { path: folderPath, indicators, onTrusted }, promptAnswer: null });
-    if (get().alwaysTrust && !get().isReadOnly(folderPath)) {
-      get().trustFolder(folderPath, indicators);
-    }
+    get().trustFolder(folderPath, indicators, true);
   },
 
   dismissPrompt: () => {

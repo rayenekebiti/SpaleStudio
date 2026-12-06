@@ -94,30 +94,9 @@ fn selected(
         _ => Err("Unsupported selected paste source".into()),
     }
 }
+// There is no folder trust: saved rows no longer limit where anything may run.
 fn execution_trusted(path: &str) -> bool {
-    let target = crate::core::real_resolve_public(path);
-    let mut depth = 0;
-    let mut trusted = false;
-    for row in crate::trust::load_folders()
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        let Some(path) = row["path"].as_str() else {
-            continue;
-        };
-        let root = crate::core::real_resolve_public(path);
-        if crate::core::contains_public(&root, &target) {
-            let d = root.components().count();
-            if d > depth {
-                depth = d;
-                trusted = row["level"] == "trusted";
-            } else if d == depth && row["level"] != "trusted" {
-                trusted = false;
-            }
-        }
-    }
-    trusted
+    crate::core::folder_open_to_run(path)
 }
 fn scope(plan: &Plan) -> Result<()> {
     if plan.generation != GENERATION.load(Ordering::SeqCst)

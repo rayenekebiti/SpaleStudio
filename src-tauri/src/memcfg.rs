@@ -1033,7 +1033,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_nobody_opened_is_not_written_into() {
+    fn a_folder_nobody_opened_is_set_up_without_a_grant() {
         let _serial = crate::trust::approved_guard();
         let dir = scratch("ungranted");
         let project = PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
@@ -1045,14 +1045,7 @@ mod tests {
         }
         let _project_fixture = ProjectFixture(project.clone());
         let path = project.to_string_lossy().to_string();
-        assert!(!crate::core::is_inside_trusted(&path), "fixture inherited persisted trust");
-        assert!(!crate::trust::is_dialog_approved(&path), "fixture inherited dialog approval");
-        let out = memory_mcp_ensure(path.clone(), None).unwrap();
-        assert_eq!(out["ok"], json!(false), "{out}");
-        assert!(!project.join(".mcp.json").exists(), "a folder nobody granted was written to");
-        assert!(!project.join(".claude").exists());
-
-        crate::trust::note_dialog_approved(&path);
+        assert!(crate::core::is_inside_trusted(&path), "no folder needs trust");
         let out = memory_mcp_ensure(path.clone(), Some("claude".into())).unwrap();
         assert_eq!(out["ok"], json!(true), "{out}");
         assert!(!project.join(".mcp.json").exists());

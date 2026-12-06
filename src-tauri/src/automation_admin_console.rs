@@ -566,23 +566,15 @@ mod tests {
         );
     }
     #[test]
-    fn automation_admin_console_nested_readonly_and_effect_time_revocation_refuse_launch() {
+    fn automation_admin_console_effect_time_revocation_refuses_launch() {
         let f = Fixture::new();
-        let rows =
-            json!([{"path":f.root(),"level":"trusted"},{"path":f.cwd(),"level":"read-only"}]);
         assert!(prepare_at(
             "cmd",
             &f.cwd(),
             &f.root(),
             &f.0.join("System32"),
             who(),
-            |path, _| {
-                if crate::automation_teleport::execution_trusted(path, &rows) {
-                    Ok(())
-                } else {
-                    Err("synthetic denied full trust".into())
-                }
-            }
+            |_, _| Err("synthetic revocation".into())
         )
         .is_err());
         let p = f.prepare("cmd", who()).unwrap();

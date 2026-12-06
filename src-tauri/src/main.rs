@@ -112,6 +112,7 @@ mod provider_resources;
 #[cfg(test)]
 mod resource_measurement;
 mod renderer_memory;
+mod webview_recovery;
 mod main_viewport;
 mod managed_process;
 mod background_work;
@@ -2721,6 +2722,7 @@ fn main() {
     }
 
     diagnostic_report::install_panic_hook();
+    webview_recovery::wait_for_previous();
 
     #[cfg(debug_assertions)]
     if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
@@ -2826,6 +2828,7 @@ fn main() {
             #[cfg(windows)]
             set_native_window_icon(&win);
             dropped_files::attach(&win);
+            webview_recovery::attach(&win);
 
             tray::apply_settings(app.handle());
             if tray::settings().start_minimized && tray::exists(app.handle()) {

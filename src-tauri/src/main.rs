@@ -145,6 +145,7 @@ mod sshdiscover;
 mod tailnet_card;
 mod sshupload;
 mod terminal_host;
+mod phone_trust;
 mod desk;
 mod sshremote;
 mod remote_link;
@@ -2331,6 +2332,8 @@ fn bridge_sync(
         "terminalHostStatus" => terminal_host::status(),
         "terminalHostPrepare" => terminal_host::prepare(args.get(0).and_then(|v| v.as_bool()).unwrap_or(false))?,
         "terminalHostAutoStart" => terminal_host::set_auto_start(args.get(0).and_then(|v| v.as_bool()).unwrap_or(true))?,
+        "phoneTrustStatus" => phone_trust::status(),
+        "phoneTrustSet" => phone_trust::set(args.get(0).and_then(|v| v.as_bool()).unwrap_or(false))?,
         "sshForward" => sshremote::forward(A(0), S(1), args.get(2).and_then(|v| v.as_u64()).unwrap_or(0) as u16)?,
         "sshForwardStop" => sshremote::forward_stop(args.get(0).and_then(|v| v.as_u64()).unwrap_or(0) as u16),
         "sshForwardList" => sshremote::forward_list(),

@@ -49,7 +49,7 @@ pub(crate) fn ensure_shim() -> bool {
 const HOOK_SCRIPT: &str = include_str!("agent_hook.js");
 const HOOK_SCRIPT_PROTECTED: &str = include_str!(concat!(env!("OUT_DIR"), "/agent_hook.js"));
 
-fn read_json(p: &PathBuf) -> Result<Value, String> {
+pub(crate) fn read_json(p: &PathBuf) -> Result<Value, String> {
     if !p.is_file() {
         return Ok(json!({}));
     }
@@ -68,7 +68,7 @@ fn read_json(p: &PathBuf) -> Result<Value, String> {
     Ok(v)
 }
 
-fn write_json(p: &PathBuf, v: &Value) -> Result<(), String> {
+pub(crate) fn write_json(p: &PathBuf, v: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
     write_text(p, &format!("{text}\n"))
 }

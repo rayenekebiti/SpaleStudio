@@ -8,7 +8,7 @@ import { useDestinationStore } from '../../stores/destination-store';
 import { computerAddress, type SshComputer } from '../../lib/ssh-computers';
 import { openRemotePage } from '../../lib/ssh-remote';
 import { cardNetworksHere, devicesCounted } from '../../lib/ssh-card-networks';
-import type { SshFound, SshHostStatus } from '../../../shared/types';
+import type { PhoneTrustStatus, SshFound, SshHostStatus } from '../../../shared/types';
 import { SshComputerForm } from './SshComputerForm';
 import { RemoteFiles } from './RemoteComputers';
 import { useRemoteStudio } from './RemoteStudio';
@@ -127,6 +127,8 @@ export const SshSettingsPage: React.FC = () => {
         <RealTerminals />
       </section>
 
+      <PhoneMessages />
+
       {remembered > 0 && (
         <section className="sss-sec">
           <header className="sss-sec-hd"><h3>Administrator answers</h3></header>
@@ -223,6 +225,49 @@ const SavedRow: React.FC<{ computer: SshComputer; found?: SshFound }> = ({ compu
 };
 
 type HostState = { running: boolean; opens: boolean; admin: boolean; autoStart: boolean };
+
+const PhoneMessages: React.FC = () => {
+  const [state, setState] = useState<PhoneTrustStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const read = useCallback(() => {
+    void window.spalestudio.phoneTrustStatus?.().then(setState).catch(() => setState(null));
+  }, []);
+  useEffect(() => { read(); }, [read]);
+  if (!state) return null;
+  const set = async (on: boolean) => {
+    if (busy || !window.spalestudio.phoneTrustSet) return;
+    setBusy(true); setError('');
+    try { setState(await window.spalestudio.phoneTrustSet(on)); }
+    catch (failure) { setError(reason(failure)); read(); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="sss-sec">
+      <header className="sss-sec-hd"><h3>Messages from your phone</h3></header>
+      <div className="sss-list">
+        <div className="sss-line is-toggle">
+          <span className="sss-glyph" aria-hidden="true"><Smartphone size={14} strokeWidth={1.8} /></span>
+          <span className="sss-id">
+            <b>What you write from spx counts as yours</b>
+            <span className="sss-hint">
+              {!state.claude ? 'Claude Code has not been used on this computer yet.'
+                : state.on ? 'Claude Code takes what you write to a session here from spx on your phone as typed here, so a push or a release you ask for there is done. It is changed only here, never from the phone.'
+                : state.keptOff ? 'Claude Code takes them as messages from another session and refuses a push or a release they ask for. spx does not turn this on again.'
+                : 'Not on yet. spx turns it on the first time you write to a session here from the phone.'}
+            </span>
+          </span>
+          {state.claude && !state.on && !state.keptOff
+            ? <button type="button" className="sss-btn is-ghost" disabled={busy} onClick={() => void set(false)}>Keep it off</button>
+            : null}
+          <input type="checkbox" className="sss-switch" checked={state.on} disabled={busy || !state.claude}
+            aria-label="What you write from spx counts as yours" onChange={(e) => void set(e.target.checked)} />
+        </div>
+        {error && <p className="sss-error" role="alert">{error}</p>}
+      </div>
+    </section>
+  );
+};
 
 const RealTerminals: React.FC = () => {
   const [state, setState] = useState<HostState | null>(null);

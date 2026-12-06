@@ -129,6 +129,8 @@ export interface SshCardNetwork {
   installed: boolean; running?: boolean; alias?: string; address?: string; network?: string;
   name?: string; peers?: SshHostDevice[];
 }
+/** Whether Claude Code here takes what the person writes from spx on their phone as their own request. */
+export interface PhoneTrustStatus { claude: boolean; on: boolean; keptOff: boolean }
 export interface SshHostStatus {
   server: { installed: boolean; running: boolean; automatic: boolean };
   rules: Array<{ name: string; remote: string; wide?: boolean }>;
@@ -1491,6 +1493,8 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   terminalHostPrepare?: (admin: boolean) => Promise<{ running: boolean; opens: boolean; admin: boolean; autoStart: boolean }>;
   sshDiscover?: () => Promise<SshDiscovery>;
   terminalHostAutoStart?: (on: boolean) => Promise<{ running: boolean; opens: boolean; admin: boolean; autoStart: boolean }>;
+  phoneTrustStatus?: () => Promise<PhoneTrustStatus>;
+  phoneTrustSet?: (on: boolean) => Promise<PhoneTrustStatus>;
   terminalSshUpload?: (id: string, computerId: string, keyFile: string, paths: string[]) => Promise<{ paths: string[] }>;
   terminalHasChild: (id: string) => Promise<boolean>;
   terminalRuntimeStates?: () => Promise<TerminalRuntimeSnapshot[]>;

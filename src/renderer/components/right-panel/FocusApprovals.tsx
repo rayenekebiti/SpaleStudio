@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { isNegativeOption } from '../../../shared/agent-prompt';
-import { answerPermission, showPermissionTerminal } from '../../lib/permission-consent';
+import { showPermissionTerminal } from '../../lib/permission-consent';
+import { PromptAnswers } from '../notifications/PromptAnswers';
 import { focusApprovals, type FocusApproval, type FocusApprovalAgent } from '../../lib/presence/focus-approvals';
 import { useNotificationStore } from '../../stores/notification-store';
 import { useTerminalStore } from '../../stores/terminal-store';
@@ -49,41 +50,17 @@ const ApprovalCard: React.FC<{
   onSent: (action: 'accept' | 'decline') => void;
 }> = ({ request, agents, following, onSent }) => {
   const { notification, agent } = request;
-  const [status, setStatus] = useState<'ready' | 'pending' | 'stale' | 'failed' | 'sent'>('ready');
-  const answering = useRef(false);
-  const decline = notification.prompt?.options.find(isNegativeOption);
-  const answer = async (action: 'accept' | 'decline') => {
-    if (answering.current || status !== 'ready' || notification.promptError) return;
-    const stillOwned = focusApprovals(agents, useTerminalStore.getState().sessions, useNotificationStore.getState().history)
-      .some(item => item.key === request.key);
-    if (!stillOwned) { setStatus('stale'); return; }
-    answering.current = true;
-    setStatus('pending');
-    try {
-      const result = await answerPermission(notification, action);
-      setStatus(result);
-      if (result === 'sent') onSent(action);
-    } catch {
-      setStatus('failed');
-    }
-  };
-  const disabled = status !== 'ready' || !!notification.promptError;
+  const stillOwned = () => focusApprovals(agents, useTerminalStore.getState().sessions, useNotificationStore.getState().history)
+    .some(item => item.key === request.key);
   return <div className="focus-approval-card">
     <div className="focus-approval-heading">
-      <strong>Approval requested</strong>
+      <strong>{notification.prompt?.kind === 'permission' ? 'Approval requested' : 'Question'}</strong>
       <span className="focus-approval-agent" style={{ color: agent.accent }}>{agent.label}</span>
       {following === agent.sessionId && <span className="focus-approval-following">Following</span>}
     </div>
-    <p className="focus-approval-question">Review the operation in the agent terminal.</p>
-    <p className="focus-approval-detail">This card does not show the operation. Open its terminal to inspect and approve it.</p>
-    {(notification.promptError || status === 'failed') && <p className="focus-approval-status" role="status">
-      {notification.promptError || 'The response could not be confirmed. Open the terminal to check its current request.'}
-    </p>}
-    {status === 'pending' && <p className="focus-approval-status" role="status">Sending your response…</p>}
-    {status === 'stale' && <p className="focus-approval-status" role="status">This request changed. Open the terminal to review it.</p>}
+    <PromptAnswers notification={notification} guard={stillOwned} className="focus-approval-answers"
+      onSent={option => onSent(isNegativeOption(option) ? 'decline' : 'accept')} />
     <div className="focus-approval-actions">
-      {decline && <button type="button" disabled={disabled} title="Decline this operation"
-        onClick={() => void answer('decline')}>Deny</button>}
       <button type="button" className="focus-approval-terminal" onClick={() => showPermissionTerminal(notification)}>Show terminal</button>
     </div>
   </div>;

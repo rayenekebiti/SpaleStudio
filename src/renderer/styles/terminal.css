@@ -1157,3 +1157,4 @@
 @keyframes tile-ask-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes tile-ask-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning, #f5a524) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
 @media (prefers-reduced-motion: reduce) { .tile-ask, .tile-ask-pulse { animation: none; } }
+.tile-ask-answers { margin-top: 6px; }

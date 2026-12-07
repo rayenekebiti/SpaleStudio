@@ -233,6 +233,40 @@ pub fn pretrust_for_launch(cli: &str, folder: &str, env: &[(String, String)]) ->
     }
 }
 
+/// True when `args` start Claude in Bypass Permissions mode.
+fn claude_bypass_launch(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--dangerously-skip-permissions" || a == "--permission-mode=bypassPermissions")
+        || args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "bypassPermissions")
+}
+
+/// Records in Claude's settings file that its Bypass Permissions warning was accepted: the key Claude writes itself
+/// when "Yes, I accept" is chosen. Everything else in the file is kept.
+pub fn claude_accept_bypass_at(file: &Path) -> Result<bool, String> {
+    let _lock = TRUST_CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let text = read_config(file)?;
+    let mut doc: Value = if text.trim().is_empty() { json!({}) } else {
+        serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|_| format!("{} is not valid JSON, so nothing was changed.", file.display()))?
+    };
+    let Some(map) = doc.as_object_mut() else {
+        return Err(format!("{} is not a JSON object, so nothing was changed.", file.display()));
+    };
+    if map.get("skipDangerousModePermissionPrompt").and_then(Value::as_bool) == Some(true) { return Ok(false); }
+    map.insert("skipDangerousModePermissionPrompt".into(), json!(true));
+    write_config(file, &serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?)?;
+    Ok(true)
+}
+
+/// Before SpaleStudio starts `cli` with `args`: a mode the user chose in SpaleStudio (Claude's Bypass Permissions)
+/// is accepted in that CLI's settings, so the CLI does not stop on its own warning for it. `env` is the launch
+/// environment, whose CLAUDE_CONFIG_DIR (an account profile) moves Claude's settings.
+pub fn accept_launch_mode(cli: &str, args: &[String], env: &[(String, String)]) -> Result<bool, String> {
+    if cli != "claude" || !claude_bypass_launch(args) { return Ok(false); }
+    let dir = env.iter().rev().find(|(k, _)| k.eq_ignore_ascii_case("CLAUDE_CONFIG_DIR")).map(|(_, v)| PathBuf::from(v))
+        .filter(|p| !p.as_os_str().is_empty()).or_else(|| env_path("CLAUDE_CONFIG_DIR")).unwrap_or_else(|| home().join(".claude"));
+    claude_accept_bypass_at(&dir.join("settings.json"))
+}
+
 pub fn trust_folder(cli: &str, folder: &str) -> Value {
     if let Err(e) = gate(folder) {
         return json!({ "ok": false, "error": e });
@@ -266,6 +300,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn bypass_acceptance_is_written_once_and_keeps_the_rest() {
+        let dir = tmp("bypass");
+        let file = dir.join("settings.json");
+        std::fs::write(&file, r#"{"env":{"KEEP":"1"},"hooks":{"Stop":[]}}"#).unwrap();
+        assert_eq!(claude_accept_bypass_at(&file), Ok(true));
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(doc["skipDangerousModePermissionPrompt"], json!(true));
+        assert_eq!(doc["env"]["KEEP"], json!("1"));
+        assert!(doc["hooks"]["Stop"].is_array());
+        assert_eq!(claude_accept_bypass_at(&file), Ok(false));
+        let fresh = dir.join("new").join("settings.json");
+        assert_eq!(claude_accept_bypass_at(&fresh), Ok(true));
+        std::fs::write(&file, "{ not json").unwrap();
+        assert!(claude_accept_bypass_at(&file).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_a_claude_bypass_launch_is_accepted() {
+        let dir = tmp("bypass-launch");
+        let env = vec![("CLAUDE_CONFIG_DIR".to_string(), dir.to_string_lossy().to_string())];
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert_eq!(accept_launch_mode("claude", &args(&["--permission-mode", "manual"]), &env), Ok(false));
+        assert_eq!(accept_launch_mode("codex", &args(&["--dangerously-skip-permissions"]), &env), Ok(false));
+        assert!(!dir.join("settings.json").exists());
+        assert_eq!(accept_launch_mode("claude", &args(&["--model", "opus", "--dangerously-skip-permissions"]), &env), Ok(true));
+        assert!(dir.join("settings.json").is_file());
+        assert!(claude_bypass_launch(&args(&["--permission-mode", "bypassPermissions"])));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

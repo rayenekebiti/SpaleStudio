@@ -1,5 +1,4 @@
-import { isNegativeOption, type AgentPrompt } from '../../../shared/agent-prompt';
-import { toolPermissionSummary, isPermissionPolicyPrompt } from '../../lib/swarm/permission-policy';
+import { toolPermissionSummary } from '../../lib/swarm/permission-policy';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSwarmStore } from '../../stores/swarm-store';
@@ -10,14 +9,6 @@ import { useTerminalStore } from '../../stores/terminal-store';
 import { validChoiceAnswer, type ChoiceAnswer, type PendingChoice } from '../../lib/swarm/choice-requests';
 import type { SwarmRecord } from '../../lib/swarm/types';
 import { useOwnerDocument } from '../../lib/owner-document';
-
-function permissionOptionLabel(prompt: AgentPrompt, index: number): string | null {
-  if (prompt.kind !== 'permission') return prompt.options[index]?.label ?? null;
-  const option = prompt.options[index];
-  if (!option) return null;
-  if (isNegativeOption(option)) return 'Deny this operation';
-  return null;
-}
 
 const styles = `
 .swchoice-veil { position:fixed; inset:0; z-index:var(--z-modal,1000); display:grid; place-items:center; background:color-mix(in srgb,var(--bg-primary) 80%,transparent); }
@@ -76,7 +67,6 @@ const PtyChoiceCard: React.FC<{ notification: PermissionNotification; label: str
   }, []);
   const send = async () => {
     if (pending || selected === null || error || notification.promptError) return;
-    if (prompt.kind === 'permission' && !isNegativeOption(prompt.options[selected])) return;
     setPending(true);
     const result = await answerPromptOption(notification, selected);
     setPending(false);
@@ -108,10 +98,10 @@ const PtyChoiceCard: React.FC<{ notification: PermissionNotification; label: str
   return createPortal(<div className="swchoice-veil"><style>{styles}</style>
     <div ref={card} className="swchoice-card" role="dialog" aria-modal="true" aria-labelledby={`pty-${notification.id}`} tabIndex={-1} onKeyDown={onKey}>
       <h2 id={`pty-${notification.id}`}>{label}: {prompt.kind === 'permission' ? 'permission request' : 'choose an option'}</h2>
-      {prompt.kind === 'permission' ? <p>{isPermissionPolicyPrompt(prompt.question) ? 'The CLI is asking to change its permissions or trust a folder. This can affect future operations.' : 'Open the terminal to inspect and approve the operation. This summary does not show its command.'}</p> : prompt.detail && <pre>{prompt.detail}</pre>}
-      <fieldset><legend>{prompt.kind === 'permission' ? 'Choose a permission' : prompt.question}</legend>
+      {prompt.detail && <pre>{prompt.detail.split(' · ').join('\n')}</pre>}
+      <fieldset><legend>{prompt.question}</legend>
         {prompt.options.map((o, i) => <button type="button" key={i} className="swchoice-option" data-option-index={i} aria-pressed={selected === i}
-          disabled={pending || !!error || !!notification.promptError || !permissionOptionLabel(prompt, i)} onClick={() => setSelected(i)}><span>{i + 1}</span><span>{permissionOptionLabel(prompt, i) ?? 'Review this option in the terminal'}</span></button>)}
+          disabled={pending || !!error || !!notification.promptError} onClick={() => setSelected(i)}><span>{i + 1}</span><span>{o.label}</span></button>)}
       </fieldset>
       {(error || notification.promptError) && <p role="alert">{error || notification.promptError}</p>}
       <div className="swchoice-actions">
@@ -123,6 +113,12 @@ const PtyChoiceCard: React.FC<{ notification: PermissionNotification; label: str
     </div>
   </div>, ownerDocument.body);
 };
+
+const PERMISSION_ANSWERS: Array<{ action: ChoiceAnswer['action']; label: string }> = [
+  { action: 'allow', label: 'Allow once' },
+  { action: 'allow-session', label: 'Allow for this session' },
+  { action: 'deny', label: 'Deny this operation' },
+];
 
 const HookChoiceCard: React.FC<{ request: PendingChoice }> = ({ request }) => {
   const ownerDocument = useOwnerDocument();
@@ -139,7 +135,6 @@ const HookChoiceCard: React.FC<{ request: PendingChoice }> = ({ request }) => {
   const answer: ChoiceAnswer = request.kind === 'question' ? { action: 'answer', answers } : { action: permission ?? 'answer' };
   const send = async (response: ChoiceAnswer) => {
     if (pending) return;
-    if (request.kind === 'permission' && response.action !== 'deny' && response.action !== 'dismiss') return;
     setPending(true); setError('');
     try { await swarmController.answerChoice(request.workspaceId, request.id, response); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -179,11 +174,11 @@ const HookChoiceCard: React.FC<{ request: PendingChoice }> = ({ request }) => {
       <h2 id={`choice-${request.id}`}>{request.agent}: {request.kind === 'question' ? 'question' : 'permission request'}</h2>
       {request.kind === 'permission' ? <>
         <p><strong>{toolPermissionSummary(request.tool).title}</strong></p><p>{toolPermissionSummary(request.tool).description}</p>
-        <p>Open the terminal to inspect and approve this operation. This summary does not show its command.</p>
-        <fieldset><legend>Or decline this operation</legend>
-          {(['deny'] as const).map((action, i) => <button type="button" className="swchoice-option" key={action}
+        {request.detail && <pre>{request.detail}</pre>}
+        <fieldset><legend>Allow this operation?</legend>
+          {PERMISSION_ANSWERS.map(({ action, label }, i) => <button type="button" className="swchoice-option" key={action}
             disabled={pending} aria-pressed={permission === action} onClick={() => setPermission(action)}>
-            <span>{i + 1}</span><span>Deny this operation</span>
+            <span>{i + 1}</span><span>{label}</span>
           </button>)}
         </fieldset>
       </> : request.questions.map((q, i) => <fieldset key={i}>

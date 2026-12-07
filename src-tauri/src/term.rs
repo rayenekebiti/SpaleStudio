@@ -630,6 +630,11 @@ impl Terminals {
             let provider = str_of("resourceProvider").or_else(|| cli_id.clone()).unwrap_or_default();
             let args = launch.as_ref().map(|(_, args)| args.as_slice()).unwrap_or(&shell_args);
             crate::launch_config::require_launch(&provider, std::path::Path::new(&cwd), &extra_env, args)?;
+            if launch.is_some() {
+                if let Err(e) = crate::clitrust::accept_launch_mode(&provider, args, &extra_env) {
+                    eprintln!("[term] could not accept the launch mode for {provider}: {e}");
+                }
+            }
             if launch.is_some() && opts.get("autoConfirmTrust").and_then(|v| v.as_bool()) == Some(true) && !cwd.is_empty() {
                 if let Err(e) = crate::clitrust::pretrust_for_launch(&provider, &cwd, &extra_env) {
                     eprintln!("[term] could not pre-trust {cwd} for {provider}: {e}");

@@ -24,17 +24,17 @@ async function shot(name){await delay(250);const r=await client.call('Page.captu
  const portFile=path.join(profile,'DevToolsActivePort');for(let n=0;n<150&&!fs.existsSync(portFile);n++)await delay(100);
  const debugPort=fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0];client=await connect((await(await fetch('http://127.0.0.1:'+debugPort+'/json')).json()).find(t=>t.type==='page'));
  await client.call('Runtime.enable');await client.call('Page.enable');await client.call('Page.navigate',{url:'http://127.0.0.1:'+port+'/__consent.html'});await until('window.f?.ready && !!document.querySelector(".permission-consent")');
- await check('notification cannot approve a hidden operation','!document.querySelector(".permission-consent-accept")&&!document.body.innerText.includes("SECRET_CODE")&&!document.body.innerText.includes("API_KEY_PRIVATE")');
+ await check('notification shows what it wants to run and offers every answer','document.querySelectorAll(".prompt-answer").length===3&&document.body.innerText.includes("SECRET_CODE")&&document.querySelector(".prompt-answer--yes")?.textContent.includes("Allow once")');
  await click('.permission-consent-open');await check('notification opens only its own terminal','f.shown.length===1&&f.shown[0]==="terminal"&&f.answers.length===0');
- await click('.permission-consent-actions button');await check('notification may decline explicitly','f.answers.length===1&&f.answers[0].action==="decline"');
+ await click('.prompt-answer');await check('notification can approve from the GUI','f.answers.length===1&&f.answers[0].index===0');
  await client.eval('f.mode="pty";f.render()');await until('!!document.querySelector(".swchoice-card")');
- await check('PTY summary disables hidden one-time and persistent grants','document.querySelectorAll(".swchoice-option:not(:disabled)").length===1&&document.querySelector(".swchoice-option:not(:disabled)").innerText.includes("Deny")&&!document.body.innerText.includes("SECRET_CODE")');
+ await check('PTY dialog shows the operation and offers every option','document.querySelectorAll(".swchoice-option:not(:disabled)").length===3&&document.body.innerText.includes("SECRET_CODE")');
  await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'1',code:'Digit1',windowsVirtualKeyCode:49});await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
- await check('opening and keyboard shortcuts cannot grant hidden operations','f.answers.length===1');
- await click('.swchoice-option:not(:disabled)');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('PTY summary sends only the chosen denial','f.answers.length===2&&f.answers[1].index===2');
- await client.eval('f.choices=[{id:"hook",workspaceId:"scope",sessionId:"terminal",agentId:"agent",nonce:"nonce",agent:"Builder",kind:"permission",tool:"Bash",input:{command:"SECRET_CODE API_KEY_PRIVATE"},questions:[],expiresAt:Date.now()+60000}];f.render()');await until('!!document.querySelector(".swchoice-option")');
- await check('hook summary offers denial or terminal review with no hidden grants','document.querySelectorAll(".swchoice-option").length===1&&document.querySelector(".swchoice-option").textContent.includes("Deny")&&!document.body.innerText.includes("SECRET_CODE")&&!document.body.innerText.includes("API_KEY_PRIVATE")');
- await click('.swchoice-option');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('hook sends only an explicit denial','f.answers.length===3&&f.answers[2].action==="deny"');
+ await check('a number key only selects; nothing is sent before Send choice','f.answers.length===1&&document.querySelector(".swchoice-option[aria-pressed=true]")?.dataset.optionIndex==="0"');
+ await click('.swchoice-option:not(:disabled)');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('PTY dialog can approve the chosen option','f.answers.length===2&&f.answers[1].index===0');
+ await client.eval('f.choices=[{id:"hook",workspaceId:"scope",sessionId:"terminal",agentId:"agent",nonce:"nonce",agent:"Builder",kind:"permission",tool:"Bash",detail:"SECRET_CODE API_KEY_PRIVATE",questions:[],expiresAt:Date.now()+60000}];f.render()');await until('!!document.querySelector(".swchoice-option")');
+ await check('hook request shows the operation and offers allow once, for the session, or deny','[...document.querySelectorAll(".swchoice-option")].map(b=>b.textContent).join("|")==="1Allow once|2Allow for this session|3Deny this operation"&&document.body.innerText.includes("SECRET_CODE")');
+ await click('.swchoice-option');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Send choice").click()');await check('hook can allow once from the GUI','f.answers.length===3&&f.answers[2].action==="allow"');
  await client.eval('f.render()');await client.eval('[...document.querySelectorAll(".swchoice-actions button")].find(b=>b.textContent==="Open terminal").click()');await check('hook terminal review dismisses the summary without granting','f.answers.at(-1).action==="dismiss"&&f.shown.at(-1)==="terminal"');
 
  await client.eval('f.choices=[];f.notice.prompt=f.parse("Would you like to run the following command?","codex");f.render()');
@@ -44,7 +44,7 @@ async function shot(name){await delay(250);const r=await client.call('Page.captu
  await until('document.querySelectorAll(".swchoice-option").length===3');
  await check('real wrapped menu renders complete choices with an accurate title','document.querySelector("h2").textContent==="Builder: permission request"&&document.querySelectorAll(".swchoice-option").length===3');
  await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'1',code:'Digit1',windowsVirtualKeyCode:49});
- await check('number one never selects the third denial option','!document.querySelector(".swchoice-option[aria-pressed=true]")');
+ await check('number one selects the first option without sending','document.querySelector(".swchoice-option[aria-pressed=true]")?.dataset.optionIndex==="0"&&f.answers.length===4');
  await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'3',code:'Digit3',windowsVirtualKeyCode:51});
  await check('number three selects the displayed third option without submitting','document.querySelector(".swchoice-option[aria-pressed=true]").dataset.optionIndex==="2"&&f.answers.length===4');
  await client.call('Emulation.setDeviceMetricsOverride',{width:360,height:640,deviceScaleFactor:1,mobile:false});await shot('wrapped-choice-narrow');

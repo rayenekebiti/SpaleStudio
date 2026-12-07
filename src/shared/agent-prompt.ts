@@ -70,11 +70,16 @@ export function parseAgentPrompt(text: string): AgentPrompt | null {
         if (!question) { question = line; questionAt = i; }
       }
 
-      const detail = lines
+      let detail = lines
         .slice(Math.max(0, questionAt - 5), questionAt)
         .filter(Boolean)
         .slice(-3)
         .join(' · ');
+      // Claude's warning before Bypass Permissions mode wraps over many lines; ask it as one question.
+      if (lines.slice(Math.max(0, start - 14), start).some((line) => /Bypass Permissions mode/i.test(line))) {
+        question = 'Run in Bypass Permissions mode? The agent will then run commands without asking first.';
+        detail = '';
+      }
 
       const affirmative = options.some((o) => AFFIRMATIVE_RE.test(o.label));
       const negative = options.some((o) => NEGATIVE_RE.test(o.label));
@@ -200,7 +205,7 @@ function parseCollapsedSelector(raw: string): AgentPrompt | null {
   }));
   const question = found.some((f) => f.w === CONSENT_TRUST)
     ? 'Is this a project you created or one you trust?'
-    : 'By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.';
+    : 'Run in Bypass Permissions mode? The agent will then run commands without asking first.';
   const affirmative = options.some((o) => AFFIRMATIVE_RE.test(o.label));
   const negative = options.some((o) => NEGATIVE_RE.test(o.label));
   return { kind: affirmative && negative ? 'permission' : 'choice', question, options };

@@ -39,8 +39,6 @@
   "({0} {1} attached)": "（已附加 {0} {1}）",
   "), so it starts on a new one; the earlier archives stay under the old key": "），因此将从新的开始；之前的存档仍保留在旧密钥下",
   "{0} asks": "{0} 在询问",
-  "{0} stops in {1} and this conversation ends. {2} starts in the same tile and folder.": "{0} 将在 {1} 中停止，此对话结束。{2} 会在同一个窗格和文件夹中启动。",
-  "{0} stops in {1} on the other computer and this conversation ends. {2} starts there in the same tile.": "{0} 将在另一台电脑上的 {1} 中停止，此对话结束。{2} 会在同一个窗格中在那里启动。",
   "* {0}{1} — SpaleStudio": "* {0}{1} — SpaleStudio",
   "**Agent added to swarm: {0}**\nRole: {1}. {2}": "**智能体已加入蜂群：{0}**\n角色：{1}。{2}",
   "**{0} is back** after its CLI exited.": "**{0} 在其 CLI 退出后已回来**。",
@@ -8989,13 +8987,17 @@
   "Agent CLI": "智能体 CLI",
   "Filter {0} models": "筛选 {0} 的模型",
   "{0}, default model": "{0}，默认模型",
-  "Starts the choice on {0}, in this tile.": "在 {0} 上、在此窗格中启动所选项。",
-  "Starts the choice here, in the same folder.": "在此处、同一文件夹中启动所选项。",
   "Running in this tile": "正在此窗格中运行",
   "Take {0} off this list": "从列表中移除 {0}",
   "Remove {0} · {1}": "移除 {0} · {1}",
   "Add shortcut": "添加快捷方式",
   "Answers": "回答",
-  "Allow this operation?": "允许此操作吗？"
+  "Allow this operation?": "允许此操作吗？",
+  "Agent changed: {0}": "已切换智能体：{0}",
+  "{0} is still working in {1}. Switching stops that task; {2} carries on with this conversation.": "{0} 仍在 {1} 中工作。切换会停止该任务；{2} 将继续此对话。",
+  "The choice carries on with this conversation on {0}, in this tile.": "所选项将在 {0} 上、在此窗格中继续此对话。",
+  "The choice carries on with this conversation, here in the same folder.": "所选项将在此处、同一文件夹中继续此对话。",
+  "{0} carries on with this conversation": "{0} 将继续此对话",
+  "Continued from {0}": "接续自 {0}"
  }
 }

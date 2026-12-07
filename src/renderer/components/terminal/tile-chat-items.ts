@@ -1,4 +1,5 @@
 import type { ChatItem } from '../../../shared/chat-types';
+import { parseHandoff } from './tile-handoff-format';
 
 
 export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string };
@@ -129,7 +130,35 @@ function switchLabel(from: ModelInUse, to: ModelInUse): string | null {
   return `${side(from)} → ${side(to)}`;
 }
 
-export function tileChatItems(messages: readonly HistoryMessage[], cwd?: string): ChatItem[] {
+/** What a tile shows above its conversation after its CLI was switched: what was said before, and with which agent. */
+export interface EarlierConversation { from: string; to?: string; messages: readonly HistoryMessage[] }
+export interface TileChatOptions {
+  /** The agent this conversation is with, for the divider after a handoff. */
+  agent?: string;
+  /** The earlier conversation, when the tile still has it. A handoff in the first message is then only stripped. */
+  earlier?: EarlierConversation;
+}
+
+export const EARLIER_ID = 'earlier:';
+const agentDivider = (from: string, to: string | undefined, id: string): ChatItem =>
+  ({ id, kind: 'note', detail: 'agent-switch', text: to ? `${from} → ${to}` : `Continued from ${from}`, createdAt: 0, seq: 0, streaming: false });
+const earlierItems = (messages: readonly HistoryMessage[], cwd: string | undefined, prefix: string): ChatItem[] =>
+  buildItems(messages, cwd, null).map(item => ({ ...item, id: `${prefix}${item.id}` }));
+
+/**
+ * The chat rows for a tile's conversation. A first message that carries a handoff from another CLI shows as the
+ * conversation it carried, a divider and then what the user wrote.
+ */
+export function tileChatItems(messages: readonly HistoryMessage[], cwd?: string, options: TileChatOptions = {}): ChatItem[] {
+  const { earlier, agent } = options;
+  const shown = earlier?.messages.length
+    ? [...earlierItems(earlier.messages, cwd, EARLIER_ID), agentDivider(earlier.from, earlier.to ?? agent, `${EARLIER_ID}divider`),
+      ...buildItems(messages, cwd, 'strip', agent)]
+    : buildItems(messages, cwd, 'expand', agent);
+  return shown.some(item => item.id.startsWith(EARLIER_ID)) ? shown.map((item, seq) => ({ ...item, seq })) : shown;
+}
+
+function buildItems(messages: readonly HistoryMessage[], cwd: string | undefined, handoffs: 'expand' | 'strip' | null, agent?: string): ChatItem[] {
   const items: ChatItem[] = [];
   const calls = new Map<string, ChatItem>();
   let openTool: ChatItem | null = null;
@@ -148,8 +177,14 @@ export function tileChatItems(messages: readonly HistoryMessage[], cwd?: string)
     if (message.role === 'user') {
       if (injectedOnly(message.text) || SETTING_COMMAND.test(message.text.trim())) return;
       if (/^\[Request interrupted/.test(message.text)) { items.push({ ...base, kind: 'note', text: 'Stopped.' }); openTool = null; turnStart = null; return; }
+      const handoff = handoffs ? parseHandoff(message.text) : null;
+      if (handoff && handoffs === 'expand' && handoff.earlier.length) {
+        const prefix = `${EARLIER_ID}${message.id}:`;
+        items.push(...earlierItems(handoff.earlier.map((record, at) => ({ id: String(at), role: record.role, text: record.text })), cwd, prefix),
+          agentDivider(handoff.from, agent, `${prefix}divider`));
+      }
       if (turnStart === null) turnStart = items.length;
-      items.push({ ...base, kind: 'user', text: message.text.trim() });
+      items.push({ ...base, kind: 'user', text: (handoff ? handoff.message : message.text).trim() });
       openTool = null;
       return;
     }

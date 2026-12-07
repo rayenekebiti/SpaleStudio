@@ -115,7 +115,7 @@ const AgentMenu: React.FC<{ anchor: React.RefObject<HTMLButtonElement | null>; p
   return <Popover anchorRef={anchor} gap={6} className="asg-menu agent-menu" role="dialog" aria-label={where ? `Agents on ${where}` : 'Agent in this tile'} onClose={onClose}>
     <div className="asg-menu-head">
       <span className="asg-menu-title">{where ? `Agents on ${where}` : 'Agent in this tile'}</span>
-      <span className="asg-menu-detail">{where ? `Starts the choice on ${where}, in this tile.` : 'Starts the choice here, in the same folder.'}</span>
+      <span className="asg-menu-detail">{where ? `The choice carries on with this conversation on ${where}, in this tile.` : 'The choice carries on with this conversation, here in the same folder.'}</span>
     </div>
     <div className="asg-menu-rows">
       {groups.map(group => {

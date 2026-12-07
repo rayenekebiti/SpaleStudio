@@ -1,3 +1,5 @@
+import { withoutHandoff } from '../components/terminal/tile-handoff-format';
+
 export interface ReportedMessage { id: string; role: 'user' | 'assistant'; text: string; at: number }
 
 const NONE: readonly ReportedMessage[] = [];
@@ -13,7 +15,7 @@ const emit = () => { for (const listener of [...listeners]) listener(); };
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
 function add(key: string, role: ReportedMessage['role'], text: string, at: number): boolean {
-  const said = text.trim();
+  const said = (role === 'user' ? withoutHandoff(text) : text).trim();
   if (!said) return false;
   const log = logs.get(key) ?? NONE;
   const last = log[log.length - 1];

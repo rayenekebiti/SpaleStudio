@@ -5,7 +5,8 @@ import type { ChatPendingSend } from '../../stores/chat-store';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { terminalArchiveId } from '../../lib/terminal-io';
 import { seedTileConversation, settingPrompt, subscribeTileConversations, tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
-import { modelInUse, tileChatItems, type HistoryMessage } from './tile-chat-items';
+import { EARLIER_ID, modelInUse, tileChatItems, type HistoryMessage } from './tile-chat-items';
+import { READS_HISTORY, useTileHandoff } from './tile-handoff';
 import { TileModelChips, useTileModel } from './tile-model';
 import { ChatTranscript } from '../chat/ChatTranscript';
 import { ChatComposer } from './chat-composer';
@@ -27,7 +28,6 @@ import './agent-session-gui.css';
 import '../chat/chat-pane.css';
 
 
-const READS_HISTORY = new Set(['claude', 'codex', 'opencode']);
 const UNREADABLE = /not supported|unsupported|unknown provider|no reader/i;
 const turnedDown = new Set<string>();
 const KEEP_MESSAGES = 600;
@@ -191,11 +191,18 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
     if (synced.current) void refresh(); else startFirstSync();
   }, [visible, refresh, startFirstSync, stopFirstSync]);
 
-  const said = useMemo<HistoryMessage[]>(() => (reported ? reports.map((message) => ({ id: message.id, role: message.role, text: message.text })) : messages), [reported, reports, messages]);
-  const items = useMemo(() => tileChatItems(said, session.cwd), [said, session.cwd]);
+  const handoff = useTileHandoff(session.id);
+  const said = useMemo<HistoryMessage[]>(() => {
+    if (!reported) return messages;
+    const cut = handoff?.splitAfter ? reports.findIndex(message => message.id === handoff.splitAfter) : -1;
+    return reports.slice(cut + 1).map((message) => ({ id: message.id, role: message.role, text: message.text }));
+  }, [reported, reports, messages, handoff?.splitAfter]);
+  const items = useMemo(() => tileChatItems(said, session.cwd, {
+    agent: providerName, ...(handoff ? { earlier: { from: handoff.from, to: handoff.to, messages: handoff.earlier } } : {}),
+  }), [said, session.cwd, providerName, handoff]);
   useEffect(() => {
     if (!pending) return;
-    const arrived = items.some(item => item.kind === 'user' && item.text === pending.text.trim());
+    const arrived = items.some(item => item.kind === 'user' && !item.id.startsWith(EARLIER_ID) && item.text === pending.text.trim());
     if (arrived || Date.now() - pending.at > 60_000) setPending(null);
   }, [items, pending]);
   const pendingRow = useMemo<ChatPendingSend | undefined>(() => pending ? {

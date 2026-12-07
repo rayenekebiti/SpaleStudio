@@ -45,7 +45,7 @@ export const TileThreadView: React.FC<TileThreadViewProps> = ({ provider, provid
     })();
     return () => { cancelled = true; };
   }, [provider, id, attempt]);
-  const items = useMemo(() => tileChatItems(messages ?? [], cwd), [messages, cwd]);
+  const items = useMemo(() => tileChatItems(messages ?? [], cwd, { agent: providerName }), [messages, cwd, providerName]);
 
   return (
     <div className="cth-view" role="region" aria-label={`Earlier conversation: ${title}`}>

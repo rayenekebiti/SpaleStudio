@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { describeTool, injectedOnly, modelInUse, modelLabel, tileChatItems, type HistoryMessage } from '../src/renderer/components/terminal/tile-chat-items';
+import { describeTool, EARLIER_ID, injectedOnly, modelInUse, modelLabel, tileChatItems, type HistoryMessage } from '../src/renderer/components/terminal/tile-chat-items';
+import { MESSAGE_BYTES, parseHandoff, withHandoff, withoutHandoff, type HandoffRecord } from '../src/renderer/components/terminal/tile-handoff-format';
+import { markTileHandoffSent, startTileHandoff, tileHandoff, tileHandoffWire, tileTranscript } from '../src/renderer/components/terminal/tile-handoff';
 import { observeTileConversationHook, observeTileTurnHook, settingPrompt, tileTurnRunning, TURN_QUIET_MS } from '../src/renderer/lib/tile-conversation';
 
 const say = (id: string, role: HistoryMessage['role'], text: string, extra: Partial<HistoryMessage> = {}): HistoryMessage => ({ id, role, text, ...extra });
@@ -156,6 +158,73 @@ const groups: string[] = [];
   assert.equal(settingPrompt({ prompt: '/models are great' }), false);
   assert.equal(settingPrompt({ prompt: 'use /model later' }), false);
   groups.push('A model or effort change shows once, as a divider before the turn that used it; /model and /effort sent from the chat are not turns');
+}
+
+{
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const earlier: HandoffRecord[] = [
+    { role: 'user', text: 'Keep the public API stable' },
+    { role: 'assistant', text: 'Understood.' },
+    { role: 'user', text: 'Now fix the failing test' },
+    { role: 'assistant', text: 'Fixed: the mock returned \u0085 a stale value.' },
+  ];
+  const wire = withHandoff('Run the whole suite', 'Claude · Opus 5.5', earlier);
+  assert.ok(wire.startsWith('Run the whole suite\n\n[You take over this conversation from Claude · Opus 5.5. '), 'the user\'s words come first, so every title taken from a first message stays theirs');
+  assert.ok(!/[\u007f-\u009f]/.test(wire), 'nothing the GUI send path refuses as a terminal control');
+  const parsed = parseHandoff(wire)!;
+  assert.equal(parsed.message, 'Run the whole suite');
+  assert.equal(parsed.from, 'Claude · Opus 5.5');
+  assert.deepEqual(parsed.earlier.map(record => record.text), ['Keep the public API stable', 'Understood.', 'Now fix the failing test', 'Fixed: the mock returned  a stale value.']);
+  assert.equal(withoutHandoff(wire.replace(/\n/g, '\r\n') + '\n'), 'Run the whole suite', 'a CLI that saves CRLF or a trailing newline still gives back the user\'s words');
+  assert.equal(parseHandoff('Run [End of the earlier conversation]'), null, 'any other message is left as it is');
+  assert.equal(withHandoff('hi', 'Claude', []), 'hi', 'nothing earlier, nothing added');
+
+  const long = Array.from({ length: 200 }, (_, at): HandoffRecord => ({ role: at % 2 ? 'assistant' : 'user', text: `message ${at} ` + '世界"\\'.repeat(900) }));
+  for (const text of ['go on', 'x'.repeat(9000)]) {
+    const sent = withHandoff(text, 'Codex', long);
+    assert.ok(bytes(sent) <= MESSAGE_BYTES, 'one GUI message holds it all');
+    const kept = parseHandoff(sent)!.earlier;
+    assert.ok(kept.length >= 2 && kept[0].text.startsWith('message 0 ') && kept.at(-1)!.text.startsWith('message 199 '), 'the first message and the latest ones');
+    assert.ok(kept.every(record => record.excerpt), 'cut messages say so');
+  }
+  assert.equal(withHandoff('y'.repeat(15_500), 'Codex', long), 'y'.repeat(15_500), 'a message that leaves no room goes alone');
+  assert.equal(parseHandoff(withHandoff('q', 'A] [B\nC', earlier))!.from, 'A B C', 'a label cannot end the header early');
+
+  const items = tileChatItems([say('1:0', 'user', wire), say('2:0', 'assistant', 'All 40 pass.')], undefined, { agent: 'Codex' });
+  assert.deepEqual(items.map(item => [item.kind, item.text]), [
+    ['user', 'Keep the public API stable'], ['assistant', 'Understood.'], ['user', 'Now fix the failing test'], ['assistant', 'Fixed: the mock returned  a stale value.'],
+    ['note', 'Claude · Opus 5.5 → Codex'], ['user', 'Run the whole suite'], ['assistant', 'All 40 pass.'],
+  ], 'a conversation a CLI took over shows what it carried, a divider, then the rest');
+  assert.equal(items[4].detail, 'agent-switch');
+  assert.ok(items.slice(0, 5).every(item => item.id.startsWith(EARLIER_ID)) && new Set(items.map(item => item.id)).size === items.length, 'its rows have their own ids');
+  assert.deepEqual(items.map(item => item.seq), items.map((_, at) => at));
+
+  const kept = tileChatItems([say('1:0', 'user', wire), say('2:0', 'assistant', 'All 40 pass.')], undefined, {
+    agent: 'Codex', earlier: { from: 'Claude', to: 'Codex · GPT-5.5', messages: [say('1:0', 'user', 'Keep the public API stable'), say('2:0', 'tool', 'Tool: Bash\n{"command":"npm test"}', { callId: 'c1' }), say('3:0', 'assistant', 'Understood.')] },
+  });
+  assert.deepEqual(kept.map(item => [item.kind, item.title ?? item.text]), [
+    ['user', 'Keep the public API stable'], ['command', 'npm test'], ['assistant', 'Understood.'], ['note', 'Claude → Codex · GPT-5.5'], ['user', 'Run the whole suite'], ['assistant', 'All 40 pass.'],
+  ], 'while the tile still has the earlier conversation it shows it whole, and the first message only as written');
+  assert.equal(tileChatItems([say('1:0', 'user', 'plain')], undefined, { agent: 'Codex' })[0].seq, 0);
+
+  startTileHandoff('tile-b', { from: 'Claude', to: 'Codex', earlier: [say('a', 'user', 'Keep the public API stable'), say('b', 'user', '/model opus'), say('c', 'assistant', 'Understood.')] }, 'tile-a');
+  assert.equal(tileHandoffWire('tile-b', '/model gpt-5.5'), '/model gpt-5.5', 'a command goes alone');
+  assert.equal(tileHandoffWire('tile-b', '!git status'), '!git status');
+  const first = tileHandoffWire('tile-b', 'Continue');
+  assert.deepEqual(parseHandoff(first)!.earlier.map(record => record.text), ['Keep the public API stable', 'Understood.'], 'the first message carries what was said, not the setting commands');
+  assert.equal(tileHandoffWire('tile-b', 'Continue'), first, 'a retry sends the same words');
+  const chained = tileTranscript('tile-b', [say('1:0', 'user', first), say('2:0', 'assistant', 'On it.')]);
+  assert.deepEqual(chained.map(message => message.text), ['Keep the public API stable', '/model opus', 'Understood.', 'Continue', 'On it.'], 'a second switch hands on the whole conversation, once');
+  markTileHandoffSent('tile-b');
+  assert.equal(tileHandoffWire('tile-b', 'Next'), 'Next', 'only the first message carries it');
+  assert.equal(tileHandoff('tile-a'), undefined, 'the tile it replaced has none');
+  const restarted = tileTranscript('tile-c', [say('1:0', 'user', first), say('2:0', 'assistant', 'On it.')]);
+  assert.deepEqual(restarted.map(message => message.text), ['Keep the public API stable', 'Understood.', 'Continue', 'On it.'], 'after a restart the first message gives back what it carried');
+  assert.equal(new Set(restarted.map(message => message.id)).size, restarted.length);
+  startTileHandoff('ssh-tile', { from: 'Claude', to: 'Codex', earlier: [say('r1', 'user', 'old')], splitAfter: 'r2' });
+  assert.deepEqual(tileTranscript('ssh-tile', [say('r1', 'user', 'old'), say('r2', 'assistant', 'old answer'), say('r3', 'user', 'new')]).map(message => message.text), ['old', 'new'],
+    'a tile that kept its terminal hands on only what came after the last switch');
+  groups.push('A switch to another CLI carries the conversation in the first message, within one GUI message, and the tile shows it once, with a divider');
 }
 
 console.log(`PASS ${groups.length} tile chat groups:\n- ${groups.join('\n- ')}`);

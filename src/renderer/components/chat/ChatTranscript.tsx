@@ -209,6 +209,7 @@ const ItemRow: React.FC<{ item: ChatItem; threadId?: string; retryText?: string;
     case 'error': return <div className="chat-error-row" role="alert"><CircleAlert size={14} aria-hidden="true" /><span>{item.text || item.title || 'The agent reported an error.'}</span></div>;
     case 'note':
       if (item.detail === 'switch') return <div className="chat-switch-row" role="separator" aria-label={`Model changed: ${item.text}`}><span>{item.text}</span></div>;
+      if (item.detail === 'agent-switch') return <div className="chat-switch-row" role="separator" aria-label={`Agent changed: ${item.text}`}><span>{item.text}</span></div>;
       return CLIENT_NOTICE.test(item.text ?? '') ? null : <p className="chat-note-row">{item.text || item.title}</p>;
     default: return null;
   }

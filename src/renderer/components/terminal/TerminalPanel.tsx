@@ -68,7 +68,10 @@ import { followTerminalTail, showTerminalTail, tailMouseReport, terminalAtTail }
 import { PTY_HOST } from '../../lib/pty-host';
 import { writeTerminal } from '../../lib/terminal-input';
 import { isRightButtonReport } from '../../lib/terminal-mouse';
-import { watchTileConversations } from '../../lib/tile-conversation';
+import { tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
+import { reportedMessages } from '../../lib/tile-reports';
+import type { HistoryMessage } from './tile-chat-items';
+import { agentWithModel, markTileHandoffSent, readTileConversation, startTileHandoff, tileHandoffWire, tileTranscript } from './tile-handoff';
 import { terminalRemote } from '../../stores/terminal-remote-store';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { pasteOverSsh } from '../../lib/ssh-upload';
@@ -1838,16 +1841,17 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   }, [liveSession.cwd, liveSession.name, liveSession.type, session.id, flashStatus]);
 
   const switchCli = useCallback(async (choice: AgentChoice) => {
-    const remote = !!liveSession.ssh?.computer && !!useSshLaunchStore.getState().cliBySession[session.id];
-    const from = getAgentCli((remote ? useSshLaunchStore.getState().cliBySession[session.id] : liveSession.cliId) ?? undefined)?.name ?? 'The agent';
+    const sshCli = useSshLaunchStore.getState().cliBySession[session.id];
+    const remote = !!liveSession.ssh?.computer && !!sshCli;
+    const provider = sshCli ?? (liveSession.cliId && liveSession.cliId !== 'unknown' ? liveSession.cliId : 'claude');
+    const from = getAgentCli(provider)?.name ?? 'The agent';
     const to = choice.label;
-    const ok = await window.spalestudio.showConfirmDialog(
+    const archive = terminalArchiveId(session.id) ?? liveSession.archiveId;
+    if ((asking || tileTurnRunning(session.id, archive, provider)) && !await window.spalestudio.showConfirmDialog(
       `Switch to ${to}`,
-      remote ? `${from} stops in ${liveSession.name} on the other computer and this conversation ends. ${to} starts there in the same tile.`
-        : `${from} stops in ${liveSession.name} and this conversation ends. ${to} starts in the same tile and folder.`,
+      `${from} is still working in ${liveSession.name}. Switching stops that task; ${to} carries on with this conversation.`,
       `Switch to ${to}`,
-    );
-    if (!ok) return;
+    )) return;
     flashStatus(`Starting ${to}…`, true);
     try {
       let args: string[] = [];
@@ -1855,16 +1859,26 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         args = modelLaunchArgs(choice.model, await useCliCapsStore.getState().ensureLoaded(choice.cli));
         if (!args.length) throw new Error(`${getAgentCli(choice.cli)?.name ?? choice.cli} cannot be started on a chosen model`);
       }
+      const reports = reportedMessages(session.id, archive);
+      const reported: HistoryMessage[] = reports.map(message => ({ id: message.id, role: message.role, text: message.text }));
+      const current = await readTileConversation(provider, terminalRemote(session.id) ? null : tileConversation(session.id, archive, provider), reported);
+      const earlier = tileTranscript(session.id, current);
+      const handoff = { from: agentWithModel(from, current), to, earlier };
       if (remote) {
         const { switchRemoteAgent } = await import('../../lib/ssh-open');
         await switchRemoteAgent(session.id, choice.cli, args);
         noteShortcutStart(session.id, choice.shortcutId);
-      } else noteShortcutStart(await switchSessionCli(session.id, choice.cli, args), choice.shortcutId);
-      flashStatus(`${to} is starting here`);
+        if (earlier.length) startTileHandoff(session.id, { ...handoff, ...(reports.length ? { splitAfter: reports[reports.length - 1].id } : {}) });
+      } else {
+        const next = await switchSessionCli(session.id, choice.cli, args);
+        noteShortcutStart(next, choice.shortcutId);
+        if (earlier.length) startTileHandoff(next, handoff, session.id);
+      }
+      flashStatus(earlier.length ? `${to} carries on with this conversation` : `${to} is starting here`);
     } catch (err) {
       flashStatus(`Could not start ${to}: ${(err as Error).message}`);
     }
-  }, [liveSession.cliId, liveSession.name, liveSession.ssh?.computer, session.id, flashStatus]);
+  }, [asking, liveSession.archiveId, liveSession.cliId, liveSession.name, liveSession.ssh?.computer, session.id, flashStatus]);
 
   const capturedSelectionRef = useRef<string>('');
   const menuClipboardRef = useRef<Promise<ClipboardSnapshot | null | undefined>>(Promise.resolve(undefined));
@@ -1957,7 +1971,16 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const sendChat = useCallback(async (text: string): Promise<void> => {
     const ports = guiPorts.current;
     if (!ports) throw new Error('This agent is not ready yet. Your message was kept.');
-    await sendAgentGuiInput(session.id, text, ports);
+    const wire = tileHandoffWire(session.id, text);
+    if (wire === text) { await sendAgentGuiInput(session.id, text, ports); return; }
+    try {
+      await sendAgentGuiInput(session.id, wire, ports);
+    } catch (error) {
+      // The message check judges the whole text; when only the earlier conversation trips it, the message goes alone.
+      if (!String((error as Error)?.message ?? error).startsWith('Message not sent: ')) throw error;
+      await sendAgentGuiInput(session.id, text, ports);
+    }
+    markTileHandoffSent(session.id);
   }, [session.id]);
   const interruptChat = useCallback(() => {
     const archiveId = guiPorts.current?.archiveId();

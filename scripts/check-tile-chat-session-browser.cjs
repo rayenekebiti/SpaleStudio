@@ -269,6 +269,21 @@ async function main() {
   await client.evaluate(`document.querySelector('#tile-t9 .chat-work-entry button').click();true`);
   await check('Opening the row shows the output', String(await settle(shows('t9', 'T9_OUTPUT_BODY'), 1000)));
 
+  await client.evaluate(`(async()=>{const {withHandoff}=await import('/components/terminal/tile-handoff-format.ts');
+    __fixture.bindings['arch-h1']={terminal:'h1',provider:'codex',native:'conv-h1'};
+    __fixture.conversations['conv-h1']=[{id:'h1-u',role:'user',text:withHandoff('H1_NOW',"Claude",[{role:'user',text:'H1_EARLIER_ASK'},{role:'assistant',text:'H1_EARLIER_ANSWER'}])},{id:'h1-a',role:'assistant',text:'H1_ANSWER'}];
+    return __fixture.mount('h1',__fixture.session('h1','codex','arch-h1','key-h1'));})()`);
+  await settle(shows('h1', 'H1_ANSWER'));
+  await check('A CLI that took the conversation over shows what it carried, a divider and the words sent, not the handoff text',
+    `${shows('h1', 'H1_EARLIER_ASK')}&&${shows('h1', 'H1_EARLIER_ANSWER')}&&${shows('h1', 'Claude → Codex')}&&__fixture.count('h1','H1_NOW')===1&&${never('h1', 'You take over this conversation', 'End of the earlier conversation', '"role"')}
+      &&__fixture.text('h1').indexOf('H1_EARLIER_ANSWER')<__fixture.text('h1').indexOf('Claude → Codex')&&__fixture.text('h1').indexOf('Claude → Codex')<__fixture.text('h1').indexOf('H1_NOW')`);
+  await client.evaluate(`(async()=>{const {startTileHandoff}=await import('/components/terminal/tile-handoff.ts');
+    startTileHandoff('h2',{from:'Claude · Opus 5.5',to:'Codex · GPT-5.5',earlier:[{id:'1',role:'user',text:'H2_BEFORE'},{id:'2',role:'assistant',text:'H2_REPLY'}]});
+    return __fixture.mount('h2',__fixture.session('h2','codex','arch-h2','key-h2'));})()`);
+  await settle(shows('h2', 'H2_REPLY'));
+  await check('Right after a switch the tile still shows the conversation, under the new agent, before anything is sent',
+    `${shows('h2', 'H2_BEFORE')}&&${shows('h2', 'Claude · Opus 5.5 → Codex · GPT-5.5')}&&${never('h2', 'Talk to')}&&!!document.querySelector('#tile-h2 [role="separator"][aria-label^="Agent changed"]')`);
+
   const reportsFace = tile => `!!document.querySelector('#tile-${tile} [data-tile-chat="reports"]')`;
   await client.evaluate(`__fixture.bindings['arch-oc']={terminal:'oc',provider:'opencode',native:'ses_oc'};
     __fixture.conversations['ses_oc']='This OpenCode history schema is not supported.';

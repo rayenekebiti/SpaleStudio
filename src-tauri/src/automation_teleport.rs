@@ -39,14 +39,10 @@ fn account() -> Result<String, String> {
     crate::automation::current_account_binding()
         .ok_or("A verified Studio account is required for Teleport".into())
 }
-// There is no folder trust: saved rows no longer limit where anything may run.
-pub(crate) fn execution_trusted(path: &str, _rows: &Value) -> bool {
-    crate::core::folder_open_to_run(path)
-}
 fn scope(path: &str, root: &str) -> Result<(), String> {
     crate::automation::check_path(path, root)?;
-    if !Path::new(path).is_dir() || !execution_trusted(path, &crate::trust::load_folders()) {
-        return Err("Teleport requires an existing project folder with full saved execution trust; read-only access is insufficient".into());
+    if !Path::new(path).is_dir() || !crate::core::folder_open_to_run(path) {
+        return Err("Teleport needs an existing project folder outside SpaleStudio's own data folder".into());
     }
     Ok(())
 }
@@ -680,9 +676,9 @@ mod tests {
         let child = Path::new(&root).join("child");
         std::fs::create_dir_all(&child).unwrap();
         let path = child.to_string_lossy();
-        assert!(execution_trusted(&path, &json!([])));
-        assert!(execution_trusted(&path, &json!([{"path":root,"level":"trusted"},{"path":child,"level":"readonly"}])));
-        assert!(!execution_trusted("", &json!([{"path":root,"level":"trusted"}])));
+        assert!(scope(&path, &root).is_ok());
+        assert!(scope(&child.join("missing").to_string_lossy(), &root).is_err(), "the folder has to exist");
+        assert!(!crate::core::folder_open_to_run(&crate::core::user_data_path().to_string_lossy()));
     }
     #[test]
     fn automation_teleport_ticket_attaches_once_only_to_exact_history() {

@@ -478,8 +478,8 @@ pub fn files_pull(device_id: &str, remote: &str, local: &str) -> Value {
     if !valid_device_id(device_id) || !safe_remote_path(remote) || !safe_local_path(local) {
         return json!({ "ok": false, "error": "invalid_path" });
     }
-    if !crate::core::is_inside_trusted(local) && !crate::trust::is_dialog_approved(local) {
-        return json!({ "ok": false, "error": "invalid_path", "errorMessage": "That folder is not one you have trusted." });
+    if !crate::core::folder_open_to_run(local) {
+        return json!({ "ok": false, "error": "invalid_path", "errorMessage": crate::core::DATA_FOLDER_REFUSAL });
     }
     write_result(run(&["-s", device_id, "pull", remote, local], 300_000))
 }

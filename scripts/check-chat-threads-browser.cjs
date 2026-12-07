@@ -50,7 +50,6 @@ const entry=(id,title,age)=>({id,provider:'claude',title,cwd:'D:/fixture/spalest
 f.history=[entry('conv-live','Wire the threads drawer',30000),entry('conv-old','Fix the login redirect',5*H),entry('conv-y','Release checklist',27*H),entry('conv-w','Sentry null guards',4*D),
  ...Array.from({length:28},(_,i)=>entry('conv-'+i,'Older conversation '+i,(12+i)*D))];
 const base={
- trustLoadFolders:async()=>[{path:'D:/fixture',level:'trusted',indicators:[],trustedAt:1}],
  fsListNames:async()=>['package.json'],fsSearch:async()=>[],
  usageLimits:async()=>({status:'ok',plan:'Pro',checkedAt:Date.now(),windows:[{id:'week',kind:'weekly',label:'Weekly',usedPercent:9,windowMinutes:10080,resetsAt:Date.now()+H}]}),
  cliAccounts:async()=>({ok:true,accounts:[],active:{},scopes:{}}),

@@ -1961,20 +1961,6 @@ body[data-sidebar-resizing] {
 .statusbar-git:hover {
   background: var(--bg-hover);
 }
-.statusbar-trust {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-}
-.statusbar-trust.trusted {
-  color: var(--success);
-}
-.statusbar-trust.read-only {
-  color: var(--warning);
-}
 .statusbar-running {
   display: flex;
   align-items: center;

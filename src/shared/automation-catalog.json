@@ -13628,34 +13628,6 @@
       "adapter": "layout-lifecycle"
     },
     {
-      "name": "trusted_folders_metadata",
-      "domain": "account",
-      "effect": "read",
-      "description": "List up to 200 existing trusted-folder paths and levels from the app profile, across projects. Metadata only; does not grant, remove or change folder trust.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "offset": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 10000
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 200
-          }
-        },
-        "required": [
-          "offset",
-          "limit"
-        ],
-        "additionalProperties": false
-      },
-      "handler": "trusted_folders_metadata",
-      "adapter": "metadata"
-    },
-    {
       "name": "provider_key_presence",
       "domain": "account",
       "effect": "read",

@@ -641,15 +641,6 @@ mod tests {
             let profile = base.join("profile").join("spalestudio");
             fs::create_dir_all(&root).unwrap();
             fs::create_dir_all(&profile).unwrap();
-            let conn = rusqlite::Connection::open(profile.join("spalestudio.db")).unwrap();
-            conn.execute_batch("CREATE TABLE trusted_folders(folder_path TEXT,user_id INTEGER)")
-                .unwrap();
-            conn.execute(
-                "INSERT INTO trusted_folders VALUES(?1,0)",
-                [root.to_string_lossy().as_ref()],
-            )
-            .unwrap();
-            drop(conn);
             let thread = std::thread::current();
             let test = thread.name().unwrap();
             let output = std::process::Command::new(std::env::current_exe().unwrap())

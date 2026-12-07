@@ -1,6 +1,5 @@
 import { useProjectStore } from '../stores/project-store';
 import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
-import { useTrustStore } from '../stores/trust-store';
 import { useTerminalStore } from '../stores/terminal-store';
 import { useDockStore } from '../stores/dock-store';
 import { useSettingsStore } from '../stores/settings-store';
@@ -19,7 +18,7 @@ export interface ReviewedResumeTarget {
   model?:string;effort?:string;serviceTier?:string;
 }
 export async function prepareReviewedLaunch(target:ReviewedResumeTarget,root:string){
-  if(!withinRoot(target.cwd,root)||!useTrustStore.getState().isInsideTrusted(target.cwd)||useTrustStore.getState().isReadOnly(target.cwd))throw Error('The exact saved working folder is not currently trusted for execution.');
+  if(!withinRoot(target.cwd,root))throw Error('The exact saved working folder is outside the approved project.');
   const caps=await useCliCapsStore.getState().ensureLoaded(target.provider,30000,{final:true});
   let profile=target.nativeSessionId?normalResumeLaunch(target.provider,target.nativeSessionId,caps):normalAgentProfile(target.provider,caps);
   if(target.model){const normal=normalAgentProfile(target.provider,caps),chosen=spaceAgentLaunch({kind:'agent',cli:target.provider,name:target.title||target.provider,model:target.model,effort:target.effort||'',serviceTier:target.serviceTier||''},caps);profile={args:[...profile.args.slice(0,profile.args.length-normal.args.length),...chosen.args],env:chosen.env};}
@@ -32,7 +31,6 @@ export async function prepareReviewedLaunch(target:ReviewedResumeTarget,root:str
 export async function startReviewedLaunch(prepared:Awaited<ReturnType<typeof prepareReviewedLaunch>>,signal:AbortSignal,swarm?:{env:Record<string,string>;helpers:{root:string;workspaceId:string;scopeId:string;helpersRevision:string};owner:string}):Promise<TerminalSession>{
   const {target,profile,resolution,launch}=prepared;
   if(signal.aborted)throw Error('Reviewed launch cancelled.');
-  if(!useTrustStore.getState().isInsideTrusted(target.cwd)||useTrustStore.getState().isReadOnly(target.cwd))throw Error('Saved folder execution trust changed.');
   const session=await createQueuedTerminal({cwd:target.cwd,name:target.title?.slice(0,100)||'Resumed session',background:true,requireExistingCwd:true,
     launch,env:{...swarm?.env,...profile.env},...(swarm?{reviewedSwarm:swarm.helpers,resourceOwner:swarm.owner,internalLaunchWitness:{grant:null,args:[]}}:{}),cliId:target.provider,resourceProvider:target.provider,resourceProfile:buildResourceProfile(target.provider,resolution,target.cwd,'reviewed-resume'),
     historyKey:target.historyKey,historyArchiveId:target.archiveId,resumeNativeSessionId:target.nativeSessionId,resumeContentRevision:target.contentRevision,

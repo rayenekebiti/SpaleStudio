@@ -15,7 +15,7 @@ fn lock_parents(path:&Path)->Result<Vec<std::fs::File>,String> {
     crate::automation_browser::lock_directory(path)
 }
 pub fn export_note(path:&str,format:&str,content:&str)->Result<Value,String> {
-    if !crate::core::is_inside_trusted(path){return Err("Export destination is outside a trusted project.".into());}
+    if !crate::core::folder_open_to_run(path){return Err("Notes cannot be exported into SpaleStudio's own data folder.".into());}
     export_note_at(Path::new(path),format,content)
 }
 fn export_note_at(path:&Path,format:&str,content:&str)->Result<Value,String> {
@@ -56,21 +56,21 @@ fn identity(path:&Path)->Result<Value,String>{
     Ok(value)
 }
 fn source_id(kind:&str,path:&str)->String{digest(&json!([kind,path.replace('\\',"/").trim_end_matches('/').to_lowercase()]))}
-fn hub_sources()->Value{
+// Where hubs are looked for: the project folder this client was approved for, then every saved hub path.
+fn hub_sources(root:&str)->Value{
     let mut rows=Vec::new();
     let registered=crate::memvault::hub_list();
-    let folders=crate::trust::load_folders();
-    let paths=folders.as_array().into_iter().flatten().filter_map(|r|r["path"].as_str()).map(str::to_owned).chain(registered.iter().cloned());
+    let paths=std::iter::once(root.to_owned()).filter(|r|!r.is_empty()).chain(registered.iter().cloned());
     for path in paths.take(512){
-        if !crate::core::is_inside_trusted(&path)||crate::trust::is_drive_root_or_home(&path){continue;}
+        if !crate::core::folder_open_to_run(&path)||crate::core::is_drive_root_or_home(&path){continue;}
         let id=source_id("memory",&path);
         if rows.iter().any(|r:&Value|r["sourceId"]==id){continue;}
         rows.push(json!({"sourceId":id,"path":path,"registered":registered.iter().any(|h|source_id("memory",h)==id)}));
     }
-    json!({"sources":rows,"scope":"saved already-trusted folders and hub paths; metadata only","contentAccessExpanded":false})
+    json!({"sources":rows,"scope":"the approved project folder and saved hub paths; metadata only","contentAccessExpanded":false})
 }
-fn hub_source(input:&Value)->Result<Value,String>{
-    let list=hub_sources();list["sources"].as_array().unwrap().iter().find(|r|r["sourceId"].as_str()==Some(field(input,"sourceId").unwrap_or(""))).cloned().ok_or("Select a current sourceId from memory_hub_sources.".into())
+fn hub_source(input:&Value,root:&str)->Result<Value,String>{
+    let list=hub_sources(root);list["sources"].as_array().unwrap().iter().find(|r|r["sourceId"].as_str()==Some(field(input,"sourceId").unwrap_or(""))).cloned().ok_or("Select a current sourceId from memory_hub_sources.".into())
 }
 fn relative_hub(source:&Path,relative:&str)->Result<std::path::PathBuf,String>{
     if relative=="."{return Ok(source.to_path_buf());}
@@ -158,7 +158,7 @@ pub fn preflight(name:&str,input:&Value,root:&str)->Result<Value,String>{
         "memory_hub_sources"=>Ok(json!({"metadataOnly":true})),
         "skill_source_list"=>Ok(json!({"metadataOnly":true,"sourceKind":skill_namespace(input)?.0,"path":skill_root(input,root)?.to_string_lossy()})),
         "memory_hub_discover"|"memory_hub_register"=>{
-            let source=hub_source(input)?;let path=Path::new(field(&source,"path")?);let _guard=lock_parents(path)?;
+            let source=hub_source(input,root)?;let path=Path::new(field(&source,"path")?);let _guard=lock_parents(path)?;
             let mut review=json!({"source":source,"sourceIdentity":identity(path)?,"folderTrustChanged":false,"contentAccessExpanded":false,"oneShot":true});
             if name=="memory_hub_discover"{
                 let depth=input["maxDepth"].as_u64().filter(|n|*n<=4).ok_or("Discovery depth must be 0 through 4.")?;
@@ -166,7 +166,7 @@ pub fn preflight(name:&str,input:&Value,root:&str)->Result<Value,String>{
                 review["scan"]=json!({"maxDepth":depth,"limit":limit,"maxEntries":2000,"seconds":3,"noteContentRead":false});
             }else{
                 let path=relative_hub(path,field(input,"relativePath")?)?;
-                if !crate::core::is_inside_trusted(&path.to_string_lossy()){return Err("The hub is no longer trusted.".into());}
+                if !crate::core::folder_open_to_run(&path.to_string_lossy()){return Err("A hub cannot be in SpaleStudio's own data folder.".into());}
                 let state=existing_hub_identity(&path)?;
                 if input["expectedRevision"].as_str()!=Some(digest(&state).as_str()){return Err("The discovered hub changed; discover it again.".into());}
                 review["selectedHub"]=json!({"path":path.to_string_lossy(),"identity":state,"registered":crate::memvault::hub_registered(&path.to_string_lossy())});
@@ -191,7 +191,7 @@ pub fn execute(name:&str,input:&Value,root:&str,review:&Value)->Result<Value,Str
     if memory_setup::handles(name){return memory_setup::execute(name,input,root,review);}
     if preflight(name,input,root)?!=*review{return Err("The reviewed source changed; request fresh approval.".into());}
     match name{
-        "memory_hub_sources"=>Ok(hub_sources()),
+        "memory_hub_sources"=>Ok(hub_sources(root)),
         "skill_source_list"=>skill_sources_at(&skill_root(input,root)?,input),
         "memory_hub_discover"=>discover_at(Path::new(field(&review["source"],"path")?),field(input,"sourceId")?,input["maxDepth"].as_u64().unwrap() as usize,input["limit"].as_u64().unwrap() as usize),
         "memory_hub_register"=>{
@@ -214,7 +214,7 @@ fn layout_from_graph(hub:&str,graph:Value)->Value {
     let nodes=json!(nodes);json!({"hub":hub,"revision":digest(&nodes),"nodes":nodes})
 }
 fn checked_hub(hub:&str)->Result<String,String> {
-    if !crate::core::is_inside_trusted(hub)||!crate::memvault::hub_registered(hub){return Err("Choose an existing trusted Memory hub.".into());}
+    if !crate::core::folder_open_to_run(hub)||!crate::memvault::hub_registered(hub){return Err("Choose an existing registered Memory hub.".into());}
     let hub=crate::memvault::hub_list().into_iter().find(|registered|crate::core::real_resolve_public(registered)==crate::core::real_resolve_public(hub)).ok_or("Memory hub registration changed.")?;
     let directory=crate::memvault::hub_dir(&hub);
     if !no_links(&directory){return Err("Linked Memory hubs cannot be changed by automation.".into());}

@@ -165,9 +165,9 @@ pub fn enable(app: tauri::AppHandle, input: &Value) -> Result<Value, String> {
     let duration_minutes=lease_minutes(input)?;
     let account_binding=current_account_binding().ok_or("The local profile is unavailable")?;
     let name = input["name"].as_str().filter(|s| !s.trim().is_empty() && s.len() <= 80 && !s.chars().any(char::is_control)).ok_or("Name the approved client")?.to_string();
-    let root_input = input["rootPath"].as_str().ok_or("Choose a trusted project root")?;
-    if !std::path::Path::new(root_input).is_dir() || !crate::core::is_inside_trusted(root_input) || crate::trust::is_drive_root_or_home(root_input) {
-        return Err("Open and trust a specific project folder in SpaleStudio first".into());
+    let root_input = input["rootPath"].as_str().ok_or("Choose a project root")?;
+    if !std::path::Path::new(root_input).is_dir() || !crate::core::folder_open_to_run(root_input) || crate::core::is_drive_root_or_home(root_input) {
+        return Err("Open a specific project folder in SpaleStudio first; not a drive root, home or SpaleStudio's own data folder".into());
     }
     let root = crate::core::real_resolve_public(root_input).to_string_lossy().into_owned();
     let project = input["projectId"].as_str().filter(|s| !s.is_empty() && s.len() <= 128).ok_or("Open a project first")?.to_string();
@@ -197,7 +197,7 @@ pub fn enable(app: tauri::AppHandle, input: &Value) -> Result<Value, String> {
         if s.session.is_some() || s.enabling { return Err("Stop the current automation session first".into()); }
         s.enabling = true; s.epoch += 1; s.epoch
     };
-    let message = format!("Client label (not a verified identity): {name}\nProject folder: {root}\nExpires in {duration_minutes} minutes or when stopped / project or signed-in account changes / account access expires / Studio exits.\n\nRead access to: {}. Selected areas can include app-wide or account-wide Notes, snippets, boards, notifications, Study, history, media, skills, integrations, settings and resource data. Assist includes its retained thread and context. Reports includes cached account inbox and feedback bodies, technical history and pending crash logs, which can contain private text. Account metadata includes identity, trusted folder names and provider-key presence, never key values. Layout reads include workspace owners. Separately approved reads can include private queued commands and fixed installed skill content. These areas are not limited to files in the project folder.\n\nApproved changes: {}\n\nSelected changes marked Allowed for this session run without further prompts. Reads and changes marked Approval every time still ask for each action. Feedback refresh and marking are not exposed by this grant. Automation Swarm launches use normal provider permissions, resolve installed CLIs without installing hooks or MCP configuration, and may execute agent tools, contact providers and incur costs. They do not create folder trust. Approved Assist requests can send retained context and the new prompt to the selected provider and incur costs.\n\nA local Windows named pipe and a temporary bearer token will be created. No network port, persistent credential, or client configuration is created. Any local process holding this token has these permissions. Stop revokes access; work already started is not undone.", domains.join(", "), if mutations.is_empty() { "None (read only)".into() } else { mutations.join(", ") });
+    let message = format!("Client label (not a verified identity): {name}\nProject folder: {root}\nExpires in {duration_minutes} minutes or when stopped / project or signed-in account changes / account access expires / Studio exits.\n\nRead access to: {}. Selected areas can include app-wide or account-wide Notes, snippets, boards, notifications, Study, history, media, skills, integrations, settings and resource data. Assist includes its retained thread and context. Reports includes cached account inbox and feedback bodies, technical history and pending crash logs, which can contain private text. Account metadata includes identity and provider-key presence, never key values. Layout reads include workspace owners. Separately approved reads can include private queued commands and fixed installed skill content. These areas are not limited to files in the project folder.\n\nApproved changes: {}\n\nSelected changes marked Allowed for this session run without further prompts. Reads and changes marked Approval every time still ask for each action. Feedback refresh and marking are not exposed by this grant. Automation Swarm launches use normal provider permissions, resolve installed CLIs without installing hooks or MCP configuration, and may execute agent tools, contact providers and incur costs. Approved Assist requests can send retained context and the new prompt to the selected provider and incur costs.\n\nA local Windows named pipe and a temporary bearer token will be created. No network port, persistent credential, or client configuration is created. Any local process holding this token has these permissions. Stop revokes access; work already started is not undone.", domains.join(", "), if mutations.is_empty() { "None (read only)".into() } else { mutations.join(", ") });
     let message=if internal.is_some(){message.replace("Selected changes marked Allowed for this session run without further prompts. Reads and changes marked Approval every time still ask for each action.","Every internal-agent change requires native action confirmation and its individual grant. Reads marked Approval every time also ask before running.")}else{message};
     let message = format!("{message}{}",internal.as_ref().map(|t|format!("\n\nInternal agent: {} ({})\nExact history: {}\nThis grant attaches to one launch attempt of this history in the approved folder. A restart or another attachment requires a new grant, including after a failed launch. The current process is not restarted. Credentials stay in the selected process environment, not prompts or saved configuration, and other app-created agents do not inherit them. Every internal-agent change requires a separate native action confirmation, including changes otherwise marked Allowed for this session. The grant must also select that operation individually. Launches and sends retain the app's existing provider permissions and may incur costs.",t.label,t.cli,t.history_key)).unwrap_or_default());
     if !confirmation(&app, "Enable SpaleStudio automation?", &message) {
@@ -214,8 +214,8 @@ pub fn enable(app: tauri::AppHandle, input: &Value) -> Result<Value, String> {
         let mut s = state().lock().unwrap();
         if s.epoch != epoch || !s.enabling { return Err("Enable request was cancelled".into()); }
         if !account_matches(&session.account_binding,current_account_binding().as_deref()) {return Err("The local profile changed during approval; reopen Agent Access".into());}
-        if crate::project::current().as_deref() != Some(session.project.as_str()) || !crate::core::is_inside_trusted(&session.root) {
-            return Err("The project or folder trust changed during approval".into());
+        if crate::project::current().as_deref() != Some(session.project.as_str()) || !crate::core::folder_open_to_run(&session.root) {
+            return Err("The project or its folder changed during approval".into());
         }
         let _guard = tauri::async_runtime::handle();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
@@ -322,8 +322,8 @@ pub(crate) fn check_path(path: &str, root: &str) -> Result<(), String> {
         || path.get(2..).is_some_and(|s| s.contains(':')) || normalized.split('/').any(invalid_windows_component)
         || protected(path) { return Err("Protected or invalid project path".into()); }
     let resolved = crate::core::real_resolve_public(path);
-    if protected(&resolved.to_string_lossy()) || !crate::core::contains_public(std::path::Path::new(root), &resolved) || !crate::core::is_inside_trusted(path) {
-        return Err("Path is outside the approved trusted project".into());
+    if protected(&resolved.to_string_lossy()) || !crate::core::contains_public(std::path::Path::new(root), &resolved) || !crate::core::folder_open_to_run(path) {
+        return Err("Path is outside the approved project".into());
     }
     Ok(())
 }
@@ -958,7 +958,7 @@ pub(crate) fn native_action_active(session:&str)->bool {
     guard.session.as_ref().is_some_and(|s|s.id==session&&scope_active(s,&s.project))
 }
 fn scope_active(s: &Session, project: &str) -> bool {
-    s.project == project && account_matches(&s.account_binding,current_account_binding().as_deref()) && crate::project::current().as_deref() == Some(project) && crate::core::is_inside_trusted(&s.root)
+    s.project == project && account_matches(&s.account_binding,current_account_binding().as_deref()) && crate::project::current().as_deref() == Some(project) && crate::core::folder_open_to_run(&s.root)
 }
 pub fn project_changed(project: &str) {
     let mut guard = state().lock().unwrap();
@@ -1101,7 +1101,7 @@ mod tests {
             assert!(names.insert(o["name"].as_str().unwrap()));
             assert_eq!(o["inputSchema"]["additionalProperties"],false);
             assert!(o.get("handler").is_some() ^ o.get("method").is_some());
-            assert!(!["terminalWrite","terminalCreate","saveSettings","swarmPermissionsSet","mcpSaveSource","trustSaveFolder","spaleSettingsSetKey","clipboardSnapshot"].contains(&o["method"].as_str().unwrap_or("")));
+            assert!(!["terminalWrite","terminalCreate","saveSettings","swarmPermissionsSet","mcpSaveSource","spaleSettingsSetKey","clipboardSnapshot"].contains(&o["method"].as_str().unwrap_or("")));
             if o["effect"] == "mutate" { assert!(matches!(o["confirmation"].as_str(),Some("always" | "session-grant"))); }
         }
         assert!(names.len() > 70);

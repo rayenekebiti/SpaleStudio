@@ -1,14 +1,14 @@
 import { beginChatPreferenceChange, chatConfigForProvider, rememberChatPreferences, useChatPreferencesStore } from '../../lib/chat-preferences';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Bot, Brain, CircleAlert, FolderOpen, Hammer, ListChecks, Paperclip, PencilRuler, Shield, X } from 'lucide-react';
+import { Bot, CircleAlert, FolderOpen, Hammer, ListChecks, Paperclip, PencilRuler, Shield, X } from 'lucide-react';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { CHAT_EFFORT_LABEL, CHAT_MODE_LABEL, type ChatPermissionMode, type ChatThreadConfig } from '../../../shared/chat-types';
 import { ChatComposer, ChipSelect, type ChipRow } from '../terminal/chat-composer';
+import { EffortChip } from '../terminal/effort-dial';
 import { draftByteLength, isAgentDraftCloseLocked, MAX_AGENT_DRAFT_BYTES, subscribeAgentDraftCloseLock } from '../terminal/agent-session-gui-drafts';
 import { chatCapable, chatDefaultConfig, chatProviderLabel, sortedChatThreads, useChatStore } from '../../stores/chat-store';
 import { useFileExplorerStore } from '../../stores/file-explorer-store';
 import { pickFolder } from '../common/FolderPicker';
-import { requestChatFolderTrust } from '../../lib/chat-folder-trust';
 import { chatFolder, resolveChatFolder } from '../../lib/chat-folder';
 import { ChatUsage } from './ChatUsage';
 import { AgentSpeed } from './AgentSpeed';
@@ -155,7 +155,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
     void pickFolder({ title: 'Chat working folder', confirmLabel: 'Choose', key: 'chatFolder', startIn: config.cwd || null })
       .then(async folder => {
         if (!folder || !current()) return;
-        if (!await requestChatFolderTrust(folder, request.signal) || !current()) return;
         if (target) await useChatStore.getState().configure(target, { cwd: folder });
         else rememberChatPreferences(config.provider, { cwd: folder }, providers, change);
       })
@@ -185,7 +184,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
     : (resolvedModel?.id === config.model ? resolvedModel.label : config.model);
   const effortRows: ChipRow[] = efforts.map(e => ({ id: e.id, title: CHAT_EFFORT_LABEL[e.id]?.title ?? e.label, detail: e.detail ?? CHAT_EFFORT_LABEL[e.id]?.detail, badge: e.isDefault ? 'Default' : undefined }));
   const effortValue = config.effort ?? defaultEffort?.id ?? '';
-  const effortLabel = CHAT_EFFORT_LABEL[effortValue]?.title ?? efforts.find(e => e.id === effortValue)?.label ?? (effortValue || 'Effort');
   const modeRows: ChipRow[] = modes.map(m => ({ id: m, title: CHAT_MODE_LABEL[m]?.title ?? m, detail: config.provider === 'antigravity' && m === 'acceptEdits' ? 'Edits apply; commands follow Antigravity policies. Actions needing approval are declined.' : CHAT_MODE_LABEL[m]?.detail }));
 
   const addFiles = async (files: File[], paths: string[] = []) => {
@@ -237,8 +235,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
     <ChipSelect label="Model" value={config.model ?? ''} rows={modelRows} disabled={configLocked || models.length === 0} triggerLabel={modelLabel}
       panelTitle={`${providerLabel} models`} panelDetail="Choose the model for this chat."
       help={models.length ? 'Model' : `${providerLabel} offers no model list here`} onSelect={id => applyConfig({ model: id || null, effort: null })} />
-    {efforts.length > 0 && <ChipSelect label="Reasoning effort" value={effortValue} rows={effortRows} disabled={configLocked} icon={<Brain size={13} />} triggerLabel={effortLabel}
-      panelTitle="Reasoning effort" panelDetail="How long the model thinks before it answers." help="Reasoning effort" onSelect={id => applyConfig({ effort: id })} />}
+    {efforts.length > 0 && <EffortChip value={effortValue} levels={effortRows.map(row => ({ id: row.id, title: row.title, detail: row.detail, isDefault: !!row.badge }))}
+      disabled={configLocked} onSelect={id => applyConfig({ effort: id })} />}
     <span className="asg-composer-divider" aria-hidden="true" />
     <ChipSelect label="Permissions" value={config.mode} rows={modeRows} disabled={configLocked || modes.length < 2} icon={<Shield size={13} />}
       triggerLabel={CHAT_MODE_LABEL[config.mode]?.title ?? config.mode} panelTitle="Permissions" panelDetail="How far a turn may go without asking." help="Permissions"

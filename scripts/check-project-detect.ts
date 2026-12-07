@@ -9,16 +9,16 @@ interface Bridge {
   pickerListFolders?: (dir: string) => Promise<{ ok: boolean; folders?: Array<{ name: string }> }>;
 }
 
-function shell(trustedRoots: string[] = []): Bridge {
+function shell(listableRoots: string[] = []): Bridge {
   const inside = (dir: string) =>
-    trustedRoots.some((root) => {
+    listableRoots.some((root) => {
       const rel = path.relative(root, path.resolve(dir));
       return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
     });
 
   return {
     fsListNames: async (dir) => {
-      if (!inside(dir)) throw new Error('That folder is not one you have trusted.');
+      if (!inside(dir)) throw new Error('That folder could not be listed.');
       return fs.readdirSync(dir);
     },
     fsReadDirectory: async (dir) => fs.readdirSync(dir).map((name) => ({ name })),
@@ -52,7 +52,7 @@ async function main() {
     fs.existsSync(path.join(p, 'Cargo.toml')),
   );
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trust-detect-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'project-detect-'));
   const empty = path.join(tmp, 'empty');
   const plain = path.join(tmp, 'plain');
   fs.mkdirSync(empty);
@@ -66,11 +66,11 @@ async function main() {
   } catch {
     refused = true;
   }
-  check('fsListNames refuses an untrusted folder (this is why the list was empty)', refused);
+  check('fsListNames can refuse a folder (this is why the list was empty)', refused);
 
   const self = await readFolder(renderer);
   const names = self.markers.map((m) => m.name);
-  check('this repo is read while untrusted', self.state === 'found', `state=${self.state}`);
+  check('this repo is read while fsListNames refuses it', self.state === 'found', `state=${self.state}`);
   check('  package.json found', names.includes('package.json'), names.join(', '));
   check('  .git found', names.includes('.git'));
   check('  tsconfig.json found', names.includes('tsconfig.json'));
@@ -119,12 +119,6 @@ async function main() {
   check('a build folder is not a Bazel package', markersIn(['build']).length === 0);
   check('BUILD is', markersIn(['BUILD']).some((m) => m.means === 'Bazel package'));
   check('a .spv file is a SpaleStudio project', markersIn(['Website.spv']).some((m) => m.means === 'SpaleStudio project'));
-
-  const modal = fs.readFileSync(
-    path.join(renderer, 'src', 'renderer', 'components', 'modals', 'TrustPromptModal.tsx'),
-    'utf8',
-  );
-  check('the dialog reads the folder itself', /readFolder\s*\(/.test(modal));
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failures ? `\ncheck-project-detect: ${failures} wrong` : '\ncheck-project-detect: OK');

@@ -456,7 +456,7 @@ export const WorkspaceSetupWizard: React.FC<WorkspaceSetupWizardProps> = ({
                         <b>Auto</b><span>The CLI's own reviewer approves safe actions and asks about risky ones.</span>
                       </button>}
                       <button type="button" className={`stg-mode warn${skipPermissions ? ' is-on' : ''}`} aria-pressed={skipPermissions} onClick={() => pick('skip')}>
-                        <b>Skip Permissions</b><span>Trusted local folders only. Each CLI starts with its own approval bypass.</span>
+                        <b>Skip Permissions</b><span>Only for your own local projects. Each CLI starts with its own approval bypass.</span>
                       </button>
                     </div>
                     {level === 'auto' && (autoToEdits.length > 0 || autoToAsk.length > 0) && (

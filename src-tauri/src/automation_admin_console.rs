@@ -186,7 +186,7 @@ fn authority() -> Result<Authority, String> {
 }
 fn scope(path: &str, root: &str) -> Result<(), String> {
     crate::automation_teleport::provider_execution_scope(path, root)
-        .map_err(|_| "Administrator console requires an existing folder inside the approved root with full saved execution trust; read-only access is insufficient".into())
+        .map_err(|_| "Administrator console needs an existing folder inside the approved root and outside SpaleStudio's own data folder".into())
 }
 fn system_directory() -> Result<PathBuf, String> {
     use std::os::windows::ffi::OsStringExt;

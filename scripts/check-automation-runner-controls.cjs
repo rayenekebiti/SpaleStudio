@@ -22,7 +22,7 @@ function fixture(){
     '../stores/runner-store':{useRunnerStore:runner},'../stores/terminal-store':{useTerminalStore:terminals},
     '../stores/settings-store':{useSettingsStore:{getState:()=>({loadSettings:async()=>calls.push(['settings-load'])})}},
     '../stores/file-explorer-store':{useFileExplorerStore:{getState:()=>({hasUnsavedFiles:()=>dirty})}},
-    '../stores/trust-store':{useTrustStore:{getState:()=>({isReadOnly:()=>false})}},'./runner-source':source,
+    './runner-source':source,
   };
   const adapter=load('src/renderer/lib/automation-runner-controls.ts',deps);
   const invoke=(operation,input={})=>adapter.executeRunnerControls({job:{operation,input,rootPath:'D:/fixture',sessionId:'session',requestId:'receipt'},active:async()=>{if(revoked)throw Error('revoked');},call:async(method,...args)=>{

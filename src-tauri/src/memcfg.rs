@@ -688,11 +688,11 @@ fn places_for(cwd: &str) -> Result<Places, String> {
     if cwd.is_empty() || cwd.contains('\0') || !project.is_dir() {
         return Err("Open a project first.".into());
     }
-    if crate::trust::is_drive_root_or_home(cwd) {
+    if crate::core::is_drive_root_or_home(cwd) {
         return Err("A whole drive or your home folder is not a project.".into());
     }
-    if !crate::core::is_inside_trusted(cwd) && !crate::trust::is_dialog_approved(cwd) {
-        return Err("Open that folder in SpaleStudio first — this writes into the project.".into());
+    if !crate::core::folder_open_to_run(cwd) {
+        return Err("Memory setup does not write into SpaleStudio's own data folder, where its keys and secrets are kept.".into());
     }
     let exe = exe();
     if exe.is_empty() || !Path::new(&exe).is_file() {
@@ -1034,7 +1034,6 @@ mod tests {
 
     #[test]
     fn a_folder_nobody_opened_is_set_up_without_a_grant() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("ungranted");
         let project = PathBuf::from(std::env::var_os("USERPROFILE").unwrap())
             .join(format!("spale-memcfg-ungranted-{}-{}", std::process::id(), crate::core::new_uuid()));
@@ -1045,7 +1044,7 @@ mod tests {
         }
         let _project_fixture = ProjectFixture(project.clone());
         let path = project.to_string_lossy().to_string();
-        assert!(crate::core::is_inside_trusted(&path), "no folder needs trust");
+        assert!(crate::core::folder_open_to_run(&path), "no folder needs trust");
         let out = memory_mcp_ensure(path.clone(), Some("claude".into())).unwrap();
         assert_eq!(out["ok"], json!(true), "{out}");
         assert!(!project.join(".mcp.json").exists());
@@ -1059,13 +1058,11 @@ mod tests {
 
     #[test]
     fn ensuring_all_four_writes_files_that_parse_and_removing_puts_them_back() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("allfour");
         let scratch_home = dir.join("home");
         use_home_at(&scratch_home);
         let project = dir.join("project");
         let cwd = project.to_string_lossy().to_string();
-        crate::trust::note_dialog_approved(&cwd);
 
         let out = memory_mcp_ensure(cwd.clone(), None).unwrap();
         assert_eq!(out["ok"], json!(true), "{out}");
@@ -1127,11 +1124,9 @@ mod tests {
 
     #[test]
     fn claude_is_told_it_may_start_the_server_and_untold_on_the_way_out() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("approve");
         let p = places(&dir);
         let cwd = p.project.to_string_lossy().into_owned();
-        crate::trust::note_dialog_approved(&cwd);
         let settings = claude_settings(&p);
         std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
         let original = r#"{ "permissions": { "allow": ["Bash(ls:*)"] } }"#;
@@ -1153,12 +1148,10 @@ mod tests {
 
     #[test]
     fn a_backup_never_lands_in_somebodys_repository() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("backups");
         use_home_at(&dir.join("home"));
         let project = dir.join("project");
         let cwd = project.to_string_lossy().to_string();
-        crate::trust::note_dialog_approved(&cwd);
         let mine = project.join(".kimi-code").join("mcp.json");
         std::fs::create_dir_all(mine.parent().unwrap()).unwrap();
         std::fs::write(&mine, r#"{"mcpServers":{"theirs":{"command":"x"}}}"#).unwrap();
@@ -1184,11 +1177,9 @@ mod tests {
 
     #[test]
     fn an_entry_that_could_not_be_written_is_not_reported_as_approved() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("noapprove");
         let project = dir.join("project");
         let cwd = project.to_string_lossy().to_string();
-        crate::trust::note_dialog_approved(&cwd);
         std::fs::write(project.join(".mcp.json"), "{ not json").unwrap();
 
         let out = memory_mcp_ensure(cwd.clone(), Some("claude".into())).unwrap();
@@ -1204,7 +1195,6 @@ mod tests {
 
     #[test]
     fn reading_which_clis_are_wired_up_does_not_need_the_writers_trust() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("stateread");
         let project = dir.join("project");
         let cwd = project.to_string_lossy().to_string();
@@ -1220,11 +1210,9 @@ mod tests {
 
     #[test]
     fn a_hand_typed_command_uses_the_same_user_server_without_project_shadow() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("custom");
         let p = places(&dir);
         let cwd = p.project.to_string_lossy().into_owned();
-        crate::trust::note_dialog_approved(&cwd);
         let out = memory_mcp_ensure(cwd.clone(), Some(CUSTOM.into())).unwrap();
         assert_eq!(out["ok"], true, "{out}");
         assert_eq!(out["approvedForClaude"], true, "{out}");
@@ -1242,11 +1230,9 @@ mod tests {
 
     #[test]
     fn ensuring_never_adds_a_hooks_key_to_the_projects_claude_settings() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch("nohooks");
         let project = dir.join("project");
         let cwd = project.to_string_lossy().to_string();
-        crate::trust::note_dialog_approved(&cwd);
         let settings = project.join(".claude").join("settings.local.json");
         std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
         std::fs::write(&settings, "{\n  \"permissions\": { \"allow\": [] }\n}\n").unwrap();

@@ -413,7 +413,6 @@ pub fn create_file(name: &str, cwd: &str, data: &Value) -> Value {
     let path = free_spv_path(&dir, &stem);
     let path_str = path.to_string_lossy().to_string();
     if save(&path_str, data) == json!(true) {
-        crate::trust::note_dialog_approved(&path_str);
         json!(path_str)
     } else {
         Value::Null

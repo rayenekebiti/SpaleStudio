@@ -1,5 +1,4 @@
 import { beginChatPreferenceChange, rememberChatFolder, useChatPreferencesStore } from './chat-preferences';
-import { requestChatFolderTrust } from './chat-folder-trust';
 import { pickFolder } from '../components/common/FolderPicker';
 import { useSettingsStore } from '../stores/settings-store';
 import { DEFAULT_SETTINGS } from '../../shared/constants';
@@ -39,7 +38,6 @@ export async function chooseChatFolder(startIn?: string | null, signal?: AbortSi
       startIn: startIn || chatFolder() || null,
     });
     if (!folder || !current()) return null;
-    if (!await requestChatFolderTrust(folder, request.signal) || !current()) return null;
     rememberChatFolder(folder, change);
     return folder;
   } finally {

@@ -3,7 +3,6 @@ import type { TerminalCreateOptions } from '../../shared/types';
 import { createQueuedTerminal } from './create-terminal-session';
 import { startTerminalWithAdmission } from './resource-command';
 import { useTerminalStore } from '../stores/terminal-store';
-import { useTrustStore } from '../stores/trust-store';
 import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
 import { withinRoot } from './automation-contract';
 
@@ -14,7 +13,7 @@ export async function executeWsl({job,call,active,signal}:AutomationContext):Pro
   if(!result||result.error||result.ok===false)throw Error(result?.error??'The native WSL operation was refused.');
   if(job.operation!=='wsl_provider_launch')return result;
   const review=result.publicReview,path=review?.path;
-  if(typeof path!=='string'||!withinRoot(path,job.rootPath)||!useTrustStore.getState().isInsideTrusted(path)||useTrustStore.getState().isReadOnly(path))throw Error('The reviewed WSL folder is no longer approved for execution.');
+  if(typeof path!=='string'||!withinRoot(path,job.rootPath))throw Error('The reviewed WSL folder is no longer approved for execution.');
   await active();
   const payload:TerminalCreateOptions={cwd:path,name:`${review.provider} (${review.distro})`,cliId:review.provider,
     launch:result.launch,wslLaunch:result.wslLaunch,env:result.env,requireExistingCwd:true,

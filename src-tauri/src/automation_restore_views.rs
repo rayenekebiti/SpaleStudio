@@ -148,7 +148,6 @@ pub fn execute(name:&str,input:&Value,root:&str)->Result<Value,String>{action(na
     const MARKER:&str="SPALE_RESTORE_VIEWS_FIXTURE";
     if let Some(base)=std::env::var_os(MARKER){let base=std::path::PathBuf::from(base);assert!(base.starts_with(std::env::temp_dir())&&base.file_name().unwrap().to_string_lossy().starts_with("spale-restore-native-"));assert_eq!(crate::core::app_data_root(),base.join("profile"));return Some(base.join("project"));}
     let base=std::env::temp_dir().join(format!("spale-restore-native-{}",crate::core::new_uuid()));let root=base.join("project");let profile=base.join("profile/spalestudio");std::fs::create_dir_all(&root).unwrap();std::fs::create_dir_all(&profile).unwrap();
-    let conn=Connection::open(profile.join("spalestudio.db")).unwrap();conn.execute_batch("CREATE TABLE trusted_folders(folder_path TEXT,user_id INTEGER)").unwrap();conn.execute("INSERT INTO trusted_folders VALUES(?1,0)",[root.to_string_lossy().as_ref()]).unwrap();drop(conn);
     let output=std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact",&format!("automation_projects::views::tests::{test}"),"--nocapture","--test-threads=1"]).env(MARKER,&base).env("APPDATA",base.join("profile")).output().unwrap();
     assert!(base.starts_with(std::env::temp_dir())&&base.file_name().unwrap().to_string_lossy().starts_with("spale-restore-native-"));std::fs::remove_dir_all(base).unwrap();assert!(output.status.success(),"isolated fixture failed: {} {}",String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));None
  }

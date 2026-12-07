@@ -154,10 +154,10 @@ pub fn create_project(options: &Value) -> Value {
     if location.is_empty() || !Path::new(location).is_dir() {
         return json!({ "success": false, "projectPath": "", "error": "Choose a folder that exists." });
     }
-    if !crate::core::is_inside_trusted(location) && !crate::trust::is_dialog_approved(location) {
+    if !crate::core::folder_open_to_run(location) {
         return json!({
             "success": false, "projectPath": "",
-            "error": "That folder is not one you have trusted.",
+            "error": crate::core::DATA_FOLDER_REFUSAL,
         });
     }
     let root = Path::new(location).join(name);

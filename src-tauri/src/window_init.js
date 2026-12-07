@@ -151,7 +151,6 @@
     'systemSelectFiles', 'systemSaveFile',
     'projectOpen', 'projectSaveAs',
     'showConfirmDialog', 'showInputDialog', 'showCloseDialog', 'showAdminConsent',
-    'trustSaveFolder',
     'browserMount', 'browserCapture', 'browserCaptureToFile',
     'terminalDetectShells',
     'gitDiscoverRepositories', 'gitGetDiffText', 'gitReviewDiffs',
@@ -159,7 +158,6 @@
   ]);
 
   const EVENT_OF = {
-    onTrustPreferencesChanged: 'trust:preferencesChanged',
     onRemoteRequest: 'remote:request',
     onRemoteEvent: 'remote:event',
     onAddonsOpen: 'spalestudio:open-addons',

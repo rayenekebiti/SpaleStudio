@@ -46,61 +46,17 @@ export async function resolveTerminalCwd(requested?: string): Promise<string> {
   return '';
 }
 
-export function isTrustRefusal(err: unknown): boolean {
-  return /not one you have trusted/i.test(String((err as Error)?.message ?? err));
-}
-
-export async function requestTerminalExecutionTrust(folder: string, signal?: AbortSignal): Promise<void> {
-  const { useTrustStore } = await import('../stores/trust-store');
-  if (signal?.aborted) throw new DOMException('Terminal launch cancelled', 'AbortError');
-  let names: string[] = [];
-  try { names = window.spalestudio.fsListNames ? await window.spalestudio.fsListNames(folder) : []; }
-  catch { }
-  const indicators = useTrustStore.getState().checkFolderIndicators(names);
-  await new Promise<void>((resolve, reject) => {
-    let finished = false;
-    let off = () => {};
-    const finish = (error?: unknown) => {
-      if (finished) return;
-      finished = true; off(); signal?.removeEventListener('abort', abort);
-      if (error) reject(error); else resolve();
-    };
-    const abort = () => finish(new DOMException('Terminal launch cancelled', 'AbortError'));
-    useTrustStore.getState().requestTrustPrompt(folder, indicators, () => {
-      if (signal?.aborted) abort(); else finish();
-    });
-    off = useTrustStore.subscribe(state => {
-      if (state.promptAnswer && state.promptAnswer !== 'trust') abort();
-    });
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-  });
-}
-
 async function terminalCreateAsking(
   payload: TerminalCreateOptions,
   signal?: AbortSignal,
 ): Promise<TerminalSession> {
   if (signal?.aborted) throw new DOMException('Terminal launch cancelled', 'AbortError');
-  try {
-    const session = await window.spalestudio.terminalCreate(payload);
-    if (signal?.aborted) {
-      if (session?.id) await Promise.resolve(window.spalestudio.terminalClose(session.id));
-      throw new DOMException('Terminal launch cancelled', 'AbortError');
-    }
-    return session;
-  } catch (err) {
-    const folder = payload.cwd?.trim();
-    if (!isTrustRefusal(err) || !folder) throw err;
-    await requestTerminalExecutionTrust(folder, signal);
-    if (signal?.aborted) throw new DOMException('Terminal launch cancelled', 'AbortError');
-    const session = await window.spalestudio.terminalCreate(payload);
-    if (signal?.aborted) {
-      await Promise.resolve(window.spalestudio.terminalClose(session.id));
-      throw new DOMException('Terminal launch cancelled', 'AbortError');
-    }
-    return session;
+  const session = await window.spalestudio.terminalCreate(payload);
+  if (signal?.aborted) {
+    if (session?.id) await Promise.resolve(window.spalestudio.terminalClose(session.id));
+    throw new DOMException('Terminal launch cancelled', 'AbortError');
   }
+  return session;
 }
 
 function foregroundSpaceLaunch(parent: AbortSignal, enabled: boolean) {

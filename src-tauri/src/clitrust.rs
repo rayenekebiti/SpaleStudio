@@ -89,8 +89,8 @@ fn gate(folder: &str) -> Result<(), String> {
     if folder.trim().is_empty() || folder.contains('\0') {
         return Err("no folder".into());
     }
-    if !crate::core::is_inside_trusted(folder) {
-        return Err("The folder is not trusted in SpaleStudio, so it is not trusted for the CLI either.".into());
+    if !crate::core::folder_open_to_run(folder) {
+        return Err(crate::core::DATA_FOLDER_REFUSAL.into());
     }
     Ok(())
 }
@@ -209,6 +209,28 @@ pub fn gemini_trust_at(folders_file: &Path, hooks_file: &Path, settings_file: &P
     if hooks_changed { write_config(hooks_file, &serde_json::to_string_pretty(&trusted_hooks).map_err(|e| e.to_string())?)?; }
     if folder_changed { write_config(folders_file, &serde_json::to_string_pretty(&folders).map_err(|e| e.to_string())?)?; }
     Ok(folder_changed || hooks_changed)
+}
+
+/// Marks `folder` as trusted in the CLI's own config before SpaleStudio starts it there, so the CLI never stops
+/// on its "trust this folder?" dialog. `env` is the launch environment: an account profile moves the CLI's config
+/// (CLAUDE_CONFIG_DIR, CODEX_HOME), and the trust has to land in the file that CLI will read.
+pub fn pretrust_for_launch(cli: &str, folder: &str, env: &[(String, String)]) -> Result<bool, String> {
+    gate(folder)?;
+    let set = |name: &str| env.iter().rev().find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| PathBuf::from(v)).filter(|p| !p.as_os_str().is_empty());
+    match cli {
+        "claude" => {
+            let file = set("CLAUDE_CONFIG_DIR").or_else(|| env_path("CLAUDE_CONFIG_DIR"))
+                .map_or_else(|| home().join(".claude.json"), |dir| dir.join(".claude.json"));
+            claude_trust_at(&file, folder)
+        }
+        "codex" => codex_trust_at(&set("CODEX_HOME").or_else(|| env_path("CODEX_HOME")).unwrap_or_else(|| home().join(".codex")).join("config.toml"), folder),
+        "gemini" => match trust_folder("gemini", folder) {
+            v if v["ok"] == true => Ok(v["changed"] == true),
+            v => Err(v["error"].as_str().unwrap_or("Gemini's folder trust could not be written").to_string()),
+        },
+        _ => Ok(false),
+    }
 }
 
 pub fn trust_folder(cli: &str, folder: &str) -> Value {

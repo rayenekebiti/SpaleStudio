@@ -28,7 +28,6 @@ async function main() {
   const fakes: Record<string, unknown> = {
     '../create-terminal-session': {
       createTerminalSession: async (opts: any) => { opts={...opts,...opts.nativePayload};created.push(opts); return { id: 't-fresh', pid: 77, shell: 'cmd.exe', cwd: opts.cwd, historyKey: opts.historyKey, archiveId: 'new-archive', workspaceId: 'w', isActive: true, name: opts.name }; },
-      isTrustRefusal: () => false,
     },
     '../resource-client': { awaitResourceAdmission: async (request:any) => {queuedCommand=request.launchWitness.shellCommand;return 'ticket-1';}, awaitTerminalExecution: async () => {}, cancelResourceRequests: async () => {} },
     '../resource-command': { startWithResourceAdmission: async () => {} },

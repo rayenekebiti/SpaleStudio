@@ -35,7 +35,7 @@ async function main() {
     stopSwarmAgent:async()=>{throw Error('Yield must not end a CLI');},
     parkTerminalExecution:async(sessionId:string)=>{const ticket=sessions.get(sessionId);if(ticket){leases.delete(ticket);notify();}return {ok:true};},
     pasteInstruction:async(sessionId:string)=>{const ticket=sessions.get(sessionId)!;await awaitResourceAdmission({id:ticket,owner:'swarm:w',provider:'codex',priority:'swarm'});if(sessionId===record.agents[0].sessionId)coordinatorInbox.clear();return 'written';},
-    SwarmSpawnError:class SwarmSpawnError extends Error{constructor(message:string,public readonly trust=false,public readonly retryable=true){super(message);this.name='SwarmSpawnError';}},
+    SwarmSpawnError:class SwarmSpawnError extends Error{constructor(message:string,public readonly retryable=true){super(message);this.name='SwarmSpawnError';}},
     emitSwarmEvent:noop, sendSwarmMail:async()=> 'lifecycle-message',
   };
   (globalThis as any).window={spalestudio:{

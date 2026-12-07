@@ -179,7 +179,7 @@ export function AutomationSection() {
           </details>)}</div> : <p className="aa-quiet">The selected areas have no changes to grant.</p>}
           {mutations.length>0&&<p className="aa-hint">{mutations.length} change{mutations.length===1?'':'s'} selected, {selectedChanges.filter(needsConfirmation).length} ask every time.</p>}
           <details className="aa-more"><summary>Good to know</summary>
-            <p className="aa-hint">Folder trust, provider permission modes, sign-in, credentials and network exposure keep their own controls. Provider permissions and tool approvals still apply. Global Git and OS shortcut changes need their own selected operation and a native review.</p>
+            <p className="aa-hint">Provider permission modes, sign-in, credentials and network exposure keep their own controls. Provider permissions and tool approvals still apply. Global Git and OS shortcut changes need their own selected operation and a native review.</p>
           </details>
         </li>
       </ol>

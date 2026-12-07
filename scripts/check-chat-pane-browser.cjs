@@ -1,12 +1,11 @@
-const folderTrustMode = process.argv.includes('--folder-trust');
 const preferencesMode = process.argv.includes('--preferences');
-const newHeaderMode = process.argv.includes('--new-header') || preferencesMode || folderTrustMode;
+const newHeaderMode = process.argv.includes('--new-header') || preferencesMode;
 const independentMode = process.argv.includes('--independent');
 const fixtureHtml = String.raw `<!doctype html><html data-theme="graphite"><head><meta charset="utf-8"><title>SpaleChat regression</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;height:100%;background:var(--bg-app,#0a0a0a)}#side{width:240px;flex:none;height:100%;display:flex;flex-direction:column}#chats{display:contents}#pane{flex:1;min-width:0;height:100%;padding:12px;box-sizing:border-box}</style></head><body><main id="root"><aside id="side" class="sidebar" aria-label="Workspaces"><nav class="sb-nav"></nav><div class="sb-list" role="list"><div class="sb-row"><span class="sb-row-label">Workspace one</span></div></div><div id="chats"></div></aside><div id="pane"></div></main><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';
 import '/styles/tokens.css';import '/styles/themes.css';import '/styles/global.css';import '/styles/components.css';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-const f=window.__fixture={folderTrust:location.search.includes('folder-trust=1'),trustCalls:[],trustReads:[],grantOutcome:'ok',timeline:[],independent:location.search.includes('independent=1'),newHeader:location.search.includes('new-header=1'),pickerResult:'D:/fixture/other-folder',calls:[],listeners:new Set(),threads:{},items:{},revisions:{},opened:[],confirm:true,confirmCalls:0,seq:100,turns:0,failSend:false};
+const f=window.__fixture={timeline:[],independent:location.search.includes('independent=1'),newHeader:location.search.includes('new-header=1'),pickerResult:'D:/fixture/other-folder',calls:[],listeners:new Set(),threads:{},items:{},revisions:{},opened:[],confirm:true,confirmCalls:0,seq:100,turns:0,failSend:false};
 const effortsAll=[{id:'low',label:'Low'},{id:'medium',label:'Medium'},{id:'high',label:'High',isDefault:true},{id:'xhigh',label:'Extra High'},{id:'max',label:'Max'}];
 f.providers=[
  {provider:'claude',label:'Claude',installed:true,modelsSource:'help',models:[{id:'fable',label:'Claude Fable 5.1',detail:'Fast, capable work',isDefault:true,efforts:effortsAll},{id:'opus',label:'Claude Opus 5',detail:'Deepest work',efforts:effortsAll},{id:'haiku',label:'Claude Haiku 4.5',detail:'Fastest replies',efforts:[]}],modes:['ask','acceptEdits','fullAccess','readOnly'],supportsPlan:true,supportsResume:true,checkedAt:1},
@@ -27,12 +26,8 @@ for(const id in f.threads)f.revisions[id]=0;
 f.emit=e=>{for(const cb of [...f.listeners])cb(e);};
 f.summary=id=>({...f.threads[id]});
 f.push=(threadId,item)=>{item={streaming:false,createdAt:Date.now(),...item,seq:item.seq??++f.seq};const list=f.items[threadId]||(f.items[threadId]=[]);const i=list.findIndex(x=>x.id===item.id);if(i>=0)list[i]=item;else list.push(item);return item;};
-f.trusted=(f.folderTrust?['D:/fixture/trusted-old','D:/fixture/trusted-parent']:['D:/fixture']).map(path=>({path,level:'trusted',indicators:[],trustedAt:1}));
-f.nativeTrusted=folder=>f.trusted.some(row=>row.level==='trusted'&&(folder.toLowerCase()===row.path.toLowerCase()||folder.toLowerCase().startsWith(row.path.toLowerCase()+'/')));
 window.spalestudio={
- trustLoadFolders:async()=>structuredClone(f.trusted),
- trustSaveFolder:async(path,level,indicators)=>{f.trustCalls.push({path,level,indicators});f.timeline.push('grant-request');if(f.grantGate)await f.grantGate;if(f.grantOutcome==='reject')throw Error('Fixture grant unavailable');if(f.grantOutcome==='deny')return{ok:false,reason:'fixture-denied'};f.trusted.push({path,level,indicators,trustedAt:Date.now()});f.timeline.push('grant-ack');return{ok:true};},
- fsListNames:async path=>{f.trustReads.push(path);return ['package.json','README.md'];},
+ fsListNames:async()=>['package.json','README.md'],
  chatThreads:async(op,input)=>{f.calls.push({op,input});if(op==='configure')f.timeline.push('configure-request');await delay(10);
   switch(op){
    case 'providers':return {ok:true,providers:structuredClone(f.providers)};
@@ -45,7 +40,7 @@ window.spalestudio={
    case 'cancel':{const t=f.threads[input.id];const turnId=t.activeTurnId;Object.assign(t,{status:'idle',activeTurnId:null,updatedAt:Date.now()});setTimeout(()=>{f.emit({type:'turn',threadId:input.id,turnId,status:'interrupted'});f.emit({type:'thread',thread:f.summary(input.id)});},0);return {ok:true};}
    case 'approve':{const list=f.items[input.id]||[];const card=list.find(x=>x.approval?.requestId===input.requestId);if(!card)return {ok:false,error:'No such request'};card.approval={...card.approval,decision:input.decision};const t=f.threads[input.id];Object.assign(t,{status:'running',pendingApprovals:0});setTimeout(()=>{f.emit({type:'item',threadId:input.id,item:card});f.emit({type:'thread',thread:f.summary(input.id)});},0);return {ok:true};}
    case 'rename':{const t=f.threads[input.id];t.title=input.title;t.titled=true;t.updatedAt=Date.now();setTimeout(()=>f.emit({type:'thread',thread:f.summary(input.id)}),0);return {ok:true,thread:f.summary(input.id)};}
-   case 'configure':{if(f.deferConfigure)await new Promise(resolve=>(f.configureReleases??=[]).push(resolve));if(f.mismatchConfigureAck)return {ok:true,thread:f.summary(input.id)};if(f.failConfigure)return {ok:false,error:'Fixture folder save failed'};if(f.omitConfigureAck)return {ok:true};const t=f.threads[input.id];if(t.status==='running'||t.status==='waiting')return {ok:false,error:'Settings change between turns.'};if('provider' in input&&input.provider!==t.provider)t.nativeSessionId=null;if('cwd' in input&&(t.hasContent||t.nativeSessionId!=null))return {ok:false,error:'Folder is locked after the first message or native binding.'};if(f.folderTrust&&'cwd' in input&&!f.nativeTrusted(input.cwd))return{ok:false,error:'Fixture folder is not trusted'};for(const k of ['provider','model','effort','mode','plan','cwd'])if(k in input)t[k]=input[k];return {ok:true,thread:f.summary(input.id)};}
+   case 'configure':{if(f.deferConfigure)await new Promise(resolve=>(f.configureReleases??=[]).push(resolve));if(f.mismatchConfigureAck)return {ok:true,thread:f.summary(input.id)};if(f.failConfigure)return {ok:false,error:'Fixture folder save failed'};if(f.omitConfigureAck)return {ok:true};const t=f.threads[input.id];if(t.status==='running'||t.status==='waiting')return {ok:false,error:'Settings change between turns.'};if('provider' in input&&input.provider!==t.provider)t.nativeSessionId=null;if('cwd' in input&&(t.hasContent||t.nativeSessionId!=null))return {ok:false,error:'Folder is locked after the first message or native binding.'};for(const k of ['provider','model','effort','mode','plan','cwd'])if(k in input)t[k]=input[k];return {ok:true,thread:f.summary(input.id)};}
    case 'delete':{if(f.deferDelete)await new Promise(resolve=>f.releaseDelete=resolve);delete f.threads[input.id];delete f.items[input.id];setTimeout(()=>f.emit({type:'removed',threadId:input.id}),0);return {ok:true};}
    case 'stopIdle':return {ok:true,stopped:0};
    default:return {ok:false,error:'Unknown op '+op};
@@ -55,7 +50,7 @@ window.spalestudio={
  showConfirmDialog:async()=>{f.confirmCalls++;return f.confirm;},
 };
 f.drafts=await import('/components/terminal/agent-session-gui-drafts.ts');
-const store=await import('/stores/chat-store.ts');f.store=store.useChatStore;f.defaultConfig=store.chatDefaultConfig;f.preferences=(await import('/lib/chat-preferences.ts')).useChatPreferencesStore;f.remountPane=()=>{f.paneRoot.render(null);setTimeout(()=>f.renderPane(),20);};const settings=await import('/stores/settings-store.ts');f.settings=settings.useSettingsStore;f.settings.setState(s=>({settings:{...s.settings,chat:{folder:f.folderTrust?'D:/fixture/trusted-old':f.newHeader?'':'D:/fixture/project'}}}));
+const store=await import('/stores/chat-store.ts');f.store=store.useChatStore;f.defaultConfig=store.chatDefaultConfig;f.preferences=(await import('/lib/chat-preferences.ts')).useChatPreferencesStore;f.remountPane=()=>{f.paneRoot.render(null);setTimeout(()=>f.renderPane(),20);};const settings=await import('/stores/settings-store.ts');f.settings=settings.useSettingsStore;f.settings.setState(s=>({settings:{...s.settings,chat:{folder:f.newHeader?'':'D:/fixture/project'}}}));
 if(f.newHeader){const {openNewSpaleChat}=await import('/lib/open-spale-chat.ts');f.openNew=openNewSpaleChat;const b=document.createElement('button');b.id='new-chat-header';b.textContent='New chat';b.onclick=()=>void openNewSpaleChat();document.querySelector('#side .sb-nav').appendChild(b);}
 const {ChatPane}=await import('/components/chat/ChatPane.tsx');
 const SpaleChatPanel=f.newHeader?(await import('/components/panels/SpaleChatPanel.tsx')).SpaleChatPanel:null;
@@ -75,7 +70,6 @@ if(f.independent){
  const Workspace=()=>{const dock=f.dock();return React.createElement(React.Fragment,null,React.createElement(Layout,{model:dock.model,onModelChange:()=>dock.bump(),factory:()=>React.createElement('div',{'data-workspace-content':'yes'},React.createElement('textarea',{'aria-label':'Workspace draft',defaultValue:'Workspace draft stays'}))}),React.createElement(DestinationOverlay))};
  const host=document.getElementById('pane');host.classList.add('app-main');Object.assign(host.style,{position:'relative',padding:'0'});f.renderPane=()=>f.paneRoot.render(React.createElement(Workspace));
 }
-if(f.folderTrust){f.trust=(await import('/stores/trust-store.ts')).useTrustStore;const{TrustPromptModal}=await import('/components/modals/TrustPromptModal.tsx');const el=document.createElement('div');el.id='trust-host';document.body.appendChild(el);f.trustRoot=createRoot(el);f.trustRoot.render(React.createElement(React.StrictMode,null,React.createElement(TrustPromptModal)));}
 f.renderPane();f.renderSide();f.ready=true;
 </script></body></html>`;
 const openStub = "import {useChatStore} from '../stores/chat-store';export const SPALE_CHAT_TAB='dock_spale_chat';export function openSpaleChat(id){window.__fixture.opened.push(id===undefined?null:id);if(id!==undefined)useChatStore.getState().select(id);}export async function closeSpaleChat(){return true;}";
@@ -147,7 +141,6 @@ async function main() {
     const { createServer } = await import(pathToFileURL(path.join(repo, 'node_modules/vite/dist/node/index.js')).href);
     server = await createServer({ configFile: path.join(repo, 'vite.renderer.config.ts'), cacheDir: path.join(artifact, 'vite-cache'), server: { host: '127.0.0.1', port, strictPort: true, hmr: false }, logLevel: 'warn', optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'lucide-react', 'zustand', 'marked', 'dompurify'] }, plugins: [{ name: 'chat-fixture', enforce: 'pre', transform(_code, id) {
                     const clean = id.split('?')[0].replaceAll('\\', '/');
-                    if(folderTrustMode && clean.endsWith('/src/renderer/components/browser/browser-store.ts')) return {code:"export const useSuppressNativeOverlay=()=>{};",map:null};
                     if (independentMode) {
  const ports={
  '/stores/terminal-store.ts':"import{create}from'zustand';export const pendingScrollback=new Map(),terminalSerializeAddons=new Map();export const useTerminalStore=create(()=>({sessions:[],activeSessionId:null}));",
@@ -167,7 +160,7 @@ async function main() {
                     if (newHeaderMode) {
                         const ports = {
                             '/stores/dock-store.ts': `import {create} from 'zustand';export const useDockStore=create(()=>({model:{getNodeById:()=>({getId:()=> 'dock_spale_chat',getConfig:()=>({}),getParent:()=>({getId:()=> 'chatset'})}),getMaximizedTabset:()=>null,doAction:()=>{}},bump:()=>{},activateTab:id=>{window.__fixture.front=id;}}));`,
-                            '/stores/open-workspaces-store.ts': `export const useOpenWorkspacesStore={getState:()=>({openChatTab:()=>{window.__fixture.chatOpens=(window.__fixture.chatOpens||0)+1;}})};`,
+                            '/stores/open-workspaces-store.ts': `export const useOpenWorkspacesStore={getState:()=>({openChatTab:()=>{window.__fixture.chatOpens=(window.__fixture.chatOpens||0)+1;}})};export const closedWhileLoading=()=>false,forgetClosedWhileLoading=()=>{},suspendRowTrackingKeepingRows=async fn=>fn();`,
                             '/stores/destination-store.ts': `import {create} from 'zustand';export const useDestinationStore=create(set=>({open:null,show:open=>set({open}),close:()=>set({open:null})}));`,
                             '/stores/space-stage-store.ts': `export const PARK_SPACE_SETUP_EVENT='park-space';export const useSpaceStageStore={getState:()=>({stage:null})};`,
                             '/components/layout/places.ts': `export function dockFront(){return {front:window.__fixture.front};}`,
@@ -215,84 +208,18 @@ async function main() {
     await client.call('Runtime.enable');
     await client.call('Page.enable');
     await client.call('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
-    await client.call('Page.navigate', { url: 'http://127.0.0.1:' + port + '/__chat.html' + (newHeaderMode?'?new-header=1'+(folderTrustMode?'&folder-trust=1':''):independentMode?'?independent=1':'') });
-
-﻿    if (folderTrustMode) {
-      await until('window.__fixture?.ready && __fixture.store.getState().listLoaded && __fixture.store.getState().providers.length===4','trust fixture ready');
-      await click('#new-chat-header');
-      await until('!!__fixture.store.getState().selectedId && __fixture.store.getState().drafts[__fixture.store.getState().selectedId]?.loaded','existing folder draft');
-      await edit('Preserve this unsent draft.');
-      await client.evaluate('(async()=>{__fixture.target=__fixture.store.getState().selectedId;await __fixture.store.getState().persistDraft(__fixture.target);__fixture.beforePrefs=JSON.stringify(__fixture.preferences.getState().preferences);__fixture.unchanged=()=>__fixture.threads[__fixture.target].cwd==="D:/fixture/trusted-old"&&__fixture.store.getState().drafts[__fixture.target]?.value==="Preserve this unsent draft."&&JSON.stringify(__fixture.preferences.getState().preferences)===__fixture.beforePrefs;return true})()');
-      const ask=async folder=>{await client.evaluate('__fixture.pickerResult='+JSON.stringify(folder)+';true');await click('#pane [aria-label="Working folder"]');await until('document.querySelector(".trust-ask-path")?.textContent==='+JSON.stringify(folder),'actual trust prompt');};
-      const answer=async label=>client.evaluate(`(()=>{const b=[...document.querySelectorAll('.trust-ask-actions button')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!b)throw Error('Missing trust button');b.click();return true})()`);
-      const settled=()=>until('!document.querySelector(".trust-ask") && !document.querySelector("#pane [aria-label^=Working]").disabled','folder choice settled');
-      await ask('D:/fixture/untrusted-cancel');
-      await check('Untrusted folder shows the actual TrustPromptModal without configuring or granting trust','document.querySelector(".trust-ask-title").textContent==="Trust this folder?"&&document.querySelector(".trust-ask").getAttribute("aria-modal")==="true"&&__fixture.trustCalls.length===0&&!__fixture.calls.some(c=>c.op==="configure")&&__fixture.unchanged()');
-      await screenshot('folder-trust-dark.png');
-      await answer('Not now');await settled();
-      await check('Not now preserves the old folder, preferences and unsent draft','__fixture.unchanged()&&!__fixture.calls.some(c=>c.op==="configure")&&__fixture.trustCalls.length===0');
-      await ask('D:/fixture/untrusted-escape');
-      await client.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await settled();
-      await check('Escape cancels without a trust grant or configuration write','__fixture.unchanged()&&!__fixture.calls.some(c=>c.op==="configure")&&__fixture.trustCalls.length===0');
-      await ask('D:/fixture/untrusted-readonly');await answer('Open read-only');await settled();
-      await check('Read-only is not accepted as permission to change the Chat folder','__fixture.unchanged()&&!__fixture.calls.some(c=>c.op==="configure")&&__fixture.trustCalls.at(-1).level==="read-only"&&!__fixture.trust.getState().isInsideTrusted("D:/fixture/untrusted-readonly")');
-      for(const mode of ['deny','reject']){
-        await client.evaluate('__fixture.grantOutcome='+JSON.stringify(mode)+';true');
-        await ask('D:/fixture/untrusted-'+mode);await answer('Trust and open');await settled();
-        await check('Native grant '+mode+' settles and retains old Chat settings','__fixture.trust.getState().promptAnswer==="refused"&&__fixture.unchanged()&&!__fixture.calls.some(c=>c.op==="configure")');
-      }
-      await client.evaluate('__fixture.grantOutcome="ok";__fixture.grantGate=new Promise(r=>__fixture.releaseGrant=r);__fixture.deferConfigure=true;__fixture.timeline=[];true');
-      await ask('D:/fixture/approved');await answer('Trust and open');
-      await check('Explicit Trust waits for native grant ACK before any configure request','!document.querySelector(".trust-ask")&&document.querySelector("#pane [aria-label^=Working]").disabled&&__fixture.unchanged()&&!__fixture.calls.some(c=>c.op==="configure")&&__fixture.timeline.join(",")==="grant-request"');
-      await client.evaluate('__fixture.releaseGrant();__fixture.grantGate=null;true');await until('__fixture.configureReleases?.length===1','held configure ACK');
-      await check('Grant ACK enables only the exact configure request; preferences wait for its ACK','__fixture.timeline.join(",")==="grant-request,grant-ack,configure-request"&&__fixture.unchanged()&&__fixture.calls.filter(c=>c.op==="configure").at(-1).input.cwd==="D:/fixture/approved"');
-      await client.evaluate('__fixture.deferConfigure=false;__fixture.configureReleases.shift()();true');await settled();
-      await check('Successful trust and configure ACK remember the exact folder and preserve the draft','__fixture.threads[__fixture.target].cwd==="D:/fixture/approved"&&__fixture.preferences.getState().preferences.folder==="D:/fixture/approved"&&__fixture.store.getState().drafts[__fixture.target].value==="Preserve this unsent draft."');
-      await client.evaluate('__fixture.failConfigure=true;__fixture.beforePrefs=JSON.stringify(__fixture.preferences.getState().preferences);true');
-      await ask('D:/fixture/granted-config-fails');await answer('Trust and open');await settled();
-      await check('A successful trust grant followed by failed configure does not change Chat folder or preferences','__fixture.trust.getState().isInsideTrusted("D:/fixture/granted-config-fails")&&__fixture.threads[__fixture.target].cwd==="D:/fixture/approved"&&JSON.stringify(__fixture.preferences.getState().preferences)===__fixture.beforePrefs');
-      await client.evaluate('__fixture.failConfigure=false;__fixture.grantsBefore=__fixture.trustCalls.length;true');
-      for(const folder of ['D:/fixture/trusted-parent','D:/fixture/trusted-parent/child']){
-        await client.evaluate('__fixture.pickerResult='+JSON.stringify(folder)+';true');await click('#pane [aria-label="Working folder"]');
-        await until('__fixture.threads[__fixture.target].cwd==='+JSON.stringify(folder)+' && !document.querySelector("#pane [aria-label^=Working]").disabled','already trusted folder configured');
-        await check('Trusted path skips a redundant trust question: '+folder,'!document.querySelector(".trust-ask")&&__fixture.trustCalls.length===__fixture.grantsBefore&&__fixture.preferences.getState().preferences.folder==='+JSON.stringify(folder));
-      }
-      await client.evaluate('__fixture.targetCwd=__fixture.threads[__fixture.target].cwd;__fixture.beforePrefs=JSON.stringify(__fixture.preferences.getState().preferences);__fixture.configureBefore=__fixture.calls.filter(c=>c.op==="configure").length;true');
-      await ask('D:/fixture/stale-thread');await client.evaluate('__fixture.store.getState().select(null);true');
-      await until('!document.querySelector(".trust-ask") && !document.querySelector("#pane [aria-label^=Working]").disabled','thread navigation abort');
-      await check('Switching threads dismisses only this pending trust choice and cannot save the old target','__fixture.threads[__fixture.target].cwd===__fixture.targetCwd&&JSON.stringify(__fixture.preferences.getState().preferences)===__fixture.beforePrefs&&__fixture.calls.filter(c=>c.op==="configure").length===__fixture.configureBefore&&__fixture.trustCalls.length===__fixture.grantsBefore');
-      await client.evaluate('__fixture.store.getState().select(__fixture.target);true');await until('__fixture.store.getState().drafts[__fixture.target]?.loaded&&!document.querySelector("#pane [aria-label^=Working]").disabled','return target');
-      await client.evaluate('__fixture.store.getState().select(__fixture.target);true');await until('!!document.querySelector("#pane [aria-label^=Working]")&&!document.querySelector("#pane [aria-label^=Working]").disabled','return original draft');
-      await client.evaluate('__fixture.threads[__fixture.target].hasContent=true;__fixture.emit({type:"thread",thread:__fixture.summary(__fixture.target)});__fixture.picksBefore=__fixture.picks;true');
-      await click('#pane [aria-label="Working folder"]');
-      await check('A used Chat keeps its own folder locked and cannot trigger a trust prompt','document.querySelector("#pane [aria-label^=Working]").disabled&&__fixture.picks===__fixture.picksBefore&&!document.querySelector(".trust-ask")');
-      await client.evaluate('__fixture.preferences.setState({preferences:{version:1,providers:{}},error:""});__fixture.settings.setState(s=>({settings:{...s.settings,chat:{folder:""}}}));__fixture.store.getState().select(null);true');
-      await until('__fixture.store.getState().selectedId===null && document.querySelector("#pane [aria-label^=Working]").textContent==="Folder"','no folder remembered');
-      await edit('Do not send this if folder approval is cancelled.');
-      await client.evaluate('__fixture.beforeFirstUse=__fixture.calls.filter(c=>["create","configure","send"].includes(c.op)).length;__fixture.beforeFirstGrants=__fixture.trustCalls.length;__fixture.pickerResult="D:/fixture/first-use-cancel";true');
-      await click('#pane .asg-send');
-      await until('document.querySelector(".trust-ask-path")?.textContent==="D:/fixture/first-use-cancel"','first Send trust question');
-      await check('First Send without a folder asks for trust before creating, configuring or sending a conversation','__fixture.calls.filter(c=>["create","configure","send"].includes(c.op)).length===__fixture.beforeFirstUse && __fixture.trustCalls.length===__fixture.beforeFirstGrants && !__fixture.preferences.getState().preferences.folder');
-      await answer('Not now');await settled();
-      await check('Cancelling first-use trust keeps the empty folder and fresh unsent text','document.querySelector("#pane textarea").value==="Do not send this if folder approval is cancelled." && document.querySelector("#pane [aria-label^=Working]").textContent==="Folder" && !__fixture.preferences.getState().preferences.folder && __fixture.calls.filter(c=>["create","configure","send"].includes(c.op)).length===__fixture.beforeFirstUse');
-      await client.evaluate('(async()=>{__fixture.chooseChatFolder=(await import("/lib/chat-folder.ts")).chooseChatFolder;__fixture.pickerResult="D:/fixture/shared-account-cancel";__fixture.helperDone=false;void __fixture.chooseChatFolder().then(value=>{__fixture.helperResult=value;__fixture.helperDone=true});return true})()');
-      await until('document.querySelector(".trust-ask-path")?.textContent==="D:/fixture/shared-account-cancel"','shared chooser question');
-      await answer('Not now');
-      await until('__fixture.helperDone && !document.querySelector(".trust-ask")','shared chooser refused');
-      await check('Shared first-use chooser remembers and grants nothing when trust is refused','__fixture.helperResult===null && !__fixture.preferences.getState().preferences.folder && __fixture.trustCalls.length===__fixture.beforeFirstGrants');
-      await client.evaluate('__fixture.pickerResult="D:/fixture/shared-approved";__fixture.grantGate=new Promise(r=>__fixture.releaseSharedGrant=r);__fixture.helperDone=false;void __fixture.chooseChatFolder().then(value=>{__fixture.helperResult=value;__fixture.helperDone=true});true');
-      await until('document.querySelector(".trust-ask-path")?.textContent==="D:/fixture/shared-approved"','shared chooser success question');await answer('Trust and open');
-      await check('Shared first-use chooser does not remember a selected folder while native trust is pending','!__fixture.helperDone && !__fixture.preferences.getState().preferences.folder && __fixture.calls.filter(c=>["create","configure","send"].includes(c.op)).length===__fixture.beforeFirstUse');
-      await client.evaluate('__fixture.releaseSharedGrant();__fixture.grantGate=null;true');await until('__fixture.helperDone','shared native trust ACK');
-      await check('Shared first-use chooser remembers only after trust ACK without starting or creating a Chat','__fixture.helperResult==="D:/fixture/shared-approved" && __fixture.preferences.getState().preferences.folder==="D:/fixture/shared-approved" && __fixture.calls.filter(c=>["create","configure","send"].includes(c.op)).length===__fixture.beforeFirstUse');
-      await check('All trust flows leave providers idle and never send, approve, cancel or delete conversations','!__fixture.calls.some(c=>["send","approve","cancel","delete","stopIdle"].includes(c.op))&&__fixture.confirmCalls===0');
-      await client.evaluate('__fixture.paneRoot.unmount();__fixture.sideRoot.unmount();__fixture.trustRoot.unmount();true');await delay(50);assert.deepEqual(results.errors,[]);results.pass=true;return;
-    }
+    await client.call('Page.navigate', { url: 'http://127.0.0.1:' + port + '/__chat.html' + (newHeaderMode?'?new-header=1':independentMode?'?independent=1':'') });
 
     if (preferencesMode) {
       await until('window.__fixture?.ready && __fixture.store.getState().listLoaded && __fixture.store.getState().providers.length===4', 'preferences fixture ready');
       const choose = async (label, title) => {
         await click(chip(label));
+        if (label === 'Reasoning effort') {
+          await until('!!document.querySelector(".effort-popover .effort-track[role=slider]")', label+' popover');
+          await client.evaluate(`(()=>{const b=[...document.querySelectorAll('.effort-popover .effort-scale button')].find(e=>e.textContent===${JSON.stringify(title)});if(!b)throw Error('Missing effort level '+${JSON.stringify(title)});b.click();return true})()`);
+          await until('!document.querySelector(".effort-popover")', label+' popover closes after the pick');
+          return;
+        }
         await until('!!document.querySelector(".asg-menu")', label+' menu');
         await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.asg-menu-row')].find(e=>e.querySelector('.asg-menu-row-title')?.textContent===${JSON.stringify(title)});if(!row||row.disabled)throw Error('Missing available option '+${JSON.stringify(title)});row.click();return true})()`);
         await delay(35);
@@ -498,9 +425,10 @@ async function main() {
     await delay(60);
     await click(chip('Reasoning effort'));
     await delay(60);
-    await check('effort rows carry the shared labels and the model default', '(()=>{const rows=[...document.querySelectorAll(".asg-menu-row")];return rows.length===5&&rows[3].querySelector(".asg-menu-row-title").textContent==="Extra High"&&rows[2].querySelector(".asg-menu-row-badge")?.textContent==="Default"&&document.querySelector(' + sel('Reasoning effort', ' .asg-chip-label') + ').textContent==="High"})()');
-    await client.evaluate('[...document.querySelectorAll(".asg-menu-row")].find(r=>r.querySelector(".asg-menu-row-title").textContent==="Max").click();true');
+    await check('effort levels carry the shared labels and start on the model default', '(()=>{const levels=[...document.querySelectorAll(".effort-popover .effort-scale button")].map(b=>b.textContent);const slider=document.querySelector(".effort-popover .effort-track[role=slider]");return JSON.stringify(levels)===JSON.stringify(["Low","Medium","High","Extra High","Max"])&&slider.getAttribute("aria-valuenow")==="2"&&slider.getAttribute("aria-valuetext")==="High"&&document.querySelector(' + sel('Reasoning effort', ' .asg-chip-label') + ').textContent==="High"})()');
+    await client.evaluate('[...document.querySelectorAll(".effort-popover .effort-scale button")].find(b=>b.textContent==="Max").click();true');
     await delay(60);
+    await check('picking a level on the effort scale shows it on the chip', 'document.querySelector(' + sel('Reasoning effort', ' .asg-chip-label') + ').textContent==="Max"');
     await click('#pane .asg-chip-toggle');
     await delay(30);
     await click(chip('Working folder'));

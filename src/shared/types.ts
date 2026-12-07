@@ -1313,7 +1313,6 @@ export type AgentWorkspaceRequest =
   | { action: 'close'; terminalId: string; from: string }
   | { action: 'layout'; count: number; from: string }
   | { action: 'open'; path: string; from: string }
-  | { action: 'trust'; path: string; from: string }
   | { action: 'merge-branch'; agent: string; from: string; fromArchiveId: string };
 
 export interface RecentWorkspace {
@@ -1479,6 +1478,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   sshForward?: (computer: SshReach, name: string, remotePort: number) => Promise<{ localPort: number }>;
   sshForwardStop?: (localPort: number) => Promise<boolean>;
   sshForwardList?: () => Promise<Array<{ localPort: number; remotePort: number; computer: string }>>;
+  sshAgentClis?: (computer: SshReach, bins: string[]) => Promise<string[]>;
   sshFilesList?: (computer: SshReach, path: string) => Promise<{ path: string; entries: Array<{ name: string; dir: boolean; size: number; modified: string }> }>;
   sshFilesFetch?: (computer: SshReach, name: string, remotePath: string) => Promise<{ localPath: string }>;
   sshFilesSendBack?: (computer: SshReach, localPath: string, remotePath: string) => Promise<boolean>;
@@ -1928,14 +1928,6 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   androidDeviceInputText: (deviceId: string, text: string) => Promise<any>;
   androidGetDeviceScreenSize: (deviceId: string) => Promise<{ width: number; height: number; physicalWidth?: number; physicalHeight?: number } | null>;
   androidMinimizeEmulatorWindow: (deviceId: string) => Promise<boolean>;
-
-  trustLoadFolders: () => Promise<Array<{ path: string; level: string; indicators: string[]; trustedAt: number }>>;
-  trustGetAlwaysTrust: () => Promise<boolean>;
-  trustSetAlwaysTrust: (enabled: boolean) => Promise<{ ok: boolean }>;
-  onTrustPreferencesChanged: (callback: (enabled: boolean) => void) => () => void;
-  trustSaveFolder: (folderPath: string, level: string, indicators: string[], alwaysTrust?: boolean)
-    => Promise<{ ok: boolean; alwaysTrust?: boolean; reason?: 'unsafe-root' | 'invalid' | 'declined' } | void>;
-  trustRemoveFolder: (folderPath: string) => Promise<void>;
 
   showInputDialog: (title: string, message: string, defaultValue?: string) => Promise<string | null>;
   showConfirmDialog: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;

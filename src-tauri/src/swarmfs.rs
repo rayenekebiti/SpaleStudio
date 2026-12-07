@@ -11,7 +11,7 @@ fn fail(e: impl std::fmt::Display) -> serde_json::Value {
 }
 
 fn refused(path: &str) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": format!("{path} is not inside a folder you have trusted.") })
+    serde_json::json!({ "success": false, "error": format!("{path} is in SpaleStudio's own data folder, where its keys and secrets are kept.") })
 }
 
 fn ms_of(t: std::io::Result<std::time::SystemTime>) -> u64 {
@@ -22,7 +22,7 @@ fn ms_of(t: std::io::Result<std::time::SystemTime>) -> u64 {
 }
 
 pub fn mkdir_all(path: &str) -> serde_json::Value {
-    if path.is_empty() || !crate::core::is_inside_trusted(path) {
+    if path.is_empty() || !crate::core::folder_open_to_run(path) {
         return refused(path);
     }
     match std::fs::create_dir_all(path) {
@@ -32,7 +32,7 @@ pub fn mkdir_all(path: &str) -> serde_json::Value {
 }
 
 pub fn write_file(path: &str, content: &str, exclusive: bool) -> serde_json::Value {
-    if path.is_empty() || !crate::core::is_inside_trusted(path) {
+    if path.is_empty() || !crate::core::folder_open_to_run(path) {
         return refused(path);
     }
     let target = Path::new(path);
@@ -74,7 +74,7 @@ pub fn write_file(path: &str, content: &str, exclusive: bool) -> serde_json::Val
 }
 
 pub fn list_dir(path: &str) -> serde_json::Value {
-    if path.is_empty() || !crate::core::is_inside_trusted(path) {
+    if path.is_empty() || !crate::core::folder_open_to_run(path) {
         return serde_json::json!([]);
     }
     let Ok(rd) = std::fs::read_dir(path) else {
@@ -101,7 +101,7 @@ pub fn read_files(paths: &[String]) -> serde_json::Value {
     let out: Vec<serde_json::Value> = paths
         .iter()
         .map(|p| {
-            if p.is_empty() || !crate::core::is_inside_trusted(p) {
+            if p.is_empty() || !crate::core::folder_open_to_run(p) {
                 return serde_json::Value::Null;
             }
             match std::fs::read_to_string(p) {
@@ -126,7 +126,7 @@ pub fn inside_spale(path: &str) -> bool {
 }
 
 pub fn remove(path: &str) -> serde_json::Value {
-    if path.is_empty() || !crate::core::is_inside_trusted(path) {
+    if path.is_empty() || !crate::core::folder_open_to_run(path) {
         return refused(path);
     }
     if !inside_spale(path) {
@@ -145,7 +145,7 @@ pub fn remove(path: &str) -> serde_json::Value {
 }
 
 pub fn copy_file(src: &str, dst: &str) -> serde_json::Value {
-    if src.is_empty() || dst.is_empty() || !crate::core::is_inside_trusted(dst) || !crate::core::is_inside_trusted(src) {
+    if src.is_empty() || dst.is_empty() || !crate::core::folder_open_to_run(dst) || !crate::core::folder_open_to_run(src) {
         return refused(dst);
     }
     if let Some(parent) = Path::new(dst).parent() {
@@ -160,7 +160,7 @@ pub fn copy_file(src: &str, dst: &str) -> serde_json::Value {
 }
 
 pub fn set_executable(path: &str) -> serde_json::Value {
-    if path.is_empty() || !crate::core::is_inside_trusted(path) {
+    if path.is_empty() || !crate::core::folder_open_to_run(path) {
         return refused(path);
     }
     #[cfg(unix)]

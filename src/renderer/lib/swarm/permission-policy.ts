@@ -92,10 +92,6 @@ export async function decideSwarmPermission(request: SwarmPermissionRequest, all
   if (deciding.has(request.id) || view.busy || !view.snapshot.requests.some(r => r.id === request.id && r.status === 'pending')) return;
   deciding.add(request.id); set({ busy: true, error: '' });
   try {
-    if (allow && request.kind === 'storage') {
-      const result = await window.spalestudio.trustSaveFolder(request.target, 'trusted', []);
-      if (!result?.ok) allow = false;
-    }
     resultOK(await window.spalestudio.swarmPermissionsDecide?.(request.id, allow, remember));
   } catch (e) { set({ error: e instanceof Error ? e.message : 'The decision could not be confirmed. Refresh before trying again.' }); }
   finally { deciding.delete(request.id); set({ busy: false }); }

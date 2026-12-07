@@ -404,8 +404,59 @@ pub fn folder_open_to_run(target: &str) -> bool {
     let user_data = real_resolve_public(&user_data_path().to_string_lossy());
     !contains_public(&user_data, &resolved)
 }
-pub fn is_inside_trusted(target: &str) -> bool {
-    folder_open_to_run(target)
+
+/// The error for a path inside SpaleStudio's own data folder.
+pub const DATA_FOLDER_REFUSAL: &str = "Nothing runs in SpaleStudio's own data folder, where its keys and secrets are kept.";
+
+/// A sanity guard, not a permission: true for a drive root, a UNC share root, the user's home or the folder
+/// above it, and system/app-data folders. Callers use it so a project or memory root is never one of these.
+pub fn is_drive_root_or_home(target: &str) -> bool {
+    let norm = real_resolve_public(target);
+    let s = norm.to_string_lossy().to_string();
+    if s.is_empty() {
+        return true;
+    }
+    if norm.parent().is_none() {
+        return true;
+    }
+    let unc = s.replace('/', "\\");
+    if let Some(rest) = unc.strip_prefix("\\\\") {
+        let parts: Vec<&str> = rest.trim_end_matches('\\').split('\\').filter(|p| !p.is_empty()).collect();
+        if parts.len() <= 2 {
+            return true;
+        }
+    }
+    let resolved = |p: &str| real_resolve_public(p).to_string_lossy().to_string();
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    if !home.is_empty() {
+        let home_r = resolved(&home);
+        if s.eq_ignore_ascii_case(&home_r) {
+            return true;
+        }
+        if let Some(parent) = Path::new(&home_r).parent() {
+            if s.eq_ignore_ascii_case(&parent.to_string_lossy()) {
+                return true;
+            }
+        }
+    }
+    for var in [
+        "APPDATA",
+        "LOCALAPPDATA",
+        "ProgramData",
+        "SystemRoot",
+        "windir",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+    ] {
+        let Ok(raw) = std::env::var(var) else { continue };
+        if raw.is_empty() {
+            continue;
+        }
+        if contains_public(Path::new(&resolved(&raw)), Path::new(&s)) {
+            return true;
+        }
+    }
+    false
 }
 
 
@@ -425,31 +476,6 @@ pub fn read_settings(user_id: Option<i64>) -> serde_json::Value {
     serde_json::json!({})
 }
 
-
-pub fn epoch_ms_public(s: &str) -> i64 {
-    let digits: Vec<i64> = s
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|p| !p.is_empty())
-        .filter_map(|p| p.parse().ok())
-        .collect();
-    if digits.len() < 3 {
-        return 0;
-    }
-    let (y, mo, d) = (digits[0], digits[1], digits[2]);
-    let (h, mi, sec) = (
-        digits.get(3).copied().unwrap_or(0),
-        digits.get(4).copied().unwrap_or(0),
-        digits.get(5).copied().unwrap_or(0),
-    );
-    let y2 = if mo <= 2 { y - 1 } else { y };
-    let era = if y2 >= 0 { y2 } else { y2 - 399 } / 400;
-    let yoe = y2 - era * 400;
-    let mp = (mo + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    (((days * 24 + h) * 60 + mi) * 60 + sec) * 1000
-}
 
 pub fn drop_scrollback(project: &mut serde_json::Value) {
     let Some(terminals) = project.get_mut("terminals").and_then(|t| t.as_array_mut()) else {
@@ -602,5 +628,32 @@ mod dev_release_tests {
         let p = PathBuf::from("profile");
         assert_eq!(instance_dir_for(&p, false), p);
         assert_eq!(instance_dir_for(&p, true), p.join("dev-instance"));
+    }
+
+    #[test]
+    fn drive_roots_home_and_system_folders_are_never_a_project_root() {
+        assert!(is_drive_root_or_home(r"C:\"));
+        assert!(is_drive_root_or_home(r"\\server\share"));
+        assert!(is_drive_root_or_home(r"\\server\share\"));
+        let home = std::env::var("USERPROFILE").unwrap();
+        assert!(is_drive_root_or_home(&home), "home itself");
+        assert!(is_drive_root_or_home(&format!(r"{home}\..")), "the folder above home");
+        let appdata = std::env::var("APPDATA").unwrap();
+        assert!(is_drive_root_or_home(&appdata));
+        assert!(is_drive_root_or_home(&format!(r"{appdata}\Microsoft\Windows\Start Menu")));
+        let windir = std::env::var("SystemRoot").unwrap();
+        assert!(is_drive_root_or_home(&format!(r"{windir}\Temp")), "no door beside the wall");
+
+        assert!(!is_drive_root_or_home(&format!(r"{home}\Documents")));
+        assert!(!is_drive_root_or_home(&format!(r"{home}\code\thing")));
+    }
+
+    #[test]
+    fn only_the_own_data_folder_is_closed_to_runs() {
+        let udata = user_data_path().to_string_lossy().to_string();
+        assert!(!folder_open_to_run(&udata));
+        assert!(!folder_open_to_run(&format!(r"{udata}\secure.enc")));
+        assert!(!folder_open_to_run(""));
+        assert!(folder_open_to_run(&std::env::temp_dir().join("spale-open-probe").to_string_lossy()));
     }
 }

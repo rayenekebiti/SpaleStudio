@@ -1,9 +1,10 @@
 import type { TerminalSession } from '../../shared/types';
 import { AGENT_CMD, getAgentCli } from '../../shared/agent-clis';
 import { createCommandSession } from './create-terminal-session';
-import { expectSshLaunch } from './ssh-launch';
+import { expectSshLaunch, useSshLaunchStore } from './ssh-launch';
+import { writeTerminal } from './terminal-input';
 import { SSH_PLAIN, type SshComputer } from './ssh-computers';
-import { sshLine } from '../stores/ssh-computers-store';
+import { sshComputer, sshLine } from '../stores/ssh-computers-store';
 import { useTerminalStore } from '../stores/terminal-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useCliCapsStore } from '../stores/cli-caps-store';
@@ -24,6 +25,57 @@ async function adminAllowed(computer: SshComputer, cliId?: string): Promise<bool
   return choice === 'allow';
 }
 
+function remoteAgentLine(cliId: string | undefined, level: SpacePermission) {
+  const flags = cliId ? spacePermissionLaunch(cliId, level) : null;
+  const args = (flags?.args ?? []).filter((arg) => /^[A-Za-z0-9_.:=/-]+$/.test(arg));
+  const bin = cliId ? AGENT_CMD[cliId] : undefined;
+  return { flags, fresh: bin ? [bin, ...args].join(' ') : null };
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+function remoteAgentGone(id: string, ms: number): Promise<boolean> {
+  if (!useSshLaunchStore.getState().cliBySession[id]) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { off(); resolve(false); }, ms);
+    const off = useSshLaunchStore.subscribe((state) => {
+      if (state.cliBySession[id]) return;
+      clearTimeout(timer); off(); resolve(true);
+    });
+  });
+}
+
+/** In a tile that runs an agent on a saved computer over ssh: stops that agent there and starts `cliId` in the same shell. */
+export async function switchRemoteAgent(id: string, cliId: string): Promise<void> {
+  const session = useTerminalStore.getState().sessions.find((s) => s.id === id);
+  const computer = sshComputer(session?.ssh?.computer);
+  const cli = getAgentCli(cliId);
+  if (!session || !computer) throw new Error('This tile is not on a saved computer.');
+  if (!cli) throw new Error('That agent CLI is not known.');
+  const running = useSshLaunchStore.getState().cliBySession[id];
+  if (running) {
+    writeTerminal(id, '\x03');
+    await delay(300);
+    writeTerminal(id, '\x03');
+    if (!(await remoteAgentGone(id, 8000))) {
+      writeTerminal(id, '\x03');
+      if (!(await remoteAgentGone(id, 4000))) {
+        throw new Error(`${getAgentCli(running)?.name ?? 'The agent'} did not stop on ${computer.name}. Stop it in the terminal, then pick ${cli.name} again.`);
+      }
+    }
+  }
+  const wanted: SpacePermission = session.autoAccept ? 'skip' : session.permission ?? 'ask';
+  const level = spacePermissionFor(cli.id, wanted, useCliCapsStore.getState().caps[cli.id]?.permissionModes);
+  const { flags, fresh } = remoteAgentLine(cli.id, level);
+  if (!fresh) throw new Error(`${cli.name} has no command to start it.`);
+  expectSshLaunch(id, {
+    computerId: computer.id, password: false, command: fresh, cliId: cli.id,
+    ...(flags && Object.keys(flags.env).length ? { env: flags.env } : {}),
+  });
+  const patch = level === 'skip' ? { autoAccept: true, permission: undefined } : { autoAccept: false, permission: level === 'ask' ? undefined : level };
+  useTerminalStore.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  writeTerminal(id, '\r');
+}
+
 export async function openSshSession(
   computer: SshComputer,
   cliId: string | null | undefined,
@@ -38,10 +90,7 @@ export async function openSshSession(
     ...options, name: options.name || computer.name, command: sshLine({ ...computer, admin }), resourceProvider: 'unknown',
   }, background);
   const level = cli && permission ? spacePermissionFor(cli.id, permission, useCliCapsStore.getState().caps[cli.id]?.permissionModes) : 'ask';
-  const flags = cli ? spacePermissionLaunch(cli.id, level) : null;
-  const args = (flags?.args ?? []).filter((arg) => /^[A-Za-z0-9_.:=/-]+$/.test(arg));
-  const bin = cli ? AGENT_CMD[cli.id] : undefined;
-  const fresh = bin ? [bin, ...args].join(' ') : null;
+  const { flags, fresh } = remoteAgentLine(cli?.id, level);
   const continued = resume && fresh && cli?.continueTemplate && /^\{command\}( --?[A-Za-z][A-Za-z-]*)+$/.test(cli.continueTemplate)
     ? cli.continueTemplate.replace('{command}', fresh) : null;
   expectSshLaunch(session.id, {

@@ -64,14 +64,10 @@ fn sha(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
-// There is no folder trust: saved rows no longer limit where anything may run.
-fn execution_trusted(path: &str, _rows: &Value) -> bool {
-    crate::core::folder_open_to_run(path)
-}
 fn require_execution_root(path: &str) -> Result<(), String> {
     crate::automation::check_path(path, path)?;
-    if !execution_trusted(path, &crate::trust::load_folders()) {
-        return Err("The WSL project folder is read-only or lacks execution trust; change it explicitly in the app before planning or starting a provider".into());
+    if !crate::core::folder_open_to_run(path) {
+        return Err("A WSL provider does not run in SpaleStudio's own data folder".into());
     }
     Ok(())
 }
@@ -1064,11 +1060,11 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn automation_wsl_execution_needs_no_saved_trust() {
-        let path = "D:/synthetic-wsl-fixture/sub/inner";
-        let rows = json!([{"path":"D:/synthetic-wsl-fixture/sub","level":"read-only"}]);
-        assert!(execution_trusted(path, &rows));
-        assert!(execution_trusted("D:/unapproved-fixture", &json!([])));
-        assert!(!execution_trusted("", &rows));
+    fn automation_wsl_execution_is_refused_only_in_the_data_folder() {
+        let project = std::env::temp_dir().join(format!("spale-wsl-root-{}", crate::core::new_uuid()));
+        std::fs::create_dir_all(&project).unwrap();
+        assert!(require_execution_root(&project.to_string_lossy()).is_ok());
+        assert!(require_execution_root(&crate::core::user_data_path().to_string_lossy()).is_err());
+        std::fs::remove_dir_all(project).unwrap();
     }
 }

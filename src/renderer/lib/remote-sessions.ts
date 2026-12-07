@@ -546,7 +546,7 @@ function watchSessions(conn: number, push: Push): void {
   void tick(push);
 }
 
-export function remoteSessionMethods(helpers: { push: Push; requireTrusted: (path: string, once?: boolean) => Promise<string>; features: () => string[] }): Record<string, Method> {
+export function remoteSessionMethods(helpers: { push: Push; requireFolder: (path: string) => Promise<string>; features: () => string[] }): Record<string, Method> {
   return {
     'app.info': async () => {
       const named = await Promise.resolve(window.spalestudio.remoteControlInfo?.()).catch(() => null);
@@ -628,7 +628,7 @@ export function remoteSessionMethods(helpers: { push: Push; requireTrusted: (pat
         if (!onScreen) throw new Error('New tabs open in the workspace on screen. Open that workspace in SpaleStudio first.');
         folder ||= (await snapshot()).workspaces.find((w) => w.id === row.key)?.path ?? '';
       }
-      const cwd = await helpers.requireTrusted(folder || await resolveTerminalCwd(), p.trustOnce === true);
+      const cwd = await helpers.requireFolder(folder || await resolveTerminalCwd());
       const name = str(p.name, 80).trim();
       const shown = gridOnScreen();
       const nativeId = kind === 'agent' && namesItsConversation(cli) ? crypto.randomUUID() : null;

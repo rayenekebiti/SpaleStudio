@@ -212,6 +212,42 @@ pub fn run_there(computer: &Value, command: &str) -> Result<(), String> {
     if output.status.success() { Ok(()) } else { Err(last_said(&String::from_utf8_lossy(&output.stderr))) }
 }
 
+fn ask_there(destination: &Destination, command: &str) -> Result<(String, String), String> {
+    let mut ssh = destination.command("ssh", "-p")?;
+    ssh.arg(destination.target()).arg(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; ssh.creation_flags(0x0800_0000); }
+    let output = ssh.output().map_err(|_| "ssh is not on this computer.".to_string())?;
+    let (out, err) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned());
+    if err.contains("Permission denied") || err.contains("Host key verification failed") || output.status.code() == Some(255) {
+        return Err(last_said(&err));
+    }
+    Ok((out, err))
+}
+
+fn bin_name_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 40 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+/// Which of `bins` the other computer can start: `where.exe` answers on Windows, `command -v` in a login shell elsewhere.
+pub fn agent_clis(computer: &Value, bins: &Value) -> Result<Value, String> {
+    let names: Vec<String> = bins.as_array().map(|a| a.iter().filter_map(|v| v.as_str()).filter(|n| bin_name_ok(n)).map(String::from).take(32).collect()).unwrap_or_default();
+    if names.is_empty() { return Ok(json!([])); }
+    let destination = Destination::from(computer)?;
+    let (out, err) = ask_there(&destination, &format!("where.exe {}", names.join(" ")))?;
+    let windows = out.lines().any(|l| l.trim().len() > 2 && l.trim().as_bytes().get(1) == Some(&b':')) || err.contains("Could not find files");
+    let found: Vec<String> = if windows {
+        let stems: Vec<String> = out.lines().filter_map(|l| Path::new(l.trim()).file_stem().map(|s| s.to_string_lossy().to_lowercase())).collect();
+        names.iter().filter(|n| stems.iter().any(|s| s == &n.to_lowercase())).cloned().collect()
+    } else {
+        let script = format!("for b in {}; do command -v \"$b\" >/dev/null 2>&1 && echo \"$b\"; done; true", names.join(" "));
+        let (out, _) = ask_there(&destination, &format!("sh -lc '{script}'"))?;
+        let said: Vec<&str> = out.lines().map(str::trim).collect();
+        names.iter().filter(|n| said.contains(&n.as_str())).cloned().collect()
+    };
+    Ok(json!(found))
+}
+
 pub fn send_back(computer: &Value, local: &str, remote: &str) -> Result<Value, String> {
     let destination = Destination::from(computer)?;
     let base = crate::core::user_data_path().join("remote-files");

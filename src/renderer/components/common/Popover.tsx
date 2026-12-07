@@ -22,7 +22,7 @@ export const Popover: React.FC<PopoverProps> = ({
   anchorRef, align = 'left', gap = 8, className, role = 'menu', onClose, matchWidth = false, children, ...rest
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width?: number; maxHeight?: number } | null>(null);
   const ownerDocument = anchorRef.current?.ownerDocument ?? document;
   const view = ownerDocument.defaultView ?? window;
 
@@ -32,12 +32,22 @@ export const Popover: React.FC<PopoverProps> = ({
     if (!anchor || !menu) return;
     const a = anchor.getBoundingClientRect();
     const w = matchWidth ? a.width : menu.offsetWidth;
+    const limit = menu.style.maxHeight;
+    menu.style.maxHeight = '';
     const h = menu.offsetHeight;
+    menu.style.maxHeight = limit;
     let left = align === 'right' ? a.right - w : a.left;
     left = Math.min(Math.max(MARGIN, left), Math.max(MARGIN, view.innerWidth - w - MARGIN));
+    const below = Math.max(0, view.innerHeight - MARGIN - (a.bottom + gap));
+    const above = Math.max(0, a.top - gap - MARGIN);
     let top = a.bottom + gap;
-    if (top + h > view.innerHeight - MARGIN && a.top - gap - h > MARGIN) top = a.top - gap - h;
-    setPos({ top, left, width: matchWidth ? w : undefined });
+    let maxHeight: number | undefined;
+    if (h > below) {
+      if (h <= above) top = a.top - gap - h;
+      else if (above > below) { maxHeight = above; top = MARGIN; }
+      else maxHeight = below;
+    }
+    setPos({ top, left, width: matchWidth ? w : undefined, maxHeight });
   }, [anchorRef, align, gap, matchWidth, view]);
 
   useLayoutEffect(place, [place, children]);
@@ -108,7 +118,8 @@ export const Popover: React.FC<PopoverProps> = ({
       role={role}
       aria-label={rest['aria-label']}
       onKeyDown={onMenuKey}
-      style={{ position: 'fixed', top: pos?.top ?? 0, left: pos?.left ?? 0, width: pos?.width, visibility: pos ? 'visible' : 'hidden' }}
+      style={{ position: 'fixed', top: pos?.top ?? 0, left: pos?.left ?? 0, width: pos?.width, visibility: pos ? 'visible' : 'hidden',
+        ...(pos?.maxHeight !== undefined ? { maxHeight: pos.maxHeight, overflowY: 'auto' as const, boxSizing: 'border-box' as const } : {}) }}
     >
       {children}
     </div>,

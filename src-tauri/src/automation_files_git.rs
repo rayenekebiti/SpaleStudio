@@ -120,8 +120,8 @@ fn scope(path: &str, root: &str) -> Result<PathBuf, String> {
     }
     let actual = crate::core::real_resolve_public(path);
     let base = crate::core::real_resolve_public(root);
-    if !crate::core::contains_public(&base, &actual) || !crate::core::is_inside_trusted(path) {
-        return Err("Path is outside the approved trusted project".into());
+    if !crate::core::contains_public(&base, &actual) || !crate::core::folder_open_to_run(path) {
+        return Err("Path is outside the approved project".into());
     }
     for c in p.components() {
         if let std::path::Component::Normal(c) = c {

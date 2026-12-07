@@ -15,10 +15,9 @@ const stubs={
  '/stores/toast-store.ts':"import{create}from'zustand';export const useToastStore=create(()=>({addToast:()=>{}}));",
  '/stores/dock-store.ts':"import{create}from'zustand';export const useDockStore=create(()=>({_version:0,editorGroup:()=>null,getModel:()=>({getNodeById:()=>null}),addEditorTab:()=>{throw Error('Unexpected dock editor')},addExplorerTab:()=>{},activateTab:()=>{}}));",
  '/stores/git-store.ts':"import{create}from'zustand';export const useGitStore=create(()=>({repoStatus:null,repoPath:null}));",
- '/stores/trust-store.ts':"import{create}from'zustand';export const useTrustStore=create(()=>({getTrustLevel:()=> 'trusted'}));",
  '/components/files/EditorTerminalDock.tsx':"export const EditorTerminalDock=()=>null;",
  '/components/browser/browser-store.ts':"export const useSuppressNativeOverlay=()=>{};",
- '/lib/create-terminal-session.ts':"export const createTerminalSession=async()=>{throw Error('Unexpected terminal creation')};export const isTrustRefusal=()=>false;",
+ '/lib/create-terminal-session.ts':"export const createTerminalSession=async()=>{throw Error('Unexpected terminal creation')};",
  '/stores/runner-store.ts':"import{create}from'zustand';export const useRunnerStore=create((set,get)=>({tasks:[],activeTaskId:null,launchConfigs:[],activeConfigId:null,setActiveConfig:id=>set({activeConfigId:id}),addConfig:config=>set({launchConfigs:[...get().launchConfigs,config]}),runActiveFile:async path=>{window.__fixture.runs.push(path)},runConfig:async id=>{window.__fixture.runs.push(id)},buildActiveFile:async()=>{},stopTask:()=>{},restartTask:()=>{}}));",
  '/components/files/code-assist.ts':"export const codeAssistExtensions=()=>[];",
  '/components/common/FolderPicker.tsx':"export const pickFolder=async()=>null;",
@@ -138,7 +137,7 @@ await check('unknown first-save positions do not query Git for edit chronology',
 await client.evaluate(`(()=>{const f=__fixture;f.presence.getState().breakFollow();f.panel.getState().setCollapsed(false);f.panel.getState().setView('editor')})()`);
 await until('!!document.querySelector(".rpe-tree .exp-root [data-path=\\"D:/same/from-explorer.txt\\"]")','integrated Explorer file row');
 await check('the sidebar contains one complete Explorer and no separate explorer host','document.querySelectorAll(".exp-root").length===1&&!!document.querySelector(".rpe-tree .exp-root")&&!document.getElementById("explorer")&&!document.querySelector(".rpe-tree-scroll")');
-await check('integrated Explorer retains file search recent favorites and file actions','[...document.querySelectorAll(".exp-tab-label")].map(n=>n.textContent).join(",")==="Files,Search,Recent,Favorites"&&!!document.querySelector(".exp-root button[title=\\"New file\\"]")&&!!document.querySelector(".exp-root button[title=\\"New folder\\"]")&&!!document.querySelector(".exp-root button[title=\\"Refresh\\"]")&&!!document.querySelector(".exp-filter-input")&&!!document.querySelector(".exp-trust")');
+await check('integrated Explorer retains file search recent favorites and file actions','[...document.querySelectorAll(".exp-tab-label")].map(n=>n.textContent).join(",")==="Files,Search,Recent,Favorites"&&!!document.querySelector(".exp-root button[title=\\"New file\\"]")&&!!document.querySelector(".exp-root button[title=\\"New folder\\"]")&&!!document.querySelector(".exp-root button[title=\\"Refresh\\"]")&&!!document.querySelector(".exp-filter-input")');
 await client.evaluate('document.querySelector(".exp-root button[title=\\"More options\\"]").click()');
 await check('Explorer sorting hidden ignored and collapse options remain available','(()=>{const text=document.querySelector(".exp-menu").textContent;return["Sort by","Show hidden files","Show ignored","Collapse all folders","Open folder"].every(label=>text.includes(label))})()');
 await client.evaluate('[...document.querySelectorAll(".exp-menu button")].find(n=>n.textContent.includes("Show hidden files")).click()');

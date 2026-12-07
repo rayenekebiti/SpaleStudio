@@ -132,18 +132,6 @@
   white-space: nowrap;
 }
 
-.exp-trust {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: var(--radius-sm);
-}
-.exp-trust--ok { color: var(--success); background: var(--success-subtle); }
-.exp-trust--ro { color: var(--warning); background: var(--warning-subtle); }
-
 .exp-actions {
   display: flex;
   align-items: center;

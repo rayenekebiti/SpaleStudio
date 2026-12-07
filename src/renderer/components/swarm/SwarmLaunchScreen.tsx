@@ -20,7 +20,6 @@ export interface LaunchProgress {
 
 const STEP_WORDS: Record<Exclude<SwarmPrepareStep, 'spawn'>, { title: string; doing: string; done: string; failed: string }> = {
   folder: { title: 'Working folder', doing: 'mailbox, scripts, board…', done: 'in place', failed: 'not prepared' },
-  trust: { title: 'Folder trust', doing: 'answer the window…', done: 'trusted', failed: 'not granted' },
   memory: { title: 'SpaleMemory', doing: 'connecting…', done: 'connected', failed: 'not connected' },
 };
 
@@ -47,7 +46,7 @@ export const SwarmLaunchScreen: React.FC<{ swarm: SwarmRecord; progress: LaunchP
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const seconds = Math.max(0, Math.round((now - progress.startedAt) / 1000));
 
-  const stepOrder: Array<Exclude<SwarmPrepareStep, 'spawn'>> = ['folder', ...(progress.steps.trust ? ['trust' as const] : []), 'memory'];
+  const stepOrder: Array<Exclude<SwarmPrepareStep, 'spawn'>> = ['folder', 'memory'];
   const launched = swarm.agents.filter((a) => a.status !== 'standby');
   const standby = swarm.agents.filter((a) => a.status === 'standby');
   const stepState = (step: Exclude<SwarmPrepareStep, 'spawn'>): LaunchStepState => {
@@ -72,10 +71,9 @@ export const SwarmLaunchScreen: React.FC<{ swarm: SwarmRecord; progress: LaunchP
     ?? (units.includes('failed') ? 'The launch stopped.' : undefined);
   const phase = failed ? 'The launch stopped.'
     : stepState('folder') !== 'done' ? 'Laying down the working folder…'
-      : stepState('trust') === 'running' ? 'Allow the folder in the window that opened…'
-        : stepState('memory') !== 'done' ? 'Connecting SpaleMemory…'
-          : launched.some((a) => agentState(a) !== 'done') ? 'Starting the agents…'
-            : 'Opening the board…';
+      : stepState('memory') !== 'done' ? 'Connecting SpaleMemory…'
+        : launched.some((a) => agentState(a) !== 'done') ? 'Starting the agents…'
+          : 'Opening the board…';
 
   return (
     <div className="ssr-frame" role="status" aria-live="polite" aria-label={`Preparing ${swarm.name}`}>
@@ -92,7 +90,7 @@ export const SwarmLaunchScreen: React.FC<{ swarm: SwarmRecord; progress: LaunchP
         </div>
         <div className="ssr-tally">
           <span>{doneUnits} of {units.length}</span>
-          {onOpenAnyway && !failed && !progress.createDone && seconds >= 60 && stepState('trust') !== 'running' && (
+          {onOpenAnyway && !failed && !progress.createDone && seconds >= 60 && (
             <button type="button" className="ssr-link" onClick={onOpenAnyway}>The launch is not answering. Open the board</button>
           )}
         </div>

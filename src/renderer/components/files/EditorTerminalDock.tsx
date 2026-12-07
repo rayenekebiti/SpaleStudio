@@ -9,7 +9,6 @@ import {
 } from '../../stores/editor-terminal-store';
 import { createTerminalSession } from '../../lib/create-terminal-session';
 import { useToastStore } from '../../stores/toast-store';
-import { isTrustRefusal } from '../../lib/create-terminal-session';
 
 interface EditorTerminalDockProps {
   filePath?: string;
@@ -51,10 +50,8 @@ export const EditorTerminalDock: React.FC<EditorTerminalDockProps> = ({ filePath
     try {
       const session = await createTerminalSession({ cwd: folder, name: 'Terminal' }, true);
       if (filePath) attach(filePath, session.id);
-    } catch (err) {
-      if (!isTrustRefusal(err)) {
-        useToastStore.getState().addToast('error', 'Could not open a terminal here');
-      }
+    } catch {
+      useToastStore.getState().addToast('error', 'Could not open a terminal here');
     }
   }, [filePath, attach]);
 

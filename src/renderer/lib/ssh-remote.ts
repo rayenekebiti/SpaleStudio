@@ -5,6 +5,7 @@ import { useFileExplorerStore } from '../stores/file-explorer-store';
 import { useToastStore } from '../stores/toast-store';
 import { useDestinationStore } from '../stores/destination-store';
 import { openInAppBrowser } from './browser/open-url';
+import { AGENT_CLIS } from '../../shared/agent-clis';
 
 function reachOf(computer: SshComputer) {
   return { id: computer.id, host: computer.host, user: computer.user, port: computer.port ?? 0, keyFile: useSettingsStore.getState().settings.sshKeyFile ?? '' };
@@ -107,4 +108,20 @@ function watchSaves(): void {
       }
     }
   });
+}
+
+const remoteClis = new Map<string, { at: number; ids: Promise<string[]> }>();
+const REMOTE_CLIS_FRESH_MS = 60_000;
+
+/** The agent CLIs a saved computer can start, asked over ssh and kept for a minute. */
+export function agentClisOn(computer: SshComputer, fresh = false): Promise<string[]> {
+  const known = remoteClis.get(computer.id);
+  if (known && !fresh && Date.now() - known.at < REMOTE_CLIS_FRESH_MS) return known.ids;
+  if (!window.spalestudio.sshAgentClis) return Promise.reject(new Error('This build cannot look for agents on another computer yet.'));
+  const bins = [...new Set(AGENT_CLIS.map(cli => cli.bin).filter(Boolean))];
+  const ids = window.spalestudio.sshAgentClis(reachOf(computer), bins)
+    .then(found => AGENT_CLIS.filter(cli => found.includes(cli.bin)).map(cli => cli.id));
+  ids.catch(() => remoteClis.delete(computer.id));
+  remoteClis.set(computer.id, { at: Date.now(), ids });
+  return ids;
 }

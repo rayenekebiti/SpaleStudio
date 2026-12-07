@@ -16,7 +16,7 @@ declare module '../../../shared/types' {
 const descriptions = [
   ['Messages', 'Send between agents, then acknowledge after reading.'],
   ['Files & images', 'Share an explicit snapshot with a verified SHA-256 hash.'],
-  ['Project scope', 'Only agents in the same trusted project on this computer.'],
+  ['Project scope', 'Only agents in the same project on this computer.'],
 ];
 export function AgentBridgeAddon({ shelf, active }: { shelf: AddonShelf; active: boolean }) {
   const [snapshot, setSnapshot] = useState<BridgeSnapshot | null>(null);

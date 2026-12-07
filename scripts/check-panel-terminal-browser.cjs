@@ -53,11 +53,11 @@ module.exports = async function runPanelTerminal({client,check,until,delay,resul
   await until('__fixture.created.length===4&&__fixture.names()==="Terminal"', 'opened again on request');
   await check('Open a terminal opens one', '__fixture.created[3].options.cwd==="D:/fixture/project"');
 
-  await client.evaluate('__fixture.refuseTrust=true;__fixture.tab("chat:three","D:/fixture/unknown")');
-  await until('/not trusted/.test(document.querySelector(".rp-term-empty")?.textContent||"")', 'a folder that was not trusted');
-  await check('a folder that is not trusted gets no terminal, and the view says so instead of failing',
-    '__fixture.mine("chat:three")===""&&__fixture.toasts.length===__fixture.toastsAtStart&&!document.querySelector(".rp-term .terminal-panel")');
-  await client.evaluate('__fixture.refuseTrust=false;true');
+  await client.evaluate('__fixture.refuseFolder=true;__fixture.tab("chat:three","D:/fixture/refused")');
+  await until('__fixture.toasts.length===__fixture.toastsAtStart+1', 'a folder where no terminal may open');
+  await check('a folder where no terminal may open gets none, and the view says so instead of failing',
+    '__fixture.mine("chat:three")===""&&__fixture.toasts.at(-1)[1]==="Could not open a terminal here"&&/No terminal is open/.test(document.querySelector(".rp-term-empty")?.textContent||"")&&!document.querySelector(".rp-term .terminal-panel")');
+  await client.evaluate('__fixture.refuseFolder=false;__fixture.toasts.pop();true');
 
   await client.evaluate('__fixture.tab("chat:two","D:/fixture/other")');
   await until('__fixture.names()==="Terminal"', 'the second chat again');

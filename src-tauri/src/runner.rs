@@ -150,11 +150,11 @@ pub fn prepare_launch(command: &str, cwd: &str) -> Value {
     if command.is_empty() {
         return Value::Null;
     }
-    if !crate::core::is_inside_trusted(cwd) && !crate::trust::is_dialog_approved(cwd) {
+    if !crate::core::folder_open_to_run(cwd) {
         return json!({
             "file": "cmd.exe",
             "args": ["/d", "/s", "/c", command],
-            "note": "not trusted for a script file",
+            "note": "no script file in SpaleStudio's own data folder",
         });
     }
     let dir = Path::new(cwd).join(".spale_build");
@@ -229,7 +229,6 @@ mod tests {
             .join("Documents")
             .join(format!("__probe_launch_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        crate::trust::note_dialog_approved(&dir.to_string_lossy());
         let launch = prepare_launch("gcc -o \"a b.exe\" \"c d.c\"", &dir.to_string_lossy());
         assert_eq!(launch["file"], json!("cmd.exe"));
         let args: Vec<&str> =

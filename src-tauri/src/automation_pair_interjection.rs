@@ -31,17 +31,12 @@ fn message(input:&Value)->Result<String,String>{
 fn get(session:&str,id:&str,root:&str)->Result<Plan,String>{
     plans().lock().unwrap().get(id).filter(|p|p.session==session&&p.root==root&&p.expires>Instant::now()&&!p.spent).cloned().ok_or("Pair plan expired, was used or belongs to another access session".into())
 }
-// There is no folder trust: saved rows no longer limit where anything may run.
-fn execution_trusted(path:&str,_rows:&Value)->bool {
-    crate::core::folder_open_to_run(path)
-}
 fn scope(plan:&Plan)->Result<(),String>{
     if plan.owner_generation!=OWNER_GENERATION.load(Ordering::SeqCst){return Err("The main Pair document was replaced".into());}
-    if crate::automation::current_account_binding().as_deref()!=Some(plan.account.as_str()) || crate::project::current().as_deref()!=Some(plan.project.as_str()) || !crate::core::is_inside_trusted(&plan.root) {return Err("Pair account, project or execution trust changed".into());}
-    let trust=crate::trust::load_folders();
+    if crate::automation::current_account_binding().as_deref()!=Some(plan.account.as_str()) || crate::project::current().as_deref()!=Some(plan.project.as_str()) || !crate::core::folder_open_to_run(&plan.root) {return Err("Pair account, project or folder changed".into());}
     let mut paths=vec![plan.root.as_str(),text(&plan.pair,"cwd",2048)?];
     for agent in plan.agents.as_array().ok_or("Pair process witnesses unavailable")? {paths.push(text(agent,"cwd",2048)?);}
-    for path in paths {crate::automation::check_path(path,&plan.root)?;if !execution_trusted(path,&trust){return Err("Pair input requires full saved execution trust; a most-specific read-only folder cannot receive it".into());}}
+    for path in paths {crate::automation::check_path(path,&plan.root)?;if !crate::core::folder_open_to_run(path){return Err("Pair input does not go to a folder inside SpaleStudio's own data folder".into());}}
     Ok(())
 }
 fn current_agents(plan:&Plan)->Result<Arc<crate::term::Terminals>,String>{
@@ -123,7 +118,6 @@ pub fn execute(session:&str,request:&str,input:&Value,root:&str,review:&Value)->
     #[test] fn automation_pair_owner_snapshot_is_closed_and_binds_distinct_members(){let p=pair();assert!(validate_pair(&p).is_ok());for (k,v) in [("round",json!(4)),("mainSessionId",json!("r")),("cwd",json!("D:/fixture\u{0}")),("operation",json!("shell"))]{let mut bad=p.clone();bad[k]=v;assert!(validate_pair(&bad).is_err());}}
     #[test] fn automation_pair_targets_are_finite_and_both_preserves_reviewpane_order(){assert_eq!(targets(&pair(),&json!({"target":"both"})).unwrap(),vec!["r","m"]);assert!(targets(&pair(),&json!({"target":"t5"})).is_err());}
     #[test] fn automation_pair_text_uses_existing_sanitizer_without_terminal_controls(){assert_eq!(message(&json!({"text":"line one\n  line two"})).unwrap(),"line one line two");for s in ["".into()," ".into(),"x".repeat(4001),"\u{1b}[31mtext".into(),"x\ry".into(),"x\u{7f}y".into()]{assert!(message(&json!({"text":s})).is_err());}}
-    #[test] fn automation_pair_input_needs_no_saved_trust(){let path="D:/synthetic-pair-fixture/sub";for rows in [json!([]),json!([{"path":path,"level":"read-only"}])]{assert!(execution_trusted(path,&rows));}assert!(!execution_trusted("",&json!([])));}
     #[test] fn automation_pair_main_navigation_revokes_queued_delivery_before_bytes(){
         let binding=Binding{request:"fixture".into(),id:"lease".into(),screens:json!({}),expires:Instant::now()+DELIVERY_TTL,started:true};
         let plan=Plan{id:"fixture-navigation".into(),session:"fixture".into(),root:"D:/fixture".into(),project:"fixture".into(),account:"fixture".into(),pair:pair(),agents:json!([]),terms:Weak::new(),expires:Instant::now()+PLAN_TTL,binding:Some(binding.clone()),spent:true,owner_generation:OWNER_GENERATION.load(Ordering::SeqCst)};

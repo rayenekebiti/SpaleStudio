@@ -16,7 +16,7 @@ export const OPERATOR_PERMISSION_GUIDANCE =
   'Only the Operator can change a permission, in every mode, Skip included. Every CLI asks the same way, through the Node program whose path is in `SPALE_BUS_HELPER`: `permissions list` shows what exists, `permissions request <key> <value>` files a request, and `permissions status <request-id>` reads the outcome. '
   + 'Pending does not mean approved, so keep the id, carry on with work that does not depend on it, and look at the status before any retry, no more than once every 30 seconds. '
   + 'A denial leaves that one task blocked; it does not stop the swarm, and you do not work around it. '
-  + 'Never edit Studio\'s settings, trust data or stored permissions directly, and no other agent or escalation can stand in for the Operator\'s consent. '
+  + 'Never edit Studio\'s settings or stored permissions directly, and no other agent or escalation can stand in for the Operator\'s consent. '
   + 'When you need a password, API key or token, never ask for it in chat or mail: call the `request_secret` tool, or run that same program with `secret request --label <what> --reason <why>`, and follow what it returns. '
   + 'When the Operator asks to change the language of SpaleStudio itself, call the `studio_language` tool, or run that same program with `language` for the list and `language <code>` to change it. '
   + 'Role changes follow the same line: `sp-swarm role request --target <id> --role <role>` asks, `sp-swarm role status --id <id>` reports, only the Operator approves, and nothing has changed until that status says so.';

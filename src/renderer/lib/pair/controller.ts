@@ -1,7 +1,6 @@
 import { usePairStore } from '../../stores/pair-store';
 import { useEnhancedWorkspaceStore } from '../../stores/enhanced-workspace-store';
 import { useTerminalStore, terminalInstances } from '../../stores/terminal-store';
-import { useTrustStore } from '../../stores/trust-store';
 import { awaitingPermissionMenu } from '../agent-gate';
 import { createMenuTailKeeper, isTurnBoundary } from '../swarm/menu-tail';
 import { createWitnessProbe } from '../witness-probe';
@@ -115,9 +114,6 @@ class PairController {
     return pairActivity(input.workspaceId, () => this.armPairInner(input), { ok: false, error: 'A reviewed Pair interjection is being delivered.' });
   }
   private async armPairInner(input: ArmPairInput): Promise<{ ok: boolean; error?: string }> {
-    if (!useTrustStore.getState().isInsideTrusted(input.cwd)) {
-      return { ok: false, error: 'This folder is not trusted; a review round will not open here.' };
-    }
     if (input.mainSessionId === input.reviewerSessionId) {
       return { ok: false, error: 'The main agent and the reviewer must be different terminals.' };
     }
@@ -337,7 +333,6 @@ class PairController {
     if (!pair || (pair.status !== 'working' && pair.status !== 'changes-requested' && pair.status !== 'awaiting-review')) return;
     const rt = this.runtimeFor(workspaceId);
     if (rt.relayInFlight) return;
-    if (!useTrustStore.getState().isInsideTrusted(pair.cwd)) return;
 
     if (!canOpenRound(pair.round, pair.maxRounds)) {
       rt.readiness = IDLE_READINESS;

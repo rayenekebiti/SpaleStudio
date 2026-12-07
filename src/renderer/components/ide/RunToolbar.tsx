@@ -93,7 +93,7 @@ export const RunNoFileDialog: React.FC<{ onClose: () => void }> = ({ onClose }) 
       'error',
       result.error
         ? `Could not create ${fileName}: ${result.error}`
-        : `Could not create ${fileName} in ${targetDir}. If this folder is not trusted yet, open it in the Explorer and choose Trust.`,
+        : `Could not create ${fileName} in ${targetDir}.`,
     );
   };
 

@@ -1762,13 +1762,13 @@ fn prepare_workspace_request(from: &str, archive: &str, payload: &Value) -> Resu
             if !(1..=12).contains(&count) { return Err("bad_layout"); }
             json!({"action":action,"count":count})
         }
-        "open" | "trust" => {
+        "open" => {
             let target=payload["path"].as_str().unwrap_or("").trim();
             if target.is_empty() || target.len()>4096 || target.chars().any(char::is_control) || !std::path::Path::new(target).is_absolute() { return Err("bad_folder"); }
-            let action=if action=="open" && !crate::core::is_inside_trusted(target) {"trust"} else {action};
+            if !crate::core::folder_open_to_run(target) { return Err("data_folder"); }
             json!({"action":action,"path":target})
         }
-        _ => return Err("spawn | close | layout | open | trust | browser | permissions"),
+        _ => return Err("spawn | close | layout | open | browser | permissions"),
     };
     out["from"]=json!(from);
     out["fromArchiveId"]=json!(archive);
@@ -2051,11 +2051,9 @@ mod tests {
     #[test]
     fn a_helper_that_gave_up_while_the_bus_was_busy_keeps_its_reference() {
         let _switch = switch_guard();
-        let _serial = crate::trust::approved_guard();
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("secret-left-{}", std::process::id()));
         std::fs::create_dir_all(&project).unwrap();
         let folder = project.to_string_lossy().into_owned();
-        crate::trust::note_dialog_approved(&folder);
         let (id, archive) = ("secret-left-agent", "secret-left-generation");
         begin_generation(id, archive);
         register(id, "Mia", "codex", &folder);
@@ -2100,11 +2098,9 @@ mod tests {
     #[test]
     fn a_secret_goes_from_the_owners_card_to_one_private_file_and_nowhere_else() {
         let _switch = switch_guard();
-        let _serial = crate::trust::approved_guard();
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("secret-flow-{}", std::process::id()));
         std::fs::create_dir_all(&project).unwrap();
         let folder = project.to_string_lossy().into_owned();
-        crate::trust::note_dialog_approved(&folder);
         for (id, archive, name) in [("secret-flow-agent", "secret-flow-a", "Mia"), ("secret-flow-other", "secret-flow-b", "Noor")] {
             begin_generation(id, archive);
             register(id, name, "codex", &folder);
@@ -2213,7 +2209,7 @@ mod tests {
         for path in ["/agents", "/send", "/inbox", "/broadcast"] {
             assert!(call("POST", path, "{}").starts_with("HTTP/1.1 404"));
         }
-        for action in ["spawn", "close", "open", "trust", "roles"] {
+        for action in ["spawn", "close", "open", "roles"] {
             assert!(call("POST", "/workspace", &json!({"action":action}).to_string()).starts_with("HTTP/1.1 404"));
         }
         assert!(call("POST", "/workspace", r#"{"action":"permissions","operation":"request","key":"workspace.browser","value":"allow"}"#).starts_with("HTTP/1.1 404"));

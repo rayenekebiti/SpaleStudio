@@ -40,7 +40,7 @@ for(const op of catalogue.operations){
   else if('confirmation' in op)assert.equal(op.confirmation,'always',op.name);
   if('confirmation' in op)assert(['always','session-grant'].includes(op.confirmation!),`${op.name} has an unsupported confirmation policy`);
 }
-assert(!catalogue.operations.some(o=>'method' in o && ['terminalWrite','terminalCreate','swarmPermissionsSet','trustSaveFolder','mcpSaveSource','spaleSettingsSetKey'].includes(o.method ?? '')));
+assert(!catalogue.operations.some(o=>'method' in o && ['terminalWrite','terminalCreate','swarmPermissionsSet','mcpSaveSource','spaleSettingsSetKey'].includes(o.method ?? '')));
 for(const operation of catalogue.operations)assert(internalOperationAllowed(operation),`${operation.name} must be available for a separately approved internal grant`);
 assert(!internalOperationAllowed({name:'unknown',domain:'unknown',effect:'execute'}));
 const internalArgs=['-c',"mcp_servers.spalestudio_session.command='node'",'-c',"mcp_servers.spalestudio_session.env_vars=['SPALE_AUTOMATION_TOKEN']"];

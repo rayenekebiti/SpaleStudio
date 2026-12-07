@@ -37,7 +37,7 @@ async function main() {
     createTerminalExecutionIntent:(kind,text,operatorPrefix)=>({requestId:"fixture-request",kind,text,operatorPrefix}),cancelTerminalExecutionIntent:async()=>{},
     tryTerminalExecutionIntent: async () => ({ ok: true }),
     pasteInstruction: async (sessionId: string, _pid: number, text: string) => { pastes.push({ sessionId, text }); return 'written'; },
-    SwarmSpawnError: class SwarmSpawnError extends Error { constructor(message: string, public readonly trust = false, public readonly retryable = true) { super(message); this.name = 'SwarmSpawnError'; } },
+    SwarmSpawnError: class SwarmSpawnError extends Error { constructor(message: string, public readonly retryable = true) { super(message); this.name = 'SwarmSpawnError'; } },
     emitSwarmEvent: noop, isRespawnOnMailEnabled: () => false,
   };
   (globalThis as any).window = { spalestudio: { onResourceUpdate: () => () => {}, resourceSnapshot: async () => ({ queue: [], pressure: 'green' }) } };

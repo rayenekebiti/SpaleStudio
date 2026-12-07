@@ -94,10 +94,6 @@ fn selected(
         _ => Err("Unsupported selected paste source".into()),
     }
 }
-// There is no folder trust: saved rows no longer limit where anything may run.
-fn execution_trusted(path: &str) -> bool {
-    crate::core::folder_open_to_run(path)
-}
 fn scope(plan: &Plan) -> Result<()> {
     if plan.generation != GENERATION.load(Ordering::SeqCst)
         || crate::automation::current_account_binding().as_deref() != Some(&plan.account)
@@ -108,10 +104,8 @@ fn scope(plan: &Plan) -> Result<()> {
     }
     let cwd = field(&plan.witness["resident"], "cwd")?;
     crate::automation::check_path(cwd, &plan.root)?;
-    if !execution_trusted(&plan.root) || !execution_trusted(cwd) {
-        return Err(
-            "Paste requires saved full execution trust, not a read-only folder override".into(),
-        );
+    if !crate::core::folder_open_to_run(&plan.root) || !crate::core::folder_open_to_run(cwd) {
+        return Err("Paste does not run in SpaleStudio's own data folder".into());
     }
     Ok(())
 }

@@ -167,7 +167,6 @@ mod toolchain;
 mod toolinstall;
 mod tray;
 mod treewatch;
-mod trust;
 mod workspace;
 
 use std::sync::{Arc, Mutex};
@@ -618,7 +617,7 @@ fn bridge_sync(
         "automationTerminalInsertPlan" | "automationTerminalInsertBind" | "automationTerminalInsertRelease" | "terminalInsertOwnerEnded" |
         "automationExportNote" | "automationMemoryLayoutRead" | "automationMemoryLayoutSave" | "automationDeleteSkillDraft" | "automationProjectSnapshot" | "automationProjectRename" | "automationProjectSaveAs" | "automationCheckPaths" |
         "automationReportsCrashRead" | "automationReportsCrashSave" | "automationReportsCrashDismiss" |
-        "automationMetadataTrust" | "automationMetadataProviderKeys" | "automationMetadataMcp" => {
+        "automationMetadataProviderKeys" | "automationMetadataMcp" => {
             if window.label() != "main" { return Err("Automation controls belong to the main app document".into()); }
             let result = match method.as_str() {
                 "wslPlanRead" => automation_wsl::read_plan(S(0))?,
@@ -660,7 +659,6 @@ fn bridge_sync(
                 "automationReportsCrashRead" => system::automation_crash_snapshot()?,
                 "automationReportsCrashSave" => system::automation_crash_save(S(0),S(1))?,
                 "automationReportsCrashDismiss" => system::automation_crash_dismiss(S(0))?,
-                "automationMetadataTrust" => automation_metadata::trusted_folders(A(0).as_u64().ok_or("Invalid trust offset")?,A(1).as_u64().ok_or("Invalid trust limit")?)?,
                 "automationMetadataProviderKeys" => automation_metadata::provider_keys(),
                 "automationMetadataMcp" => mcp::automation_server_metadata(),
                 _ => automation::complete(S(0), S(1), B(2), A(3).clone())?,
@@ -748,15 +746,6 @@ fn bridge_sync(
 
 
 
-        "trustLoadFolders" => trust::load_folders(),
-        "trustGetAlwaysTrust" => serde_json::json!(trust::always_trust()),
-        "trustSetAlwaysTrust" => {
-            let result = trust::set_always_trust(B(0));
-            if result["ok"] == true {
-                events.emit("trust:preferencesChanged", serde_json::json!(trust::always_trust()));
-            }
-            result
-        },
         "projectGetRecent" => project::recent(),
         "notesGetAll" => notes::all(),
         "notesCreate" => notes::create(A(0)),
@@ -814,7 +803,7 @@ fn bridge_sync(
             if !o.is_object() { return Err("Terminal options must be an object.".into()); }
             o["_resourceWindow"] = serde_json::json!(window.label());
             let cwd = o.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
-            if !cwd.is_empty() && !core::is_inside_trusted(cwd) {
+            if !cwd.is_empty() && !core::folder_open_to_run(cwd) {
                 return Err("Nothing runs in SpaleStudio's own data folder, where its keys and secrets are kept.".into());
             }
             terms.create(&o)?
@@ -868,7 +857,7 @@ fn bridge_sync(
         "automationGitState" => fsgit::automation_state(S(0))?,
         "automationGitStatus" => fsgit::automation_status(S(0)),
         "automationDeviceSnapshot" => automation_android::device_snapshot(S(0))?,
-        "automationFileFingerprint" => { if !core::is_inside_trusted(S(0)) {return Err("File is outside trusted folders".into());} automation_android::file_fingerprint(S(0))? },
+        "automationFileFingerprint" => { if !core::folder_open_to_run(S(0)) {return Err(core::DATA_FOLDER_REFUSAL.into());} automation_android::file_fingerprint(S(0))? },
         "gitGetStatus" => fsgit::get_status(args.get(0).and_then(|v| v.as_str()).unwrap_or("")),
         "gitGetConfig" => fsgit::get_config(args.get(0).and_then(|v| v.as_str()).unwrap_or("")),
 
@@ -962,7 +951,7 @@ fn bridge_sync(
         "runnerDetectConfigs" => {
             let dir = args.get(0).and_then(|v| v.as_str()).unwrap_or("");
             let mut out = Vec::new();
-            if !dir.is_empty() && core::is_inside_trusted(dir) {
+            if !dir.is_empty() && core::folder_open_to_run(dir) {
                 let d = std::path::Path::new(dir);
                 for (marker, name, command) in [
                     ("package.json", "npm run dev", "npm run dev"),
@@ -1053,64 +1042,6 @@ fn bridge_sync(
         "archiveList" => files::archive_list(args.get(0).and_then(|v| v.as_str()).unwrap_or("")),
         "archiveExtractAll" => files::archive_extract(args.get(0).and_then(|v| v.as_str()).unwrap_or(""), args.get(1).and_then(|v| v.as_str()).unwrap_or(""), None),
         "archiveExtractFile" => files::archive_extract(args.get(0).and_then(|v| v.as_str()).unwrap_or(""), args.get(2).and_then(|v| v.as_str()).unwrap_or(""), Some(args.get(1).and_then(|v| v.as_str()).unwrap_or(""))),
-
-        "trustRemoveFolder" => trust::remove_folder(S(0)),
-        "trustSaveFolder" => {
-            let folder = S(0).to_string();
-            let level = S(1).to_string();
-            let indicators = A(2).clone();
-            let remember = args.get(3).and_then(|v| v.as_bool()).unwrap_or(false);
-            let id = args.as_array().and_then(|a| a.last()).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let ev_now = events.clone();
-            let answer = |id: &str, result: serde_json::Value| {
-                if result["ok"] == true {
-                    ev_now.emit("trust:preferencesChanged", result["alwaysTrust"].clone());
-                }
-                ev_now.emit("call:done", serde_json::json!({ "id": id, "result": result }));
-                serde_json::Value::Null
-            };
-            match trust::assess(&folder, &level) {
-                trust::Verdict::Refuse(reason) => {
-                    answer(&id, serde_json::json!({ "ok": false, "reason": reason }))
-                }
-                trust::Verdict::Allow => {
-                    answer(&id, trust::write_with_preference(&folder, &level, &indicators, remember))
-                }
-                trust::Verdict::Ask { resolved, level } => {
-                    let ticket = serde_json::json!({
-                        "id": id, "folder": folder, "level": level, "indicators": indicators, "remember": remember,
-                    });
-                    if trust::queue_ask(&resolved, ticket) {
-                        let ev = events.clone();
-                        let p = dialogs::palette();
-                        let html = dialogs::document(p, &dialogs::trust_body(&resolved, &level));
-                        let key = resolved.clone();
-                        dialogs::show(&app, html, 460.0, 268.0, "cancel".into(), move |answer| {
-                            let granted = answer.starts_with("ok");
-                            for t in trust::drain_asks(&key) {
-                                let result = if granted {
-                                    trust::write_with_preference(
-                                        t["folder"].as_str().unwrap_or(""),
-                                        t["level"].as_str().unwrap_or("trusted"),
-                                        &t["indicators"],
-                                        t["remember"].as_bool().unwrap_or(false),
-                                    )
-                                } else {
-                                    serde_json::json!({ "ok": false, "reason": "declined" })
-                                };
-                                if result["ok"] == true {
-                                    ev.emit("trust:preferencesChanged", result["alwaysTrust"].clone());
-                                }
-                                ev.emit("call:done", serde_json::json!({
-                                    "id": t["id"].as_str().unwrap_or(""), "result": result,
-                                }));
-                            }
-                        });
-                    }
-                    serde_json::Value::Null
-                }
-            }
-        }
 
         "floatCreate" => {
             let ev = events.clone();
@@ -1728,7 +1659,7 @@ fn bridge_sync(
         "androidListLayoutFiles" => androidproj::list_layout_files(S(0)),
         "androidReadLayoutXml" => androidproj::read_layout_xml(S(0)),
         "androidRevealInExplorer" => {
-            if core::is_inside_trusted(S(0)) {
+            if core::folder_open_to_run(S(0)) {
                 agent::reveal_in_explorer(std::path::Path::new(S(0)));
             }
             serde_json::Value::Null
@@ -1929,10 +1860,7 @@ fn bridge_sync(
             let id = S(0).to_string();
             app.dialog().file().pick_folder(move |picked| {
                 let result = match picked.and_then(|p| p.into_path().ok()) {
-                    Some(dir) => {
-                        trust::note_dialog_approved(&dir.to_string_lossy());
-                        serde_json::json!(dir.to_string_lossy())
-                    }
+                    Some(dir) => serde_json::json!(dir.to_string_lossy()),
                     None => serde_json::Value::Null,
                 };
                 ev.emit("call:done", serde_json::json!({ "id": id, "result": result }));
@@ -1944,10 +1872,7 @@ fn bridge_sync(
             let id = S(0).to_string();
             app.dialog().file().pick_file(move |picked| {
                 let result = match picked.and_then(|p| p.into_path().ok()) {
-                    Some(f) => {
-                        trust::note_dialog_approved(&f.to_string_lossy());
-                        serde_json::json!(f.to_string_lossy())
-                    }
+                    Some(f) => serde_json::json!(f.to_string_lossy()),
                     None => serde_json::Value::Null,
                 };
                 ev.emit("call:done", serde_json::json!({ "id": id, "result": result }));
@@ -1967,10 +1892,7 @@ fn bridge_sync(
                     .unwrap_or_default()
                     .into_iter()
                     .filter_map(|p| p.into_path().ok())
-                    .map(|p| {
-                        trust::note_dialog_approved(&p.to_string_lossy());
-                        p.to_string_lossy().to_string()
-                    })
+                    .map(|p| p.to_string_lossy().to_string())
                     .collect();
                 ev.emit("call:done", serde_json::json!({ "id": id, "result": files }));
             });
@@ -1996,10 +1918,7 @@ fn bridge_sync(
             }
             d.save_file(move |picked| {
                 let result = match picked.and_then(|p| p.into_path().ok()) {
-                    Some(f) => {
-                        trust::note_dialog_approved(&f.to_string_lossy());
-                        serde_json::json!(f.to_string_lossy())
-                    }
+                    Some(f) => serde_json::json!(f.to_string_lossy()),
                     None => serde_json::Value::Null,
                 };
                 ev.emit("call:done", serde_json::json!({ "id": id, "result": result }));
@@ -2016,10 +1935,7 @@ fn bridge_sync(
                 .add_filter("SpaleStudio Project", &["spv"])
                 .pick_file(move |picked| {
                     let result = match picked.and_then(|p| p.into_path().ok()) {
-                        Some(f) => {
-                            trust::note_dialog_approved(&f.to_string_lossy());
-                            project::open_path(&f.to_string_lossy())
-                        }
+                        Some(f) => project::open_path(&f.to_string_lossy()),
                         None => serde_json::Value::Null,
                     };
                     ev.emit("call:done", serde_json::json!({ "id": id, "result": result }));
@@ -2046,7 +1962,6 @@ fn bridge_sync(
                 .save_file(move |picked| {
                     let result = match picked.and_then(|p| p.into_path().ok()) {
                         Some(f) => {
-                            trust::note_dialog_approved(&f.to_string_lossy());
                             let path = f.to_string_lossy().to_string();
                             if project::save(&path, &data) == serde_json::json!(true) {
                                 serde_json::json!(path)
@@ -2339,6 +2254,7 @@ fn bridge_sync(
         "sshForwardStop" => sshremote::forward_stop(args.get(0).and_then(|v| v.as_u64()).unwrap_or(0) as u16),
         "sshForwardList" => sshremote::forward_list(),
         "sshFilesList" => sshremote::list(A(0), S(1))?,
+        "sshAgentClis" => sshremote::agent_clis(A(0), A(1))?,
         "sshFilesFetch" => sshremote::fetch(A(0), S(1), S(2))?,
         "sshFilesSendBack" => sshremote::send_back(A(0), S(1), S(2))?,
         "sshFilesUpload" => sshremote::upload(A(0), A(1), S(2))?,

@@ -22,8 +22,8 @@ fn hidden(c: Command) -> Command {
 
 
 pub fn list_names(dir: &str) -> Result<serde_json::Value, String> {
-    if !core::is_inside_trusted(dir) {
-        return Err("That folder is not one you have trusted.".into());
+    if !core::folder_open_to_run(dir) {
+        return Err(crate::core::DATA_FOLDER_REFUSAL.into());
     }
     let rd = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
     let names: Vec<serde_json::Value> = rd
@@ -46,8 +46,8 @@ const BINARY_EXTENSIONS: [&str; 42] = [
 const MAX_TEXT_SIZE: u64 = 10 * 1024 * 1024;
 
 pub fn read_file(path: &str) -> Result<serde_json::Value, String> {
-    if !core::is_inside_trusted(path) {
-        return Err("That file is not inside a folder you have trusted.".into());
+    if !core::folder_open_to_run(path) {
+        return Err(crate::core::DATA_FOLDER_REFUSAL.into());
     }
     read_file_contents(path)
 }
@@ -118,8 +118,8 @@ fn external_handler_command() -> Result<Command, String> {
     #[cfg(not(windows))] {Err("External file viewing is supported on Windows only.".into())}
 }
 pub fn open_external(path: &str) -> Result<serde_json::Value, String> {
-    if !core::is_inside_trusted(path) {
-        return Err("That path is not inside a folder you have trusted.".into());
+    if !core::folder_open_to_run(path) {
+        return Err(crate::core::DATA_FOLDER_REFUSAL.into());
     }
     external_handler_command()?
         .arg(path)
@@ -129,8 +129,8 @@ pub fn open_external(path: &str) -> Result<serde_json::Value, String> {
 }
 
 pub fn reveal(path: &str) -> Result<serde_json::Value, String> {
-    if !core::is_inside_trusted(path) {
-        return Err("That path is not inside a folder you have trusted.".into());
+    if !core::folder_open_to_run(path) {
+        return Err(crate::core::DATA_FOLDER_REFUSAL.into());
     }
     Command::new("explorer.exe")
         .arg(format!("/select,{path}"))
@@ -239,7 +239,7 @@ fn git_read(root: &str, args: &[&str]) -> Result<String, String> {
 }
 
 pub fn is_repo(dir: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(dir) {
+    if !core::folder_open_to_run(dir) {
         return serde_json::json!(false);
     }
     serde_json::json!(git(&["rev-parse", "--is-inside-work-tree"], Some(dir))
@@ -257,7 +257,7 @@ pub fn get_config(key: &str) -> serde_json::Value {
 }
 
 pub fn get_status(repo: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(repo) {
+    if !core::folder_open_to_run(repo) {
         return serde_json::Value::Null;
     }
     let Ok(root) = git(&["rev-parse", "--show-toplevel"], Some(repo)) else {
@@ -358,7 +358,7 @@ pub fn get_status(repo: &str) -> serde_json::Value {
 }
 
 pub fn get_branches(repo: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(repo) {
+    if !core::folder_open_to_run(repo) {
         return serde_json::json!([]);
     }
     let current = git(&["rev-parse", "--abbrev-ref", "HEAD"], Some(repo))
@@ -388,7 +388,7 @@ pub fn get_branches(repo: &str) -> serde_json::Value {
 }
 
 pub fn get_log(repo: &str, limit: i64) -> serde_json::Value {
-    if !core::is_inside_trusted(repo) {
+    if !core::folder_open_to_run(repo) {
         return serde_json::json!([]);
     }
     let n = format!("-{}", limit.clamp(1, 500));
@@ -419,7 +419,7 @@ pub fn get_log(repo: &str, limit: i64) -> serde_json::Value {
 }
 
 pub fn stash_list(repo: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(repo) {
+    if !core::folder_open_to_run(repo) {
         return serde_json::json!([]);
     }
     let text = git(&["stash", "list", "--format=%gd\x1f%s"], Some(repo)).unwrap_or_default();
@@ -445,12 +445,12 @@ fn action(r: Result<String, String>) -> serde_json::Value {
 }
 
 fn guard(repo: &str) -> Option<serde_json::Value> {
-    if core::is_inside_trusted(repo) {
+    if core::folder_open_to_run(repo) {
         None
     } else {
         Some(serde_json::json!({
             "success": false,
-            "error": "That folder is not one you have trusted."
+            "error": crate::core::DATA_FOLDER_REFUSAL
         }))
     }
 }
@@ -623,7 +623,7 @@ pub fn clone(url: &str, dest: &str) -> serde_json::Value {
 }
 
 pub fn get_diff(repo: &str, file: &str, staged: bool) -> serde_json::Value {
-    if !core::is_inside_trusted(repo) {
+    if !core::folder_open_to_run(repo) {
         return serde_json::Value::Null;
     }
     if is_blocked(file) {
@@ -1140,8 +1140,8 @@ fn native(p: &str) -> String {
 }
 
 fn repo_root(repo: &str) -> Result<String, String> {
-    if !core::is_inside_trusted(repo) {
-        return Err(format!("That folder is not one you have trusted: {repo}"));
+    if !core::folder_open_to_run(repo) {
+        return Err(format!("{repo} is in SpaleStudio's own data folder, where its keys and secrets are kept."));
     }
     let root = git_read(repo, &["rev-parse", "--show-toplevel"])
         .map_err(|_| format!("Not a git repository: {repo}"))?;
@@ -1357,8 +1357,8 @@ pub fn discover_repository(path: &str) -> Value {
     if path.is_empty() {
         return none(Vec::new());
     }
-    if !core::is_inside_trusted(path) {
-        return none(vec![format!("not inside a trusted folder: {path}")]);
+    if !core::folder_open_to_run(path) {
+        return none(vec![format!("inside SpaleStudio's own data folder: {path}")]);
     }
     let Ok(root) = git_read(path, &["rev-parse", "--show-toplevel"]) else {
         return none(Vec::new());
@@ -1386,7 +1386,7 @@ pub fn discover_repository(path: &str) -> Value {
 }
 
 pub fn automation_state(repo: &str) -> Result<Value, String> {
-    if let Some(_) = guard(repo) { return Err("Repository is not trusted".into()); }
+    if let Some(_) = guard(repo) { return Err("Repository is in SpaleStudio's own data folder".into()); }
     automation_state_in(repo)
 }
 fn automation_state_in(repo: &str) -> Result<Value, String> {
@@ -1438,7 +1438,7 @@ const DISCOVER_BUDGET_MS: u64 = 2_000;
 const DISCOVER_MAX_DIRS: usize = 5_000;
 
 pub fn discover_repositories(path: &str, max_depth: i64) -> Value {
-    if path.is_empty() || !core::is_inside_trusted(path) {
+    if path.is_empty() || !core::folder_open_to_run(path) {
         return json!([]);
     }
     let max_depth = max_depth.clamp(0, 10) as usize;
@@ -1840,8 +1840,8 @@ pub fn create_worktree(repo: &str, opts: &Value) -> Result<Value, String> {
     if !Path::new(&target).is_absolute() {
         return refuse(format!("The worktree folder must be an absolute path: {target}"), "");
     }
-    if !core::is_inside_trusted(&target) {
-        return refuse(format!("The worktree folder is not inside a folder you have trusted: {target}"), "");
+    if !core::folder_open_to_run(&target) {
+        return refuse(format!("The worktree folder is in SpaleStudio's own data folder: {target}"), "");
     }
     if !branch_name_ok(&branch) {
         return refuse(format!("That is not a usable branch name: {branch}"), "");
@@ -1910,7 +1910,7 @@ const INFO_TIMEOUT_MS: u64 = 2_000;
 
 fn system_info_compute(cwd: &str) -> Value {
     let none = json!({ "cwd": cwd, "gitBranch": null, "gitDirty": false, "detached": false });
-    if cwd.is_empty() || !Path::new(cwd).is_dir() || !core::is_inside_trusted(cwd) {
+    if cwd.is_empty() || !Path::new(cwd).is_dir() || !core::folder_open_to_run(cwd) {
         return none;
     }
     let ok = |r: Result<GitOut, String>| r.ok().filter(|o| o.ok).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());

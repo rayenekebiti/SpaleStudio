@@ -156,8 +156,8 @@ fn repo(root: &str) -> Result<Repo, String> {
     if root.trim().is_empty() || root.contains('\0') {
         return Err("No project folder.".into());
     }
-    if !cfg!(test) && !core::is_inside_trusted(root) {
-        return Err("The project folder is not trusted in SpaleStudio.".into());
+    if !cfg!(test) && !core::folder_open_to_run(root) {
+        return Err(core::DATA_FOLDER_REFUSAL.into());
     }
     let top = line(Path::new(root), &["rev-parse", "--show-toplevel"]).map_err(|_| "The project folder is not a git repository.".to_string())?;
     let top = canonical(Path::new(&top));
@@ -302,9 +302,6 @@ pub fn prepare(root: &str, label: &str) -> Value {
             .ok_or("No free name was left for the copy.")?;
         git(&repo.top, &["worktree", "add", "-b", &branch, &text(&dir), &base])?;
         let dir = canonical(&dir);
-        if !cfg!(test) && core::is_inside_trusted(&text(&repo.top)) {
-            crate::trust::write(&text(&dir), "trusted", &json!([]));
-        }
         let cwd = if repo.sub.as_os_str().is_empty() { dir.clone() } else { dir.join(&repo.sub) };
         Ok(json!({"ok": true, "branch": branch, "path": text(&dir), "cwd": text(&cwd), "base": base}))
     })())
@@ -541,9 +538,6 @@ pub fn remove(root: &str, path: &str, branch: &str, base: &str) -> Value {
         let _ = git(&repo.top, &["worktree", "prune"]);
         if branch_exists(&repo.top, branch) {
             git(&repo.top, &["branch", "-D", branch])?;
-        }
-        if !cfg!(test) {
-            crate::trust::remove_folder(&text(&folder));
         }
         Ok(json!({"ok": true, "removed": true}))
     })())

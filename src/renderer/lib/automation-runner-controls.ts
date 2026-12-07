@@ -3,7 +3,6 @@ import { useRunnerStore } from '../stores/runner-store';
 import { useTerminalStore } from '../stores/terminal-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useFileExplorerStore } from '../stores/file-explorer-store';
-import { useTrustStore } from '../stores/trust-store';
 import { withinRoot } from './automation-contract';
 import { sameRunSource, runTaskRevision } from './runner-source';
 
@@ -45,7 +44,6 @@ export async function executeRunnerControls({job,active,call}:AutomationContext)
         if(before.revision!==after.revision)throw Error('The task changed while planning its restart.');
         return {id:a.id,taskRevision:after.revision,plan,stopRequired:after.task.status==='running'};
       }
-      if(useTrustStore.getState().isReadOnly(a.path))throw Error('Run permission has not been granted for this folder.');
       if(useFileExplorerStore.getState().hasUnsavedFiles())throw Error('Save or close dirty editors before restarting. Automation never saves unrelated buffers.');
       const approved=await exact();await active();
       if(useRunnerStore.getState().tasks.find(t=>t.id===a.id)!==approved.task || useTerminalStore.getState().sessions.find(t=>t.id===approved.task.terminalId)!==approved.terminal)throw Error('The selected task changed before close; request its restart plan again.');

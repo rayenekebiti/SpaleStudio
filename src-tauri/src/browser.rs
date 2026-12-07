@@ -845,7 +845,7 @@ pub fn automation_capture(scope:&str,expected:&str)->Result<Vec<u8>,String>{
 
 pub fn capture_to_file(dir: &str, scope: Option<&str>) -> Result<Value, String> {
     let bytes = capture(scope)?;
-    let trusted = !dir.trim().is_empty() && crate::core::is_inside_trusted(dir);
+    let trusted = !dir.trim().is_empty() && crate::core::folder_open_to_run(dir);
     let folder = if trusted {
         std::path::PathBuf::from(dir)
     } else {

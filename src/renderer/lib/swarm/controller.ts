@@ -905,7 +905,7 @@ class SwarmController {
     await runWithConcurrency(rest, spawnConcurrency(), (a) => this.spawnOne(workspaceId, a.id, claims.get(a.id)!, opts));
   }
 
-  private async prepareMailbox(workspaceId: string, s0: SwarmRecord, scope: string, preserveExisting: boolean, asked = false, attempt = 0): Promise<boolean> {
+  private async prepareMailbox(workspaceId: string, s0: SwarmRecord, scope: string, preserveExisting: boolean): Promise<boolean> {
     emitSwarmEvent({ type: 'preparing', workspaceId, step: 'folder', state: 'start' });
     const reviewedAutomation = this.automationLaunchScopes.has(workspaceId) || (s0.agents.length > 0 && s0.agents.every(a => !!a.wslPlanId));
     try {
@@ -922,47 +922,11 @@ class SwarmController {
       return true;
     } catch (e) {
       const msg = (e as Error)?.message ?? String(e);
-      const refusedForTrust = /not inside a folder you have trusted|not one you have trusted/i.test(msg);
-      if(reviewedAutomation&&refusedForTrust)throw Error('Execution trust is required before automation can prepare this Swarm folder.');
-      if (asked && refusedForTrust && attempt < 5) {
-        swarmDebug('trust-retry', { attempt: attempt + 1, msg }, workspaceId);
-        await new Promise((r) => setTimeout(r, 400));
-        return this.prepareMailbox(workspaceId, s0, scope, preserveExisting, true, attempt + 1);
-      }
-      if (!asked && refusedForTrust) {
-        emitSwarmEvent({ type: 'preparing', workspaceId, step: 'trust', state: 'start' });
-        const trusted = await this.askTrust(s0.rootPath);
-        emitSwarmEvent({ type: 'preparing', workspaceId, step: 'trust', state: trusted ? 'done' : 'failed', detail: trusted ? undefined : 'Trust was not granted for this folder. Trust it and press Launch again.' });
-        if (!trusted) {
-          emitSwarmEvent({ type: 'preparing', workspaceId, step: 'folder', state: 'failed', detail: 'the folder is not trusted' });
-          this.postLifecycleLine(workspaceId, 'status', 'Nothing was started: the folder was not trusted. Trust it and press Launch again.');
-        }
-        return trusted ? this.prepareMailbox(workspaceId, s0, scope, preserveExisting, true) : false;
-      }
       emitSwarmEvent({ type: 'preparing', workspaceId, step: 'folder', state: 'failed', detail: msg });
       toast('error', `Could not prepare the swarm folder: ${msg}`);
       this.postLifecycleLine(workspaceId, 'status', `Nothing was started. ${msg}`);
       return false;
     }
-  }
-
-  private async askTrust(folder: string): Promise<boolean> {
-    const { useTrustStore } = await import('../../stores/trust-store');
-    let names: string[] = [];
-    try { names = window.spalestudio.fsListNames ? await window.spalestudio.fsListNames(folder) : []; } catch { }
-    const indicators = useTrustStore.getState().checkFolderIndicators(names);
-    return new Promise<boolean>((resolve) => {
-      let answered = false;
-      let cap: ReturnType<typeof setTimeout> | null = null;
-      const finish = (yes: boolean) => { if (answered) return; answered = true; off(); if (cap) clearTimeout(cap); resolve(yes); };
-      const off = useTrustStore.subscribe((st) => {
-        if (answered || st.pendingPrompt !== null) return;
-        if (st.isTrusted(folder)) { finish(true); return; }
-        if (st.promptAnswer === 'refused' || st.promptAnswer === 'dismissed' || st.promptAnswer === 'read-only') { finish(false); return; }
-        if (!cap) cap = setTimeout(() => finish(useTrustStore.getState().isTrusted(folder)), 10 * 60_000);
-      });
-      useTrustStore.getState().requestTrustPrompt(folder, indicators, () => finish(true));
-    });
   }
 
   private async spawnOne(workspaceId: string, agentId: string, abort: AbortController, opts?: { resumeSessions?: boolean; promptFor?: (a: SwarmAgent) => string; catchUp?: string; spawningText?: string; operatorOnly?: boolean; operatorSignal?: AbortSignal; interactive?: boolean; automaticWhy?: 'mail' | 'task' | 'review' }): Promise<void> {
@@ -998,7 +962,7 @@ class SwarmController {
     };
     let launchingSessionId: string | undefined;
     try {
-      if (a.wslPlanId && (opts?.resumeSessions || opts?.operatorOnly)) throw new SwarmSpawnError('Reviewed WSL launches do not resume saved Linux conversations. Prepare a fresh WSL launch explicitly.', false, false);
+      if (a.wslPlanId && (opts?.resumeSessions || opts?.operatorOnly)) throw new SwarmSpawnError('Reviewed WSL launches do not resume saved Linux conversations. Prepare a fresh WSL launch explicitly.', false);
       const identity = await prepareSwarmHistory(s, a, !a.wslPlanId && !!opts?.resumeSessions);
       if (abort.signal.aborted || this.launchAborts.get(agentId) !== abort || this.halted.has(workspaceId)) return;
       store.updateAgent(workspaceId, agentId, { ...identity, sessionSuspended: a.sessionSuspended ?? { status: a.status, at: Date.now() }, ...(opts?.resumeSessions ? {} : { nativeSessionId: undefined }) });
@@ -1108,11 +1072,8 @@ class SwarmController {
       else swarmDebug('launch', { label: a.label, step: 'spawn', state: 'failed', resume: !!opts?.resumeSessions }, workspaceId);
       store.updateAgent(workspaceId, agentId, { status: 'error', activityText: msg, errorMessage: msg, sessionId: undefined, pid: undefined,scheduling:undefined,resourceReason:undefined });
       emitSwarmEvent({ type: 'preparing', workspaceId, step: 'spawn', state: 'failed', agentId, label: a.label, detail: msg });
-      if (e instanceof SwarmSpawnError && e.trust) toast('warning', `${a.label} was not started: the folder is not trusted for running things.`);
-      else {
-        toast('error', `${a.label}: ${msg}`);
-        reportSwarmLaunchFailure(msg, a.label);
-      }
+      toast('error', `${a.label}: ${msg}`);
+      reportSwarmLaunchFailure(msg, a.label);
     } finally {
       if(this.launchAborts.get(agentId)===abort) this.launching.delete(agentId);
     }

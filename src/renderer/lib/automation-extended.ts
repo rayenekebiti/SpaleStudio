@@ -16,7 +16,6 @@ import { useBrowserStore } from '../components/browser/browser-store';
 import { useRunnerStore } from '../stores/runner-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useNotificationStore } from '../stores/notification-store';
-import { useTrustStore } from '../stores/trust-store';
 import { SPV_MAGIC, SPV_FORMAT_VERSION } from '../../shared/types';
 import { withinRoot, pathKey, safeSwarm, validateModel } from './automation-contract';
 import { acquireWorkflowRuntime } from './swarm/workflow-runtime';
@@ -196,7 +195,6 @@ export async function executeExtended(c:AutomationContext):Promise<unknown> {
     case 'runner_tasks': {const s=useRunnerStore.getState();return {tasks:s.tasks.filter(t=>withinRoot(t.cwd,root)),problems:s.problems.filter(p=>withinRoot(p.file??'',root))};}
     case 'runner_targets': case 'runner_plan': return call('automationRunnerRead',job.sessionId,job.requestId);
     case 'runner_start': {
-      if(useTrustStore.getState().isReadOnly(a.path))throw Error('This folder is read only; its Run permission has not been granted.');
       if(useFileExplorerStore.getState().hasUnsavedFiles())throw Error('Save or close dirty editor buffers before approving a run. Automation never saves unrelated editors.');
       await active();const result=checkResult(await call('automationRunnerStart',job.sessionId,job.requestId));
       if(!result?.session?.id || !result?.plan)throw Error('Native launch did not produce a task.');

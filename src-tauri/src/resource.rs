@@ -3191,13 +3191,11 @@ mod tests {
         let root=base.join("project");let profile=base.join("profile").join("spalestudio");
         let scope=root.join(".spale").join("swarms").join("00112233445566");
         std::fs::create_dir_all(scope.join("bin")).unwrap();std::fs::create_dir_all(&profile).unwrap();
-        let db=profile.join("spalestudio.db");let conn=rusqlite::Connection::open(&db).unwrap();
-        conn.execute_batch("CREATE TABLE trusted_folders(folder_path TEXT,user_id INTEGER)").unwrap();
-        conn.execute("INSERT INTO trusted_folders VALUES(?1,0)",[root.to_string_lossy().as_ref()]).unwrap();drop(conn);
+        let db=profile.join("spalestudio.db");
         let output=std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact","resource::tests::automation_swarm_owned_paths_with_real_project_gate","--nocapture"])
             .env(MARKER,&base).env("APPDATA",base.join("profile")).output().unwrap();
-        std::fs::remove_file(db).unwrap();
+        let _=std::fs::remove_file(db);
         for path in [scope.join("bin"),scope.clone(),scope.parent().unwrap().to_path_buf(),root.join(".spale"),root,profile,base.join("profile"),base]{std::fs::remove_dir(path).unwrap();}
         assert!(output.status.success(),"isolated real gate fixture failed: {} {}",String::from_utf8_lossy(&output.stdout),String::from_utf8_lossy(&output.stderr));
     }

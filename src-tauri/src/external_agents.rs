@@ -291,7 +291,7 @@ pub fn deliver(connection: &str, message: &str, scope: &str, mail: &Value) -> Va
             &mail
         };
         let path = paths[stage].to_string_lossy();
-        if !crate::core::is_inside_trusted(&path) {
+        if !crate::core::folder_open_to_run(&path) {
             return false;
         }
         let Some(parent) = paths[stage].parent() else {
@@ -940,10 +940,6 @@ mod native_round_trip {
         let workspace = root.join("workspace");
         std::fs::create_dir_all(&workspace).unwrap();
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(
-            crate::trust::write(&workspace.to_string_lossy(), "trusted", &json!([]))["ok"],
-            true
-        );
         let port = crate::agentbus::start(
             |_, _, _| panic!("external transport must not type into a shell"),
             |_, _| {},

@@ -175,7 +175,7 @@ const stubs = {
   '/lib/permission-context.ts': 'export const permissionScreen=()=>window.__fixture.operatorAgent?"Agent input ready":null,providerForSession=()=>window.__fixture.operatorAgent?.agentType,swarmAgentForSession=id=>window.__fixture.operatorAgent&&id===window.__fixture.session.id?{agent:window.__fixture.operatorAgent}:undefined;',
   '/lib/terminal-context-transfer.ts': 'export const transferContext=()=>{},transferSummary=()=>{},pasteIntoTarget=()=>{};',
   '/lib/dropped-paths.ts': 'export const dragHasPaths=()=>false,countDraggedFiles=()=>0,readDroppedPaths=()=>[],readDroppedPathsAsync=async()=>[],formatPathsForTerminal=(paths)=>paths.map(p=>/[\\s&()\\[\\]{}^=;!+,`~]/.test(p)?String.fromCharCode(34)+p+String.fromCharCode(34):p).join(" ");',
-  '/lib/session-actions.ts': 'export const renameSession=()=>{},cdSession=()=>{},restartSessionIn=()=>{};',
+  '/lib/session-actions.ts': 'export const renameSession=()=>{},cdSession=()=>{},restartSessionIn=()=>{},switchSessionCli=()=>{};',
   '/lib/agent-mode.ts': 'export const setAgentMode=()=>{},supportsAgentMode=()=>false;',
   '/lib/agent-mention.ts': 'export const resolveMentionLine=()=>null,eraseKeys=()=>"";',
   '/components/terminal/TerminalHeader.tsx': 'export const TerminalHeader=()=>null;',
@@ -196,7 +196,7 @@ if(codexEnter || swarmOperator) {
 if(pendingStartGeometry) delete stubs['/lib/resource-command.ts'];
 if(process.argv.includes('--panel-terminal')){
   stubs['/stores/terminal-store.ts']=stubs['/stores/terminal-store.ts'].replace('removeSession:()=>{}','removeSession:id=>{(window.__fixture.removed??=[]).push(id);set(s=>({sessions:s.sessions.filter(x=>x.id!==id)}));}');
-  stubs['/lib/create-terminal-session.ts']=`export const createSplitSession=async()=>null;export const isTrustRefusal=e=>!!e&&e.trust===true;export const createTerminalSession=async(options,background)=>{const f=window.__fixture;(f.created??=[]).push({options,background});if(f.refuseTrust){const e=new Error('Folder not trusted');e.trust=true;throw e;}const {useTerminalStore}=await import('/stores/terminal-store.ts');const id='panel-term-'+f.created.length;const session={id,name:options.name,cwd:options.cwd,type:'terminal',isActive:true,background:true,createdAt:Date.now()};useTerminalStore.setState(s=>({sessions:[...s.sessions,session]}));return session;};`;
+  stubs['/lib/create-terminal-session.ts']=`export const createSplitSession=async()=>null;export const createTerminalSession=async(options,background)=>{const f=window.__fixture;(f.created??=[]).push({options,background});if(f.refuseFolder)throw new Error("Nothing runs in SpaleStudio's own data folder.");const {useTerminalStore}=await import('/stores/terminal-store.ts');const id='panel-term-'+f.created.length;const session={id,name:options.name,cwd:options.cwd,type:'terminal',isActive:true,background:true,createdAt:Date.now()};useTerminalStore.setState(s=>({sessions:[...s.sessions,session]}));return session;};`;
 }
 if(spaceLoading){
   stubs['/lib/resource-command.ts']=`export const startTerminalWithAdmission=(id,cols,rows,options={})=>{const f=window.__fixture;if(f.queueStart===id){options.onQueued?.('Queued to preserve memory');return new Promise((resolve,reject)=>{const abort=()=>reject(new DOMException('View closed','AbortError'));options.signal?.addEventListener('abort',abort,{once:true});f.releaseQueuedStart=()=>{options.signal?.removeEventListener('abort',abort);f.queueStart=null;window.spalestudio.terminalStart(id,cols,rows).then(resolve,reject);};});}return window.spalestudio.terminalStart(id,cols,rows);};`;

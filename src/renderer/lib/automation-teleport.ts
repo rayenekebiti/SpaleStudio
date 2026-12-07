@@ -3,7 +3,6 @@ import type { TerminalCreateOptions } from '../../shared/types';
 import { createQueuedTerminal } from './create-terminal-session';
 import { startTerminalWithAdmission } from './resource-command';
 import { useTerminalStore } from '../stores/terminal-store';
-import { useTrustStore } from '../stores/trust-store';
 import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
 import { withinRoot } from './automation-contract';
 
@@ -14,8 +13,7 @@ export async function executeTeleport({job,call,active,signal}:AutomationContext
   if(!result||result.error||result.ok===false)throw Error(result?.error??'The native Teleport operation was refused.');
   if(job.operation==='claude_teleport_plan')return result;
   const review=result.publicReview,path=review?.path;
-  if(typeof path!=='string'||!withinRoot(path,job.rootPath)||review.provider!=='claude'
-    ||!useTrustStore.getState().isInsideTrusted(path)||useTrustStore.getState().isReadOnly(path))throw Error('The reviewed Teleport folder is no longer approved for execution.');
+  if(typeof path!=='string'||!withinRoot(path,job.rootPath)||review.provider!=='claude')throw Error('The reviewed Teleport folder is no longer approved for execution.');
   if(typeof result.teleportLaunch?.id!=='string'||typeof result.historyKey!=='string'||!result.launch)throw Error('The native Teleport ticket is incomplete.');
   await active();
   const payload:TerminalCreateOptions={cwd:path,name:'Claude Teleport',cliId:'claude',resourceProvider:'claude',

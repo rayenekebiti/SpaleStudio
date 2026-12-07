@@ -279,22 +279,9 @@ const MIGRATIONS: &[Migration] = &[
             "CREATE INDEX IF NOT EXISTS idx_devices_user ON trusted_devices(user_id)",
         ],
     },
-    Migration {
-        tolerant: false,
-        statements: &[
-            "CREATE TABLE IF NOT EXISTS trusted_folders (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              user_id INTEGER NOT NULL,
-              folder_path TEXT NOT NULL,
-              trust_level TEXT NOT NULL DEFAULT 'trusted',
-              indicators TEXT DEFAULT '[]',
-              trusted_at TEXT DEFAULT (datetime('now')),
-              FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            )",
-            "CREATE INDEX IF NOT EXISTS idx_trusted_folders_user ON trusted_folders(user_id)",
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_trusted_folders_path ON trusted_folders(user_id, folder_path)",
-        ],
-    },
+    // Made the old folder-trust table. SpaleStudio has no folder trust any more; the step stays, empty, so
+    // every later migration keeps its number.
+    Migration { tolerant: false, statements: &[] },
     Migration { tolerant: true, statements: &["ALTER TABLE agents ADD COLUMN last_cwd TEXT DEFAULT NULL"] },
     Migration {
         tolerant: true,
@@ -378,12 +365,15 @@ const MIGRATIONS: &[Migration] = &[
         tolerant: true,
         statements: &["ALTER TABLE board_projects ADD COLUMN last_opened_at TEXT DEFAULT NULL"],
     },
+    // Made the old "always trust" preference table; empty for the same reason.
+    Migration { tolerant: false, statements: &[] },
+    // Folder trust is gone: drop what older builds made. Their indexes go with them.
     Migration {
         tolerant: false,
-        statements: &["CREATE TABLE IF NOT EXISTS trust_preferences (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            always_trust INTEGER NOT NULL DEFAULT 0 CHECK (always_trust IN (0, 1))
-        )"],
+        statements: &[
+            "DROP TABLE IF EXISTS trusted_folders",
+            "DROP TABLE IF EXISTS trust_preferences",
+        ],
     },
 ];
 
@@ -469,7 +459,7 @@ mod tests {
                 "agent_conversations", "agent_memory", "agent_messages", "agents", "board_projects", "board_tasks", "command_history",
             "memory_notes",
                 "notebooks", "notes", "schema_version", "sessions", "snippets", "study_sessions",
-                "trust_preferences", "trusted_devices", "trusted_folders", "user_projects", "user_recent_projects",
+                "trusted_devices", "user_projects", "user_recent_projects",
                 "users", "workspace_recent", "workspaces",
             ]
         );
@@ -480,6 +470,38 @@ mod tests {
         assert_eq!(ensure(&path).unwrap(), 0);
         let v: i64 = conn.query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v as usize, SCHEMA_VERSION);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_database_from_a_build_with_folder_trust_loses_its_trust_tables() {
+        let dir = std::env::temp_dir().join(format!("spale-schema-trust-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("spalestudio.db");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch("CREATE TABLE schema_version (version INTEGER PRIMARY KEY);").unwrap();
+            for version in 1..SCHEMA_VERSION {
+                conn.execute("INSERT INTO schema_version (version) VALUES (?1)", [version as i64]).unwrap();
+            }
+            conn.execute_batch(
+                "CREATE TABLE trusted_folders (id INTEGER PRIMARY KEY, user_id INTEGER, folder_path TEXT);
+                 CREATE UNIQUE INDEX idx_trusted_folders_path ON trusted_folders(user_id, folder_path);
+                 INSERT INTO trusted_folders (user_id, folder_path) VALUES (0, 'D:/somewhere');
+                 CREATE TABLE trust_preferences (id INTEGER PRIMARY KEY, always_trust INTEGER);",
+            )
+            .unwrap();
+        }
+        assert_eq!(ensure(&path).unwrap(), 1, "only the drop step runs");
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let names = tables(&conn);
+        assert!(!names.iter().any(|t| t == "trusted_folders" || t == "trust_preferences"), "{names:?}");
+        let indexes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_trusted_folders_path'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(indexes, 0);
+        drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

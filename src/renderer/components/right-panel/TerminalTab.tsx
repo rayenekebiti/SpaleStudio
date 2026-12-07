@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { useTerminalStore } from '../../stores/terminal-store';
 import { useToastStore } from '../../stores/toast-store';
-import { createTerminalSession, isTrustRefusal } from '../../lib/create-terminal-session';
+import { createTerminalSession } from '../../lib/create-terminal-session';
 import { registerRightPanelCleanup } from '../../lib/right-panel-owners';
 
 
@@ -53,18 +53,16 @@ export const TerminalTab: React.FC<{
   const shownId = usePanelTerminals((s) => s.active[scope]);
   const sessions = useTerminalStore((s) => s.sessions);
   const [opening, setOpening] = useState(false);
-  const [refused, setRefused] = useState(false);
   const busy = useRef(false);
 
   const open = useCallback(async () => {
     if (busy.current) return;
-    busy.current = true; setOpening(true); setRefused(false);
+    busy.current = true; setOpening(true);
     try {
       const session = await createTerminalSession({ cwd: root ?? undefined, name: 'Terminal' }, true);
       usePanelTerminals.getState().add(scope, session.id);
-    } catch (error) {
-      if (isTrustRefusal(error)) setRefused(true);
-      else useToastStore.getState().addToast('error', 'Could not open a terminal here');
+    } catch {
+      useToastStore.getState().addToast('error', 'Could not open a terminal here');
     } finally { busy.current = false; setOpening(false); }
   }, [scope, root]);
 
@@ -105,7 +103,7 @@ export const TerminalTab: React.FC<{
       <div className="rp-term-body">
         {mine.length === 0 && (
           <div className="rp-term-empty" role="status">
-            {opening ? 'Opening a terminal…' : refused ? 'This folder was not trusted, so no terminal was opened in it.' : 'No terminal is open.'}
+            {opening ? 'Opening a terminal…' : 'No terminal is open.'}
             {!opening && <button type="button" onClick={() => { void open(); }}>Open a terminal</button>}
           </div>
         )}

@@ -22,7 +22,6 @@ function fixture(options = {}) {
     } },
     './resource-command': { startTerminalWithAdmission: async (...args) => { calls.push(['start', ...args.slice(0, 3)]); if (options.startFails) throw Error('fixture start refusal'); } },
     '../stores/terminal-store': { useTerminalStore: { getState: () => ({ addSession: value => sessions.push(plain(value)) }) } },
-    '../stores/trust-store': { useTrustStore: { getState: () => ({ isInsideTrusted: () => options.trusted !== false, isReadOnly: () => options.readOnly === true }) } },
     '../stores/enhanced-workspace-store': { useEnhancedWorkspaceStore: { getState: () => ({ currentWorkspaceId: 'fixture-space' }) } },
     './automation-contract': { withinRoot: (path, root) => path === root },
   };
@@ -60,7 +59,7 @@ function fixture(options = {}) {
     assert.equal(f.sessions[0].autoAccept, false); assert.equal(f.sessions[0].type, 'agent'); assert.equal(f.sessions[0].workspaceId, 'fixture-space');
     assert.equal(result.launchAccepted, true); assert.equal(result.cloudSessionSelected, false); assert.equal(result.cloudTransferVerified, false); passed++;
   }
-  for (const options of [{ revokeAt: 1 }, { revokeAt: 2 }, { readOnly: true }, { trusted: false }, { result: { ok: false } }, { result: { ...fixtureResult(), publicReview: { path: 'C:\\elsewhere', provider: 'claude' } } }, { result: { ...fixtureResult(), historyKey: null } }]) {
+  for (const options of [{ revokeAt: 1 }, { revokeAt: 2 }, { result: { ok: false } }, { result: { ...fixtureResult(), publicReview: { path: 'C:\\elsewhere', provider: 'claude' } } }, { result: { ...fixtureResult(), historyKey: null } }]) {
     const f = fixture(options); await assert.rejects(f.run); assert.equal(f.calls.some(c => c[0] === 'create' || c[0] === 'start'), false); passed++;
   }
   for (const options of [{ revokeAt: 3 }, { startFails: true }]) {

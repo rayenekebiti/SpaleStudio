@@ -9,12 +9,12 @@ fn ms_of(t: std::io::Result<std::time::SystemTime>) -> i64 {
 }
 
 fn refused(what: &str) -> serde_json::Value {
-    serde_json::json!({ "success": false, "error": format!("{what} is not inside a folder you have trusted.") })
+    serde_json::json!({ "success": false, "error": format!("{what} is in SpaleStudio's own data folder, where its keys and secrets are kept.") })
 }
 
 
 pub fn stat(path: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(path) {
+    if !core::folder_open_to_run(path) {
         return serde_json::json!({
             "exists": false, "isDirectory": false, "isFile": false,
             "size": 0, "modifiedAt": 0, "createdAt": 0, "isReadOnly": true
@@ -38,9 +38,9 @@ pub fn stat(path: &str) -> serde_json::Value {
 }
 
 pub fn write_file(path: &str, content: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(path) {
+    if !core::folder_open_to_run(path) {
         return serde_json::json!({ "success": false, "path": path,
-            "error": "That file is not inside a folder you have trusted." });
+            "error": "That file is in SpaleStudio's own data folder, where its keys and secrets are kept." });
     }
     let target = Path::new(path);
     let tmp = target.with_extension(format!(
@@ -61,9 +61,9 @@ pub fn write_file(path: &str, content: &str) -> serde_json::Value {
 
 pub fn write_file_base64(path: &str, data: &str) -> serde_json::Value {
     use base64::Engine;
-    if !core::is_inside_trusted(path) {
+    if !core::folder_open_to_run(path) {
         return serde_json::json!({ "success": false, "path": path,
-            "error": "That file is not inside a folder you have trusted." });
+            "error": "That file is in SpaleStudio's own data folder, where its keys and secrets are kept." });
     }
     let bytes = match base64::engine::general_purpose::STANDARD.decode(data.trim()) {
         Ok(b) => b,
@@ -114,7 +114,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 pub fn create_file(dir: &str, name: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(dir) {
+    if !core::folder_open_to_run(dir) {
         return refused("That folder");
     }
     if !plain_name(name) {
@@ -128,7 +128,7 @@ pub fn create_file(dir: &str, name: &str) -> serde_json::Value {
 }
 
 pub fn create_folder(dir: &str, name: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(dir) {
+    if !core::folder_open_to_run(dir) {
         return refused("That folder");
     }
     if !plain_name(name) {
@@ -168,7 +168,7 @@ pub fn create_folder_anywhere(dir: &str, name: &str) -> serde_json::Value {
 }
 
 pub fn rename(old: &str, new_name: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(old) {
+    if !core::folder_open_to_run(old) {
         return refused("That file");
     }
     if !plain_name(new_name) {
@@ -189,7 +189,7 @@ pub fn rename(old: &str, new_name: &str) -> serde_json::Value {
 }
 
 pub fn duplicate(path: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(path) {
+    if !core::folder_open_to_run(path) {
         return refused("That file");
     }
     let src = Path::new(path);
@@ -220,7 +220,7 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 
 pub fn delete(path: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(path) {
+    if !core::folder_open_to_run(path) {
         return refused("That file");
     }
     if !Path::new(path).exists() {
@@ -286,10 +286,10 @@ fn is_within(outer: &Path, inner: &Path) -> bool {
 }
 
 pub fn move_into(src: &str, dest_dir: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(src) {
+    if !core::folder_open_to_run(src) {
         return refused("That file");
     }
-    if !core::is_inside_trusted(dest_dir) {
+    if !core::folder_open_to_run(dest_dir) {
         return refused("That folder");
     }
     let from = Path::new(src);
@@ -322,10 +322,10 @@ pub fn move_into(src: &str, dest_dir: &str) -> serde_json::Value {
 }
 
 pub fn copy_into(src: &str, dest_dir: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(dest_dir) {
+    if !core::folder_open_to_run(dest_dir) {
         return refused("That folder");
     }
-    if !core::is_inside_trusted(src) {
+    if !core::folder_open_to_run(src) {
         return refused("That file");
     }
     let from = Path::new(src);
@@ -365,7 +365,7 @@ fn imports() -> &'static std::sync::Mutex<std::collections::HashMap<String, Impo
 static NEXT_IMPORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub fn import_begin(dest_dir: &str, name: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(dest_dir) {
+    if !core::folder_open_to_run(dest_dir) {
         return refused("That folder");
     }
     if !plain_name(name) {
@@ -431,7 +431,7 @@ pub fn import_end(token: &str, cancel: bool) -> serde_json::Value {
 }
 
 pub fn search(root: &str, query: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(root) || query.trim().is_empty() {
+    if !core::folder_open_to_run(root) || query.trim().is_empty() {
         return serde_json::json!([]);
     }
     const MAX_HITS: usize = 300;
@@ -515,7 +515,7 @@ pub fn drop_draft(file: &str) -> serde_json::Value {
 
 
 pub fn archive_list(archive: &str) -> serde_json::Value {
-    if !core::is_inside_trusted(archive) {
+    if !core::folder_open_to_run(archive) {
         return serde_json::json!([]);
     }
     let Ok(file) = std::fs::File::open(archive) else {
@@ -555,9 +555,9 @@ fn safe_join(dest: &Path, entry: &str) -> Option<PathBuf> {
 }
 
 pub fn archive_extract(archive: &str, dest: &str, only: Option<&str>) -> serde_json::Value {
-    if !core::is_inside_trusted(archive) || !core::is_inside_trusted(dest) {
+    if !core::folder_open_to_run(archive) || !core::folder_open_to_run(dest) {
         return serde_json::json!({ "success": false,
-            "error": "The archive or the destination is not inside a folder you have trusted." });
+            "error": "The archive or the destination is in SpaleStudio's own data folder, where its keys and secrets are kept." });
     }
     let Ok(file) = std::fs::File::open(archive) else {
         return serde_json::json!({ "success": false, "error": "Could not open the archive." });
@@ -607,8 +607,6 @@ mod tests {
         use base64::Engine;
         let dir = std::env::temp_dir().join(format!("spale-files-{}", core::new_uuid()));
         std::fs::create_dir_all(&dir).unwrap();
-        let _ = crate::schema::ensure_app_database();
-        assert_eq!(crate::trust::write(&dir.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
         let target = dir.join(".spale").join(".tmp-knowledge").join("pasted.bin");
         let bytes: Vec<u8> = vec![0, 255, 1, 2, 137, 80, 78, 71];
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);

@@ -38,7 +38,7 @@ impl AccessChecks {
     fn require(&self, cwd: &str) -> Result<(), String> {
         self.require_use()?;
         if cwd.is_empty() || !(self.trusted)(cwd) {
-            return Err("That folder is not one you have trusted for running things.".into());
+            return Err(crate::core::DATA_FOLDER_REFUSAL.into());
         }
         Ok(())
     }
@@ -175,7 +175,7 @@ impl ChatRuntime {
             make,
             access: AccessChecks {
                 may_use: Box::new(|| (true, String::new())),
-                trusted: Box::new(crate::core::is_inside_trusted),
+                trusted: Box::new(crate::core::folder_open_to_run),
             },
             live: Mutex::new(HashMap::new()),
             cancel_generations: Mutex::new(HashMap::new()),
@@ -1391,11 +1391,11 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         let config = ChatThreadConfig { provider:"fake".into(), cwd:outside.to_string_lossy().into_owned(), model:None, effort:None, mode:ChatPermissionMode::Ask, plan:false };
         let error = h.rt.run("create", &serde_json::to_value(&config).unwrap()).unwrap_err();
-        assert!(error.contains("not one you have trusted"));
+        assert!(error.contains("own data folder"));
         assert!(!h.rt.path.exists());
         store::create_at(&h.rt.path, "legacy-untrusted", &config, None, crate::core::now_ms()).unwrap();
         let error = h.rt.run("send", &json!({"id":"legacy-untrusted", "text":"hello", "requestId":"untrusted-1"})).unwrap_err();
-        assert!(error.contains("not one you have trusted"));
+        assert!(error.contains("own data folder"));
         assert_eq!(h.state.made.load(Ordering::SeqCst), 0);
         let saved = store::get_at(&h.rt.path, "legacy-untrusted", DEFAULT_PAGE, None).unwrap();
         assert!(saved["items"].as_array().unwrap().is_empty(), "denied send must not persist a user item");
@@ -1428,8 +1428,8 @@ mod tests {
         let id = h.create("fake");
         let first = h.rt.run("send", &json!({"id":id, "text":"first", "requestId":"allowed-1"})).unwrap();
         h.trusted.store(false, Ordering::SeqCst);
-        assert!(h.rt.run("send", &json!({"id":id, "text":"second", "requestId":"denied-2"})).unwrap_err().contains("not one you have trusted"));
-        assert!(h.rt.run("approve", &json!({"id":id, "requestId":"req-1", "decision":"allow"})).unwrap_err().contains("not one you have trusted"));
+        assert!(h.rt.run("send", &json!({"id":id, "text":"second", "requestId":"denied-2"})).unwrap_err().contains("own data folder"));
+        assert!(h.rt.run("approve", &json!({"id":id, "requestId":"req-1", "decision":"allow"})).unwrap_err().contains("own data folder"));
         assert!(h.state.decisions.lock().unwrap().is_empty());
         h.licensed.store(false, Ordering::SeqCst);
         assert_eq!(h.rt.run("cancel", &json!({"id":id})).unwrap()["ok"], true);

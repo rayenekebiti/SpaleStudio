@@ -24,7 +24,7 @@ function fixture(options={}){
   startWithResourceAdmission:async(...args)=>{calls.start.push(args);await options.onStart?.({data,exit,controller});if(options.startError)throw Error(options.startError);},
   pidOnceStarted:async()=>123,
   cancelResourceRequests:async value=>calls.cancel.push(value),
-  useTerminalStore:{getState:()=>({removeSession:id=>calls.retire.push(id)})},isTrustRefusal:()=>false,
+  useTerminalStore:{getState:()=>({removeSession:id=>calls.retire.push(id)})},
   onSessionData:(_id,fn)=>{data.add(fn);return()=>data.delete(fn);},onTerminalExit:fn=>{exit.add(fn);return()=>exit.delete(fn);},launchFailure:text=>text.includes('fixture fatal')?'fixture fatal':null,
   prepareAgentCli:()=>{throw Error('Windows preparation must not run');},resolveAgentCli:()=>{throw Error('Windows resolution must not run');},writeTerminal:()=>{calls.raw++;},
  };

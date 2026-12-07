@@ -126,19 +126,6 @@
     "default": "ask"
   },
   {
-    "key": "workspace.trust",
-    "group": "Workspace",
-    "label": "Access to additional folders",
-    "description": "Every new folder requires a separate Operator decision. Protected system locations remain restricted.",
-    "options": [
-      {
-        "value": "ask",
-        "label": "Always ask Operator"
-      }
-    ],
-    "default": "ask"
-  },
-  {
     "key": "cli.mode",
     "group": "Agent tools",
     "label": "CLI permission mode",

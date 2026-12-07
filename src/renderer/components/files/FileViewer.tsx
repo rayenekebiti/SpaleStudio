@@ -17,7 +17,7 @@ import { useEditorTerminalStore } from '../../stores/editor-terminal-store';
 import {
   useEditorAssistStore, assistWidthFor, ASSIST_MIN_WIDTH, ASSIST_MAX_PANE_FRACTION,
 } from '../../stores/editor-assist-store';
-import { createTerminalSession, isTrustRefusal } from '../../lib/create-terminal-session';
+import { createTerminalSession } from '../../lib/create-terminal-session';
 import { useDockStore } from '../../stores/dock-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { parseShortcut, matchesShortcut } from '../../hooks/useShortcuts';
@@ -433,8 +433,8 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     try {
       const session = await createTerminalSession({ cwd: folder, name: 'Terminal' }, true);
       useEditorTerminalStore.getState().attach(targetPath, session.id);
-    } catch (err) {
-      if (!isTrustRefusal(err)) addToast('error', 'Could not open a terminal here');
+    } catch {
+      addToast('error', 'Could not open a terminal here');
     }
   }, [targetPath, addToast]);
 

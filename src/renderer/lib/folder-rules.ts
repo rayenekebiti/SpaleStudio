@@ -59,7 +59,7 @@ function forbiddenAncestors(home: string): string[] {
 }
 
 export const UNSAFE_ROOT_MESSAGE =
-  'This folder is your whole home directory or a whole drive — it cannot be trusted for running things. Open a project folder inside it instead.';
+  'This folder is your whole home directory or a whole drive. Open a project folder inside it instead.';
 
 export type FolderProbe = 'unknown' | 'folder' | 'missing';
 

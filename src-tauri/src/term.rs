@@ -276,8 +276,8 @@ fn terminal_protocol_response(data: &str) -> bool {
 
 fn prepare_plain_shell(s: &mut Session) -> Result<(), String> {
     let cwd = s.cwd_hint.as_deref().unwrap_or(&s.cwd);
-    if !std::path::Path::new(cwd).is_dir() || !crate::core::is_inside_trusted(cwd) {
-        return Err("The terminal folder is unavailable or no longer trusted.".into());
+    if !std::path::Path::new(cwd).is_dir() || !crate::core::folder_open_to_run(cwd) {
+        return Err("The terminal folder is unavailable or inside SpaleStudio's own data folder.".into());
     }
     s.cwd = cwd.to_string();
     s.require_existing_cwd = true;
@@ -630,6 +630,11 @@ impl Terminals {
             let provider = str_of("resourceProvider").or_else(|| cli_id.clone()).unwrap_or_default();
             let args = launch.as_ref().map(|(_, args)| args.as_slice()).unwrap_or(&shell_args);
             crate::launch_config::require_launch(&provider, std::path::Path::new(&cwd), &extra_env, args)?;
+            if launch.is_some() && opts.get("autoConfirmTrust").and_then(|v| v.as_bool()) == Some(true) && !cwd.is_empty() {
+                if let Err(e) = crate::clitrust::pretrust_for_launch(&provider, &cwd, &extra_env) {
+                    eprintln!("[term] could not pre-trust {cwd} for {provider}: {e}");
+                }
+            }
         }
 
         let history_key = match opts.get("historyKey") {
@@ -1207,8 +1212,8 @@ impl Terminals {
         } else {
             crate::resource::check_light_spawn()?;
         }
-        if require_existing_cwd && (!std::path::Path::new(&cwd).is_dir() || !crate::core::is_inside_trusted(&cwd)) {
-            return Err("The original session folder disappeared or its execution trust changed before resume.".into());
+        if require_existing_cwd && (!std::path::Path::new(&cwd).is_dir() || !crate::core::folder_open_to_run(&cwd)) {
+            return Err("The original session folder disappeared or is inside SpaleStudio's own data folder.".into());
         }
         #[cfg(test)]
         {
@@ -2592,7 +2597,6 @@ mod conpty_tests {
         assert_eq!(crate::core::app_data_root(), scratch.join("profile"));
         let cwd = scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
         std::fs::write(cwd.join("input-fixture.cjs"), r#"
 const fs=require('node:fs');
 let pending='',messages=[];
@@ -2665,7 +2669,6 @@ fs.writeFileSync('ready','yes');process.stdin.resume();
         assert_eq!(crate::core::app_data_root(), scratch.join("profile"));
         let cwd = scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
         std::fs::write(cwd.join("codex-fixture.cjs"), r#"
 const fs=require('node:fs');
 const INTERVAL=8,IDLE=60,WINDOW=120;
@@ -2812,7 +2815,6 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
         assert_eq!(crate::core::app_data_root(), scratch.join("profile"));
         let cwd = scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
         std::fs::write(cwd.join("composer.cjs"), CODEX_COMPOSER_FIXTURE).unwrap();
         let entry = cwd.join("node_modules").join("@openai").join("codex").join("bin");
         std::fs::create_dir_all(&entry).unwrap();
@@ -2910,7 +2912,6 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
         assert_eq!(crate::core::app_data_root(), scratch.join("profile"));
         let cwd = scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(), "trusted", &serde_json::json!([]))["ok"], true);
         std::fs::write(scratch.join("responses.cjs"), r#"
 const http=require('node:http'),fs=require('node:fs');const out=process.argv[2];let n=0;
 http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end',()=>{n++;
@@ -2993,7 +2994,6 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         let scratch=std::path::PathBuf::from(std::env::var_os(PROFILE).unwrap());let cwd=scratch.join("work");
         assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(),"trusted",&serde_json::json!([]))["ok"],true);
         let terminals=Arc::new(Terminals::for_component_test());
         let created=terminals.create(&serde_json::json!({"cwd":cwd,"background":true,"shell":cwd.join("absent/cmd.exe")})).unwrap();
         let id=created["id"].as_str().unwrap().to_string();let _cleanup=Cleanup(terminals.clone(),vec![id.clone()]);
@@ -3061,7 +3061,6 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
         let cwd=scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(),"trusted",&serde_json::json!([]))["ok"],true);
         let system=std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_|"C:\\Windows".into()));
         let ping=system.join("System32").join("PING.EXE");
         let fixture=cwd.join("claude.exe");
@@ -3206,7 +3205,6 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
         let cwd=scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(),"trusted",&serde_json::json!([]))["ok"],true);
         let terminals=Arc::new(Terminals::for_component_test());
         let created=terminals.create(&serde_json::json!({"cwd":cwd,"background":true,"shellArgs":["/D","/Q"]})).unwrap();
         let id=created["id"].as_str().unwrap().to_string();
@@ -3255,7 +3253,6 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
         let cwd=scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(),"trusted",&serde_json::json!([]))["ok"],true);
         let system=std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_|"C:\\Windows".into()));
         let exe=cwd.join("claude.exe");
         std::fs::copy(system.join("System32").join("PING.EXE"),&exe).unwrap();
@@ -3325,7 +3322,6 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
         let cwd=scratch.join("work");
         crate::schema::ensure_app_database().unwrap();
-        assert_eq!(crate::trust::write(&cwd.to_string_lossy(),"trusted",&serde_json::json!([]))["ok"],true);
         let terminals=Arc::new(Terminals::for_component_test());
         let first=terminals.create(&serde_json::json!({
             "name":"Agent fixture", "cwd":cwd,"background":true,"cliId":"codex",

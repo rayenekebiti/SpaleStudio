@@ -22,7 +22,7 @@ export function cdSession(id: string, dir: string): boolean {
   return true;
 }
 
-export async function restartSessionIn(id: string, dir: string): Promise<string> {
+export async function restartSessionIn(id: string, dir: string, cli?: string): Promise<string> {
   const store = useTerminalStore.getState();
   const old = store.sessions.find((s) => s.id === id);
   if (!old) throw new Error('That terminal is gone');
@@ -33,11 +33,14 @@ export async function restartSessionIn(id: string, dir: string): Promise<string>
     ? await createAgentSession({
       cwd: dir,
       name: old.name,
-      cli: old.cliId,
+      cli: cli ?? old.cliId,
       agentAvatar: old.agentAvatar,
       agentId: old.agentId,
     })
     : await createTerminalSession({ cwd: dir, name: old.name, shell: old.shell });
+  if (old.guiMode || old.chatDeck !== undefined) {
+    useTerminalStore.getState().setChatDeck(old.chatDeck !== undefined ? { [created.id]: old.chatDeck } : {}, { [created.id]: !!old.guiMode });
+  }
 
   useTerminalStore.getState().removeSession(id);
 
@@ -50,4 +53,12 @@ export async function restartSessionIn(id: string, dir: string): Promise<string>
   if (old.autoAccept) useTerminalStore.getState().toggleAutoAccept(created.id);
   useTerminalStore.getState().setActive(created.id);
   return created.id;
+}
+
+/** Keeps the tile (its place, name and folder) and starts another agent CLI in it. */
+export async function switchSessionCli(id: string, cli: string): Promise<string> {
+  const old = useTerminalStore.getState().sessions.find((s) => s.id === id);
+  if (!old) throw new Error('That terminal is gone');
+  if (old.type !== 'agent') throw new Error('Only an agent tile can switch its CLI');
+  return restartSessionIn(id, old.cwd, cli);
 }

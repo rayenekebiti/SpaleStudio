@@ -57,14 +57,9 @@ fn exact(name: &str, input: &Value) -> Result<()> {
     }
     Ok(())
 }
-fn staging_trusted(root: &str, rows: &Value) -> Result<()> {
-    if !crate::automation_teleport::execution_trusted(
-        &Path::new(root).join(".spale/aab-signing").to_string_lossy(),
-        rows,
-    ) {
-        return Err(
-            "The fixed AAB signing staging directory requires full saved execution trust".into(),
-        );
+fn staging_open(root: &str) -> Result<()> {
+    if !crate::core::folder_open_to_run(&Path::new(root).join(".spale/aab-signing").to_string_lossy()) {
+        return Err("The project's AAB signing staging folder leads into SpaleStudio's own data folder".into());
     }
     Ok(())
 }
@@ -77,7 +72,7 @@ fn scope(input: &Value, root: &str) -> Result<()> {
         .parent()
         .ok_or("AAB destination has no parent")?;
     crate::automation_teleport::provider_execution_scope(&parent.to_string_lossy(), root)?;
-    staging_trusted(root, &crate::trust::load_folders())?;
+    staging_open(root)?;
     key_scope(Path::new(field(input, "keystorePath")?), root)
 }
 struct Jdk {
@@ -591,8 +586,8 @@ mod tests {
         )
         .is_err());
         assert_eq!(asks, 1);
-        let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
-        assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_ok(), "a saved read-only row limits nothing now");
+        assert!(staging_open(&f.root.to_string_lossy()).is_ok());
+        assert!(staging_open(&crate::core::user_data_path().to_string_lossy()).is_err(), "never inside the data folder");
         let mut source = open(
             Path::new(field(&f.input, "path").unwrap()),
             false,

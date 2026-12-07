@@ -68,7 +68,7 @@ export function setSwarmDebugEnabled(on: boolean): void {
   swarmDebug('debug', { enabled: true });
 }
 
-const kinds = new Set('attach debug event status mail send guard bridge error reject warn launch launch-skip resume-silent trust-retry spawn-cancelled cli-swap wake wake-attempt wake-skip monitor-rebind handoff-stop-rejected nudge-stale board resume-fresh resume-fresh-line choices cline-hub memory admission parking scheduling notify hook stop save cli-dead'.split(' '));
+const kinds = new Set('attach debug event status mail send guard bridge error reject warn launch launch-skip resume-silent spawn-cancelled cli-swap wake wake-attempt wake-skip monitor-rebind handoff-stop-rejected nudge-stale board resume-fresh resume-fresh-line choices cline-hub memory admission parking scheduling notify hook stop save cli-dead'.split(' '));
 const enums: Record<string, readonly string[]> = {
   type: ['stuck', 'wake', 'respawn', 'start', 'finish', 'suppressed', 'preparing', 'message', 'status', 'escalation', 'worker_done', 'swarm_complete', 'resource_yield'],
   status: ['idle', 'running', 'working', 'spawning', 'standby', 'stopped', 'completed', 'done', 'active', 'failed', 'error', 'exited', 'waiting', 'unknown', 'gone', 'paused', 'planning'],
@@ -76,7 +76,7 @@ const enums: Record<string, readonly string[]> = {
   scheduling: ['queued', 'admitted', 'parked'],
   why: ['mail', 'task', 'catch-up', 'review'],
   what: ['wake', 'respawn'],
-  step: ['folder', 'trust', 'memory', 'spawn'],
+  step: ['folder', 'memory', 'spawn'],
   hook: ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'Interrupt', 'SubagentStart', 'SubagentStop', 'Notification', 'PermissionRequest', 'agent-turn-complete', 'idle_prompt'],
   source: ['swarm', 'SpaleStudio', 'workspace', 'project', 'bridge', 'renderer', 'unhandledrejection', 'debug-write'],
   cli: ['claude', 'codex', 'opencode', 'cline', 'kimi', 'gemini', 'copilot'],

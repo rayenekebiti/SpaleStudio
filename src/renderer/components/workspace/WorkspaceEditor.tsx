@@ -100,7 +100,7 @@ export const WorkspaceEditor: React.FC<WorkspaceEditorProps> = ({
     { id: 'ask', label: 'Safe', what: 'Agents ask before privileged file or command actions.' },
     { id: 'edits', label: 'Accept edits', what: 'File edits go through; commands still ask.' },
     { id: 'auto', label: 'Auto', what: 'The CLI’s own reviewer approves safe actions and asks about risky ones.' },
-    { id: 'skip', label: 'Skip', what: 'Skip Permissions: each CLI starts with its own approval bypass. Trusted folders only.' },
+    { id: 'skip', label: 'Skip', what: 'Skip Permissions: each CLI starts with its own approval bypass. Only for your own projects.' },
   ];
   const canApply = !busy && !nameError;
 

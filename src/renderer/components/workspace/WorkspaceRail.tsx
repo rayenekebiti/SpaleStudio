@@ -19,6 +19,7 @@ import { useTerminalStore, buildGridLayout } from '../../stores/terminal-store';
 import { useCliCapsStore } from '../../stores/cli-caps-store';
 import { spacePermissionFor, spacePermissionLaunch } from '../../lib/agent-launch-options';
 import { rememberedSkipPermissions, rememberSkipPermissions, rememberedSpaceApproval, rememberSpaceApproval, type SpaceApproval } from '../../lib/skip-permissions-memory';
+import { recentSpaceFolderChoices, rememberSpaceFolder } from '../../lib/recent-space-folders';
 import { useEnhancedWorkspaceStore, captureWorkspaceProjectContext, freeSpaceName, spaceNameError, type WorkspaceApplyContext } from '../../stores/enhanced-workspace-store';
 import { useFileExplorerStore } from '../../stores/file-explorer-store';
 import { useGitStore } from '../../stores/git-store';
@@ -170,21 +171,7 @@ export const WorkspaceRail: React.FC = () => {
 
   const loadWizardLists = useCallback(async (current: string) => {
     try {
-      const trusted = await window.spalestudio.trustLoadFolders?.() ?? [];
-      const here = current.trim().toLowerCase();
-      const seen = new Set<string>();
-      const folders = (trusted as Array<{ path: string; trustedAt: number }>)
-        .slice()
-        .sort((a, b) => (b.trustedAt ?? 0) - (a.trustedAt ?? 0))
-        .map((f) => f.path)
-        .filter((p) => {
-          const key = p.replace(/[\\/]+$/, '').toLowerCase();
-          if (!p || key === here.replace(/[\\/]+$/, '') || seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        })
-        .slice(0, 6);
-      setRecentFolders(folders);
+      setRecentFolders(await recentSpaceFolderChoices(current));
     } catch { setRecentFolders([]); }
 
     try {
@@ -528,7 +515,7 @@ export const WorkspaceRail: React.FC = () => {
   const failureMessage = (err: unknown): string => {
     if (err instanceof CliInstallingError) return err.cli + ' is being installed. Wait for installation to finish.';
     if (err instanceof CliNotFoundError) return (getAgentCli(err.cli)?.name || err.cli) + ' was not found. ' + err.detail;
-    if (err instanceof Error && err.name === 'AbortError') return 'Launch cancelled. Folder trust was not granted or the workspace changed.';
+    if (err instanceof Error && err.name === 'AbortError') return 'Launch cancelled. The workspace changed.';
     return err instanceof Error ? err.message : String(err);
   };
 
@@ -698,6 +685,7 @@ export const WorkspaceRail: React.FC = () => {
         ?? 'Shells opened, but the workspace could not be saved.');
     }
     useToastStore.getState().addToast('success', `Created workspace "${finalName}".`);
+    if (folder) rememberSpaceFolder(folder);
     finishSpaceLaunch(launchToken, useEnhancedWorkspaceStore.getState().currentWorkspaceId);
     if (withAgents) await armPairLink(created);
     } finally {

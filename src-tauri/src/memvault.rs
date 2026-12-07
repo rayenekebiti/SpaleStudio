@@ -481,10 +481,7 @@ pub fn memory_hub_add(path: String) -> Result<Value, String> {
     if !Path::new(&path).is_dir() {
         return Ok(json!({ "ok": false, "error": format!("{path} is not a folder.") }));
     }
-    if !matches!(
-        crate::trust::assess(&path, "trusted"),
-        crate::trust::Verdict::Allow
-    ) {
+    if !crate::core::folder_open_to_run(&path) {
         return Ok(
             json!({ "ok": false, "error": "Open that folder in SpaleStudio first — a hub has to be a folder you have trusted." }),
         );
@@ -506,7 +503,7 @@ pub fn memory_hub_add(path: String) -> Result<Value, String> {
 }
 
 pub(crate) fn memory_hub_register_existing(path: String) -> Result<Value, String> {
-    if !crate::core::is_inside_trusted(&path) || !modern_hub_ready(Path::new(&path)) {
+    if !crate::core::folder_open_to_run(&path) || !modern_hub_ready(Path::new(&path)) {
         return Err("Choose an existing hub inside an already trusted folder.".into());
     }
     let _registry=lock_hub_registry()?;
@@ -2332,7 +2329,7 @@ pub(crate) fn hub_refusal(path: &str) -> Option<String> {
     if !p.is_dir() {
         return Some(format!("{path} is not a folder."));
     }
-    if crate::trust::is_drive_root_or_home(path) {
+    if crate::core::is_drive_root_or_home(path) {
         return Some(
             "A whole drive or your home folder is too big to be a hub. Pick a folder inside it."
                 .into(),
@@ -2369,7 +2366,7 @@ pub fn memory_project_hub_create(project: String) -> Result<Value, String> {
     if !was_named(offered(), &project) {
         return Ok(json!({ "ok": false, "error": "Open that project in SpaleStudio first." }));
     }
-    if !core::is_inside_trusted(&project) && !crate::trust::is_dialog_approved(&project) {
+    if !core::folder_open_to_run(&project) {
         return Ok(
             json!({ "ok": false, "error": "Open that folder in SpaleStudio first — a hub has to be a folder you have trusted." }),
         );
@@ -2822,18 +2819,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn trust_rows_for(path: &str) -> i64 {
-        let Some(conn) = super::core::db_open() else {
-            return -1;
-        };
-        conn.query_row(
-            "SELECT COUNT(*) FROM trusted_folders WHERE folder_path = ?1",
-            [path],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap_or(-2)
-    }
-
     fn own_hub_list(dir: &Path) {
         let f = dir.join("memory-hubs.json");
         let _ = std::fs::write(&f, "[]");
@@ -2859,15 +2844,10 @@ mod tests {
     }
 
     #[test]
-    fn a_discovered_hub_is_added_and_leaves_no_trust_grant_behind() {
+    fn a_discovered_hub_is_added() {
         let dir = scratch_outside_appdata("discovered-add");
         own_hub_list(&dir);
         let path = dir.to_string_lossy().to_string();
-        let before = trust_rows_for(&path);
-        assert!(
-            before >= 0,
-            "the trust table was not readable, so this test would prove nothing"
-        );
 
         super::remember(super::discovered(), &path);
         let out = super::memory_hub_trust_and_add(path.clone()).unwrap();
@@ -2877,23 +2857,14 @@ mod tests {
             super::hub_registered(&path),
             "the hub was not written to the list"
         );
-
-        assert_eq!(trust_rows_for(&path), before, "a trust row was written");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_project_hub_that_was_offered_is_created_and_seeded() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch_outside_appdata("offered-create");
         own_hub_list(&dir);
         let path = dir.to_string_lossy().to_string();
-        let before = trust_rows_for(&path);
-        assert!(
-            before >= 0,
-            "the trust table was not readable, so this test would prove nothing"
-        );
-        crate::trust::note_dialog_approved(&path);
 
         let state = super::memory_project_hub_state(path.clone()).unwrap();
         assert_eq!(state["ok"], serde_json::json!(true), "{state}");
@@ -2913,7 +2884,6 @@ mod tests {
             super::ENTRY_TITLE
         );
         assert_eq!(super::hub_files(&path).len(), 1);
-        assert_eq!(trust_rows_for(&path), before, "a trust row was written");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3051,7 +3021,6 @@ mod tests {
 
     #[test]
     fn a_folder_nobody_granted_gets_its_hub() {
-        let _serial = crate::trust::approved_guard();
         let dir = scratch_outside_appdata("ungranted");
         own_hub_list(&dir);
         let path = dir.to_string_lossy().to_string();

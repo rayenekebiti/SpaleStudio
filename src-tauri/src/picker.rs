@@ -1,5 +1,4 @@
 use crate::core;
-use crate::trust;
 use serde_json::{json, Value};
 
 #[cfg(windows)]
@@ -84,16 +83,13 @@ pub fn list_folders(dir: &str) -> Value {
     json!({ "ok": true, "path": shown, "folders": folders })
 }
 
+/// Kept for the renderer's "pickerNotePicked" call. There is no approval list any more, so this only
+/// confirms that the chosen folder exists.
 pub fn note_picked(dir: &str) -> Value {
     if dir.trim().is_empty() || dir.contains('\0') {
         return json!(false);
     }
-    let resolved = core::real_resolve_public(dir);
-    if !resolved.is_dir() {
-        return json!(false);
-    }
-    trust::note_dialog_approved(&resolved.to_string_lossy());
-    json!(true)
+    json!(core::real_resolve_public(dir).is_dir())
 }
 
 #[cfg(test)]
@@ -151,14 +147,12 @@ mod tests {
     }
 
     #[test]
-    fn choosing_a_folder_approves_it_and_a_missing_one_approves_nothing() {
-        let _serial = trust::approved_guard();
+    fn choosing_an_existing_folder_is_confirmed_and_a_missing_one_is_not() {
         let dir = std::env::temp_dir().join(format!("spale-picker-pick-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
         assert_eq!(note_picked(dir.to_str().unwrap()), json!(true));
-        assert!(trust::is_dialog_approved(dir.to_str().unwrap()));
 
         let gone = dir.join("never-made");
         assert_eq!(note_picked(gone.to_str().unwrap()), json!(false));

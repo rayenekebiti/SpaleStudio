@@ -81,7 +81,7 @@ mod tests {
     fn chat_capability_cannot_message_agents_change_permissions_or_choose_a_workspace() {
         assert!(allows("POST", "/workspace", &json!({"action":"browser"})));
         assert!(allows("POST", "/workspace", &json!({"action":"permissions","operation":"status"})));
-        for action in ["spawn", "close", "layout", "trust", "open", "roles"] {
+        for action in ["spawn", "close", "layout", "open", "roles"] {
             assert!(!allows("POST", "/workspace", &json!({"action":action})));
         }
         for operation in ["request", "approve", "decide", "update"] {

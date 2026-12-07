@@ -2,7 +2,8 @@ import { useSwarmStore } from '../stores/swarm-store';
 import { languageStatus, requestLanguage } from './language';
 import { chatCapable, chatDefaultConfig, useChatStore } from '../stores/chat-store';
 import { useTerminalStore, terminalInstances, terminalSerializeAddons } from '../stores/terminal-store';
-import { useTrustStore } from '../stores/trust-store';
+import { useFileExplorerStore } from '../stores/file-explorer-store';
+import { recentSpaceFolders } from './recent-space-folders';
 import { useOpenWorkspacesStore } from '../stores/open-workspaces-store';
 import { swarmController } from './swarm/controller';
 import { safeSwarm } from './automation-contract';
@@ -40,20 +41,18 @@ function swarmOf(id: string) {
 
 const ROLES: SwarmRole[] = ['coordinator', 'builder', 'scout', 'reviewer', 'verifier', 'custom'];
 
-async function trustedFolders(): Promise<string[]> {
-  const trust = useTrustStore.getState();
-  if (!trust.isLoaded) await trust.loadTrustedFolders();
-  return useTrustStore.getState().trustedFolders.filter((f) => f.level === 'trusted').map((f) => f.path);
+function knownFolders(): string[] {
+  const seen = new Set<string>();
+  return [useFileExplorerStore.getState().rootPath ?? '', ...recentSpaceFolders()].map((path) => path.trim()).filter((path) => {
+    const key = path.replace(/[\\/]+$/, '').toLowerCase();
+    if (!path || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
-async function requireTrusted(path: string, once = false): Promise<string> {
+async function requireFolder(path: string): Promise<string> {
   const folder = str(path, 1000).trim();
   if (!folder) throw new Error('Choose a folder on this computer.');
-  await trustedFolders();
-  if (useTrustStore.getState().getTrustLevel(folder) !== 'trusted') {
-    throw new Error(once
-      ? 'SpaleStudio on this computer opens tabs only in trusted folders, so "this time only" is not possible. Choose Always trust, or a trusted folder.'
-      : 'That folder is not trusted on this computer. Trust it there first, or choose a trusted one.');
-  }
   return folder;
 }
 async function chatProviders() {
@@ -121,34 +120,10 @@ function watch(conn: number, sessionId: string): void {
 const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | unknown> = {
   'language.get': () => languageStatus(),
   'language.set': (p) => requestLanguage(p.language),
-  'trust.list': async () => ({ folders: await trustedFolders() }),
-  'trust.add': async (p) => {
-    const folder = str(p.path, 1000).trim();
-    if (!folder) throw new Error('Choose a folder on this computer.');
-    await trustedFolders();
-    if (useTrustStore.getState().getTrustLevel(folder) !== 'trusted') {
-      const result = await window.spalestudio.trustSaveFolder(folder, 'trusted', []);
-      if (result && result.ok === false) {
-        throw new Error(result.reason === 'declined' ? 'Trust for that folder was declined on this computer.'
-          : result.reason === 'unsafe-root' ? 'A drive or the home folder is never trusted. Choose a project folder.'
-          : 'That folder could not be trusted. Check that it exists on this computer.');
-      }
-      await useTrustStore.getState().loadTrustedFolders();
-    }
-    return { folders: await trustedFolders() };
-  },
-  'trust.remove': async (p) => {
-    const folder = str(p.path, 1000).trim();
-    if (!folder) throw new Error('Choose a folder on this computer.');
-    await trustedFolders();
-    await window.spalestudio.trustRemoveFolder(folder);
-    await useTrustStore.getState().loadTrustedFolders();
-    return { folders: await trustedFolders() };
-  },
   'create.options': async () => {
     const providers = (await chatProviders()).filter(chatCapable).map((p) => ({ id: p.provider, name: p.label }));
     return {
-      providers, folders: await trustedFolders(), roles: ROLES,
+      providers, folders: knownFolders(), roles: ROLES,
       clis: AGENT_CLIS.filter((c) => !c.extra).map((c) => ({ id: c.id, name: c.name })),
       shells: (await detectShellsOnce()).map((s) => ({ id: s.id, label: s.name, default: s.isDefault })),
     };
@@ -157,7 +132,7 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
     const providers = await chatProviders();
     const provider = providers.find((x) => x.provider === p.provider && chatCapable(x)) ?? providers.find(chatCapable);
     if (!provider) throw new Error('No agent on this computer can chat yet.');
-    const cwd = await requireTrusted(str(p.cwd, 1000));
+    const cwd = await requireFolder(str(p.cwd, 1000));
     const thread = await useChatStore.getState().create({ ...chatDefaultConfig(providers, cwd, provider.provider), provider: provider.provider, cwd }, str(p.title, 120).trim() || undefined);
     const text = str(p.text);
     if (text.trim()) await useChatStore.getState().send(thread.id, text);
@@ -166,7 +141,7 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
   'swarm.create': async (p) => {
     await swarmController.start();
     if (!useSwarmStore.getState().hydrated) throw new Error('SpaleSwarm is not ready on this computer yet.');
-    const rootPath = await requireTrusted(str(p.rootPath, 1000));
+    const rootPath = await requireFolder(str(p.rootPath, 1000));
     const name = str(p.name, 120).trim() || 'SpaleSwarm';
     const goal = str(p.goal, 8000).trim();
     if (!goal) throw new Error('Say what the Swarm should do.');
@@ -249,7 +224,7 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
     return appCall('chatThreads', 'send', { id, text, requestId: `remote:${Date.now().toString(36)}`, attachments: [] });
   },
 
-  ...remoteSessionMethods({ push: sendTo, requireTrusted, features: () => remoteFeatures(Object.keys(methods)) }),
+  ...remoteSessionMethods({ push: sendTo, requireFolder, features: () => remoteFeatures(Object.keys(methods)) }),
   ...remoteStudioMethods(sendTo),
 };
 

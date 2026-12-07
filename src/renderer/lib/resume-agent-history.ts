@@ -54,17 +54,13 @@ export async function resumeAgentHistory(input: ResumableAgentHistory, options: 
   const check = () => { if (options.signal?.aborted) throw new DOMException('Session continuation cancelled', 'AbortError'); };
   check();
   const ports = injected ?? await (async (): Promise<ResumePorts> => {
-    const [{ createCommandSession: create, requestTerminalExecutionTrust }, { useCliCapsStore }, { useTerminalStore }] = await Promise.all([
+    const [{ createCommandSession: create }, { useCliCapsStore }, { useTerminalStore }] = await Promise.all([
       import('./create-terminal-session'), import('../stores/cli-caps-store'), import('../stores/terminal-store'),
     ]);
     return {
       continuation: (key, archive) => window.spalestudio.terminalContinuation(key, archive),
       directory: async path => {
-        let stat = await window.spalestudio.fsStat(path);
-        if (!stat.exists && stat.isReadOnly) {
-          await requestTerminalExecutionTrust(path, options.signal);
-          stat = await window.spalestudio.fsStat(path);
-        }
+        const stat = await window.spalestudio.fsStat(path);
         return stat.exists && stat.isDirectory;
       },
       caps: provider => useCliCapsStore.getState().ensureLoaded(provider), create,

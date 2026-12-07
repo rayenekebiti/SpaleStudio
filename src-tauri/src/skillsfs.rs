@@ -90,7 +90,7 @@ fn selected_skill(req: &Value, user: &std::path::Path, trusted: impl Fn(&str) ->
         ("user", "spalestudio") => user.join(".spale/skills"),
         ("user", "claude") => user.join(".claude/skills"),
         ("project", "claude" | "agents") => {
-            let p = req["project"].as_str().filter(|s| !s.is_empty() && trusted(s)).ok_or("Open and trust this project first.")?;
+            let p = req["project"].as_str().filter(|s| !s.is_empty() && trusted(s)).ok_or("Open a project outside SpaleStudio's own data folder first.")?;
             PathBuf::from(p).join(if program == "claude" { ".claude/skills" } else { ".agents/skills" })
         }
         _ => return Err("Unsupported skill scope."),
@@ -182,7 +182,7 @@ fn uninstall_selected(path: &std::path::Path, name: &str, expected: &str) -> Val
 }
 pub fn installed_operation(req: &Value) -> Value {
     let action=req["action"].as_str().unwrap_or("");
-    let path=match selected_skill(req,&home(),crate::core::is_inside_trusted) {Ok(p)=>p,Err(e)=>return fail(e)};
+    let path=match selected_skill(req,&home(),crate::core::folder_open_to_run) {Ok(p)=>p,Err(e)=>return fail(e)};
     if action == "read" { return read_selected_source(&path); }
     if action == "uninstall" {
         if req["program"]=="spalestudio" { return fail("The private library is kept. Select a CLI copy to uninstall."); }
@@ -524,7 +524,7 @@ pub fn scan_installed(project_path: &str) -> Value {
     scan_root(&mut out, &claude_skills_dir(), "user", "claude", None);
 
     let p = project_path.trim();
-    if !p.is_empty() && crate::core::is_inside_trusted(p) {
+    if !p.is_empty() && crate::core::folder_open_to_run(p) {
         let base = PathBuf::from(p);
         scan_root(&mut out, &claude_project_dir(&base), "project", "claude", None);
         scan_root(&mut out, &agents_project_dir(&base), "project", "agents", None);

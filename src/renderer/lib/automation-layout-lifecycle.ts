@@ -131,11 +131,11 @@ let version=0;
 let lastOwners='';
 const instance=crypto.randomUUID();
 async function loadStores() {
-  const [dock,term,files,floating,rows,workspace,project,right,owners,trust,caps,settings,create,provider,io,drafts,swarm,pair,runner,git]=await Promise.all([
+  const [dock,term,files,floating,rows,workspace,project,right,owners,caps,settings,create,provider,io,drafts,swarm,pair,runner,git]=await Promise.all([
     import('../stores/dock-store'),import('../stores/terminal-store'),import('../stores/file-explorer-store'),
     import('../stores/floating-store'),import('../stores/open-workspaces-store'),import('../stores/enhanced-workspace-store'),
     import('../stores/project-store'),import('../components/right-panel/right-panel-store'),import('./right-panel-owners'),
-    import('../stores/trust-store'),import('../stores/cli-caps-store'),import('../stores/settings-store'),
+    import('../stores/cli-caps-store'),import('../stores/settings-store'),
     import('./create-terminal-session'),import('./resource-provider'),import('./terminal-io'),
     import('../components/terminal/agent-session-gui-drafts'),
     import('../stores/swarm-store'),import('../stores/pair-store'),import('../stores/runner-store'),
@@ -144,7 +144,7 @@ async function loadStores() {
   for(const store of [dock.useDockStore,term.useTerminalStore,files.useFileExplorerStore,floating.useFloatingStore,rows.useOpenWorkspacesStore,workspace.useEnhancedWorkspaceStore,project.useProjectStore,right.useRightPanelStore,swarm.useSwarmStore,pair.usePairStore,runner.useRunnerStore,git.useGitStore])store.subscribe(()=>version++);
   return {dock:dock.useDockStore,term:term.useTerminalStore,files:files.useFileExplorerStore,floating:floating.useFloatingStore,
     rows:rows.useOpenWorkspacesStore,workspace:workspace.useEnhancedWorkspaceStore,project:project.useProjectStore,right:right.useRightPanelStore,
-    suspend:rows.suspendRowTrackingKeepingRows,owners,trust:trust.useTrustStore,caps:caps.useCliCapsStore,
+    suspend:rows.suspendRowTrackingKeepingRows,owners,caps:caps.useCliCapsStore,
     settings:settings.useSettingsStore,create,provider,io,drafts,serialize:term.terminalSerializeAddons,
     swarm:swarm.useSwarmStore,pair:pair.usePairStore,runner:runner.useRunnerStore,git:git.useGitStore};
 }
@@ -385,13 +385,11 @@ export async function executeLayoutLifecycle(c:AutomationContext):Promise<unknow
     },
     async closeSessions(ids){await s.suspend(()=>closeSessionViews(ids));},
     async prepare(slots,path){
-      if(!s.trust.getState().isInsideTrusted(path)||s.trust.getState().isReadOnly(path))throw Error('The folder is not trusted for execution.');
       const capabilities:Record<string,any>={},launches:Record<string,ReturnType<typeof spaceAgentLaunch>>={};
       for(const slot of slots)if(slot.kind==='agent'){const cap=capabilities[slot.cli]??await s.caps.getState().ensureLoaded(slot.cli,30000,{final:true});capabilities[slot.cli]=cap;launches[slot.name]=spaceAgentLaunch(slot,cap);}
       const revision=await savedSpaceRevision({slots,path,capabilities});
       return {revision,async spawn(slot){
         await current();await checkPaths([path]);
-        if(!s.trust.getState().isInsideTrusted(path)||s.trust.getState().isReadOnly(path))throw Error('Execution trust changed.');
         const ws=s.workspace.getState().currentWorkspaceId,agent=slot.kind==='agent';
         const resolution=agent?await s.provider.resolveAgentCli(slot.cli):null;
         if(resolution&&'error'in resolution)throw Error(resolution.error);

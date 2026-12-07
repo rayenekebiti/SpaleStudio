@@ -44,7 +44,7 @@ async function bootFixture(fixtureOrigin){
       setupDetect:async()=>{f.calls.push('setupDetect');return {platform:'win32',online:true,detected:f.catalog.map(x=>({id:x.id,installed:true,status:'installed'})),locations:{androidSdk:'C:/fixture/sdk'},pathProblems:[]};},
       setupRun:async()=>{f.mutations.push('setupRun');throw Error('Fixture forbids installation');},addonsHooksInstall:async()=>{f.mutations.push('addonsHooksInstall');throw Error('Fixture forbids hook installation');},addonsHooksUninstall:async()=>{f.mutations.push('addonsHooksUninstall');throw Error('Fixture forbids removal');},
       addonsHooksStatus:async()=>null,addonsTakeOpenRequest:async()=>false,
-      terminalList:async()=>[],projectGetRecent:async()=>[],trustLoadFolders:async()=>[],notesGetAll:async()=>[],notebooksGetAll:async()=>[],studySessionsGet:async()=>[],studyStatsGet:async()=>null,workspaceList:async()=>[],networkGetMode:async()=> 'normal',
+      terminalList:async()=>[],projectGetRecent:async()=>[],notesGetAll:async()=>[],notebooksGetAll:async()=>[],studySessionsGet:async()=>[],studyStatsGet:async()=>null,workspaceList:async()=>[],networkGetMode:async()=> 'normal',
       claudeHooksState:async()=>({installed:false}),agentHooksState:async()=>[],
       updateGetOffer:async()=>null,crashGetPending:async()=>null,
       legalState:async()=>({rolloutEnabled:true,status:'disabled',accountId:null,manifest:null,receipt:null}),

@@ -191,7 +191,7 @@ pub fn handle(
                 return Err("A message can include at most 10 files".into());
             }
             let (name, bytes) = if let Some(path) = input["path"].as_str() {
-                if !crate::core::is_inside_trusted(path) {
+                if !crate::core::folder_open_to_run(path) {
                     return Err(
                         "Attach this file using the file picker or drop it from Explorer".into(),
                     );
@@ -241,7 +241,7 @@ pub fn handle(
             )?;
             if op == "saveAttachment" {
                 let dest = input["path"].as_str().ok_or("Choose a save location")?;
-                if !crate::core::is_inside_trusted(dest) {
+                if !crate::core::folder_open_to_run(dest) {
                     return Err("Choose a save location with Save As first".into());
                 }
                 let bytes = read_attachment(&a)?;

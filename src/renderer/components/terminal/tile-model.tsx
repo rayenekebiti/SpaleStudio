@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brain, Cpu } from 'lucide-react';
+import { Cpu } from 'lucide-react';
 import { CHAT_EFFORT_LABEL } from '../../../shared/chat-types';
 import type { ChatModelChoice } from '../../../shared/chat-types';
 import { useCliCaps } from '../../stores/cli-caps-store';
 import { ChipSelect, type ChipRow } from './chat-composer';
+import { EffortChip } from './effort-dial';
 import { modelLabel, type ModelInUse } from './tile-chat-items';
 
 interface Commands { model: (id: string) => string; effort: (level: string) => string }
@@ -137,17 +138,15 @@ export const TileModelChips: React.FC<{ tile: TileModel; providerName: string; d
   const chosen = tile.models.find(choice => choice.id === tile.model) ?? tile.models.find(choice => sameFamily(choice.id, tile.model));
   const modelRows: ChipRow[] = tile.models.map(choice => ({ id: choice.id, title: choice.label, detail: choice.detail, badge: choice.isDefault ? 'Default' : undefined }));
   if (tile.model && !chosen) modelRows.unshift({ id: tile.model, title: modelLabel(tile.model), detail: tile.model !== modelLabel(tile.model) ? tile.model : undefined });
-  const efforts = tile.efforts;
-  const effortRows: ChipRow[] = efforts.map(level => ({ id: level.id, title: CHAT_EFFORT_LABEL[level.id]?.title ?? level.label, detail: level.detail ?? CHAT_EFFORT_LABEL[level.id]?.detail, badge: level.isDefault ? 'Default' : undefined }));
+  const efforts = tile.efforts.map(level => ({ id: level.id, title: CHAT_EFFORT_LABEL[level.id]?.title ?? level.label, detail: level.detail ?? CHAT_EFFORT_LABEL[level.id]?.detail, isDefault: level.isDefault }));
   return <>
     <ChipSelect label="Model" value={chosen?.id ?? tile.model} rows={modelRows} disabled={disabled || !modelRows.length} icon={<Cpu size={12} />}
       triggerLabel={tile.model ? (chosen && chosen.id === tile.model ? chosen.label : modelLabel(tile.model)) : 'Model'}
       panelTitle={`${providerName} models`} panelDetail={tile.queued ? 'Switches when the current turn ends.' : 'Switch mid-conversation; nothing is lost.'}
       help={!modelRows.length ? `${providerName} offers no model list here` : tile.queued ? 'Model (changes when the current turn ends)' : 'Model'}
       onSelect={id => tile.pick('model', id)} />
-    {effortRows.length > 0 && <ChipSelect label="Reasoning effort" value={tile.effort} rows={effortRows} disabled={disabled} icon={<Brain size={12} />}
-      triggerLabel={tile.effort ? (CHAT_EFFORT_LABEL[tile.effort]?.title ?? efforts.find(level => level.id === tile.effort)?.label ?? tile.effort) : 'Effort'}
-      panelTitle="Reasoning effort" panelDetail="How long the model thinks before it answers." help="Reasoning effort"
+    {efforts.length > 0 && <EffortChip value={tile.effort} levels={efforts} disabled={disabled}
+      help={tile.queued ? 'Reasoning effort (changes when the current turn ends)' : undefined}
       onSelect={id => tile.pick('effort', id)} />}
   </>;
 };

@@ -5,7 +5,6 @@ import { useFileExplorerStore } from '../stores/file-explorer-store';
 import { useGitStore } from '../stores/git-store';
 import { useTerminalStore } from '../stores/terminal-store';
 import { useDockStore } from '../stores/dock-store';
-import { useTrustStore } from '../stores/trust-store';
 import { useCliCapsStore } from '../stores/cli-caps-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { AGENT_CLIS } from '../../shared/agent-clis';
@@ -28,7 +27,6 @@ const checked=(v:any)=>{if(v===false||v===null||v?.ok===false||v?.success===fals
 async function preparePlan(value:unknown,root:string) {
   const plan=parseSpacePlan(value);
   if(!withinRoot(plan.path,root))throw Error('Space folder is outside the approved project.');
-  if(!useTrustStore.getState().isInsideTrusted(plan.path)||useTrustStore.getState().isReadOnly(plan.path))throw Error('This folder is not currently trusted for execution.');
   const caps:Record<string,AgentCliCapabilities>=Object.create(null),launches:Record<string,{args:string[];env:Record<string,string>}>=Object.create(null);
   for(const slot of plan.slots)if(slot.kind==='agent'){
     const cap=caps[slot.cli]??await useCliCapsStore.getState().ensureLoaded(slot.cli,30000,{final:true});
@@ -99,7 +97,7 @@ export async function executeProjects(c:AutomationContext):Promise<unknown> {
         try{
           await current();
           for(const slot of p.plan.slots){
-            await current();if(!useTrustStore.getState().isInsideTrusted(p.plan.path)||useTrustStore.getState().isReadOnly(p.plan.path))throw Error('Folder execution trust changed.');
+            await current();
             const agent=slot.kind==='agent',r=agent?resolutions[slot.cli]:undefined,choice=agent?p.launches[slot.name]:undefined;
             const session=await createQueuedTerminal({cwd:p.plan.path,name:slot.name,background:true,requireExistingCwd:true,
               ...(agent?{launch:resolvedTerminalLaunch(slot.cli,r!,choice!.args),env:choice!.env,cliId:slot.cli,agentLabel:slot.name,autoConfirmTrust:false,logInput:useSettingsStore.getState().settings.agentLog?.enabled!==false,resourceProvider:slot.cli,resourceProfile:buildResourceProfile(slot.cli,r!,p.plan.path,'automation-space')}:{})},

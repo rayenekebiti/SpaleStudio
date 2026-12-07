@@ -8,7 +8,7 @@ import { buildResourceProfile, prepareAgentCli, resolveAgentCli } from '../resou
 import { startWithResourceAdmission } from '../resource-command';
 import type { CliPreparationProgress, CliResolution, TerminalContinuation, TerminalCreateOptions, TerminalStopReport } from '../../../shared/types';
 import { sessionHasOpenPrompt } from '../agent-gate';
-import { createTerminalSession, isTrustRefusal } from '../create-terminal-session';
+import { createTerminalSession } from '../create-terminal-session';
 import { withMemoryHint } from './launch-memory';
 import type { SwarmAgentConfig } from './types';
 import { onSessionData, onTerminalExit, emitTerminalInput } from './terminal-feed';
@@ -37,13 +37,13 @@ async function installedCliResolution(agentType: string, onProgress?: (progress:
   try {
     res = reviewedAutomation ? await resolveAgentCli(agentType) : await prepareAgentCli(agentType, onProgress);
   } catch (error) {
-    if (reviewedAutomation || agentType === 'codex') throw new SwarmSpawnError(String((error as Error)?.message ?? error), false, false);
+    if (reviewedAutomation || agentType === 'codex') throw new SwarmSpawnError(String((error as Error)?.message ?? error), false);
     return undefined;
   }
   if (res && 'error' in res) {
     const cli = AGENT_CLI_BY_ID[agentType];
     const hint = res.error === 'not-found' ? cli?.installHint ?? '' : '';
-    throw new SwarmSpawnError(`${cli?.name ?? agentType} CLI is unavailable (${res.error}). ${hint}`.trim(), false, false);
+    throw new SwarmSpawnError(`${cli?.name ?? agentType} CLI is unavailable (${res.error}). ${hint}`.trim(), false);
   }
   return res;
 }
@@ -180,7 +180,7 @@ export interface SpawnResult {
 }
 
 export class SwarmSpawnError extends Error {
-  constructor(message: string, public readonly trust = false, public readonly retryable = true) {
+  constructor(message: string, public readonly retryable = true) {
     super(message);
     this.name = 'SwarmSpawnError';
   }
@@ -283,18 +283,18 @@ function observeWslStart(sessionId:string,signal?:AbortSignal):{verification:Pro
 }
 
 async function spawnReviewedWsl(input:SpawnInput,config:SwarmAgentConfig):Promise<SpawnResult>{
-  if(input.resume||input.knownNativeSessionId||input.historyArchiveId||input.requireVerifiedResume||config.serviceTier)throw new SwarmSpawnError('WSL supports a fresh explicit normal-permission launch. Linux conversation resume and service tiers are not verified by this bridge.',false,false);
+  if(input.resume||input.knownNativeSessionId||input.historyArchiveId||input.requireVerifiedResume||config.serviceTier)throw new SwarmSpawnError('WSL supports a fresh explicit normal-permission launch. Linux conversation resume and service tiers are not verified by this bridge.',false);
   const api=window.spalestudio as unknown as {wslPlanRead:(id:string)=>Promise<unknown>;wslHelperSnapshot:(root:string,workspace:string,scope:string)=>Promise<{helpersRevision:string;hashes:Record<string,string>}>};
   const plan=validateWslLaunchPlan(await api.wslPlanRead(config.wslPlanId!));
   const choices=validateWslSwarmChoices(plan,{agentType:config.agentType,label:config.label,autoApprove:config.autoApprove,launchMode:config.launchMode,model:config.model,effort:config.effort},input.rootPath);
-  if(config.wslLinuxPath!==plan.linuxPath)throw new SwarmSpawnError('The WSL mission folder differs from its reviewed mapped folder.',false,false);
-  if(!config.mailToken||config.mailToken.length<16)throw new SwarmSpawnError('WSL Swarm requires the existing signed mailbox identity before creating a launch.',false,false);
+  if(config.wslLinuxPath!==plan.linuxPath)throw new SwarmSpawnError('The WSL mission folder differs from its reviewed mapped folder.',false);
+  if(!config.mailToken||config.mailToken.length<16)throw new SwarmSpawnError('WSL Swarm requires the existing signed mailbox identity before creating a launch.',false);
   input.signal?.throwIfAborted();
   await input.onHookCapability?.({cooperative:false,reason:'WSL uses exact scoped mail helpers. Windows hooks, resident prompt injection, automatic handoff, Linux history and child-process verification are unavailable.'});
   const templates:Record<string,string>={'sp-mail.cjs':mailScript(),'sp-mail':shWrapper('sp-mail'),'sp-mail.cmd':cmdWrapper('sp-mail'),'sp-swarm.cjs':swarmScript(),'sp-swarm':shWrapper('sp-swarm'),'sp-swarm.cmd':cmdWrapper('sp-swarm'),'sp-notify.cjs':notifyScript()};
   const digest=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
   const helper=await api.wslHelperSnapshot(input.rootPath,input.workspaceId,input.scopeId);
-  for(const [name,body]of Object.entries(templates))if(helper.hashes[name]!==await digest(body))throw new SwarmSpawnError('The scoped WSL helpers differ from this app build. Recreate the Swarm helpers through its normal app workflow.',false,false);
+  for(const [name,body]of Object.entries(templates))if(helper.hashes[name]!==await digest(body))throw new SwarmSpawnError('The scoped WSL helpers differ from this app build. Recreate the Swarm helpers through its normal app workflow.',false);
   const file=await writePromptFile(input.rootPath,input.scopeId,config.label,input.prompt);
   const promptFile={path:file.promptFilePath,sha256:await digest(input.prompt)};
   const envelope=await prepareWslSwarmLaunch({plan,config:choices,root:input.rootPath,scopeId:input.scopeId,workspaceId:input.workspaceId,promptFile,helpersRevision:helper.helpersRevision});
@@ -322,7 +322,7 @@ async function spawnReviewedWsl(input:SpawnInput,config:SwarmAgentConfig):Promis
     const pid=await pidOnceStarted(session.id);
     void verification.then(outcome=>{if(!input.signal?.aborted)input.onVerified?.(outcome);});
     return {sessionId:session.id,historyKey:session.historyKey,archiveId:session.archiveId,pid,shell:session.shell,cwd:input.rootPath,command:JSON.stringify(envelope.publicReview),verification};
-  }catch(error){observation?.failed(String((error as Error)?.message??error));retire();await cancelResourceRequests({id:request.id}).catch(()=>{});throw new SwarmSpawnError(String((error as Error)?.message??error),isTrustRefusal(error),false);}
+  }catch(error){observation?.failed(String((error as Error)?.message??error));retire();await cancelResourceRequests({id:request.id}).catch(()=>{});throw new SwarmSpawnError(String((error as Error)?.message??error),false);}
   finally{input.signal?.removeEventListener('abort',retire);}
 }
 
@@ -370,7 +370,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
       canResume: cli.resumeStrategy === 'native-id' && !!cli.resumeTemplate,
       knownNativeSessionId: input.knownNativeSessionId }, readLineage);
   } catch (error) {
-    if (!input.freshWhenUnverifiable) throw new SwarmSpawnError(String(error), false, false);
+    if (!input.freshWhenUnverifiable) throw new SwarmSpawnError(String(error), false);
     swarmDebug('resume-fresh', { label: config.label, reason: String(error) }, input.workspaceId);
     freshReason = unverifiable;
     continuation = undefined;
@@ -379,7 +379,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   let resume = continuation?.nativeId ? { ...input.resume, nativeId: continuation.nativeId }
     : (!input.historyKey && input.resume?.nativeId ? input.resume : undefined);
   if (input.requireVerifiedResume && (!continuation?.nativeId || continuation.history.historyBindingValid === false)) {
-    if (!input.freshWhenUnverifiable) throw new SwarmSpawnError('The saved conversation could not be verified. Its history and your draft were kept.', false, false);
+    if (!input.freshWhenUnverifiable) throw new SwarmSpawnError('The saved conversation could not be verified. Its history and your draft were kept.', false);
     freshReason ??= unverifiable;
     resume = undefined;
   } else if (input.resume && !resume && continuation && continuation.history.archiveIds.length > 0) {
@@ -428,10 +428,10 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     ? shells.find(s => shellKey(s.path) === shellKey(configuredShell) || s.id === configuredShell
       || (!/[\\/]/.test(configuredShell) && shellKey(s.path).endsWith('/' + shellKey(configuredShell))))
     : shells.find(s => s.isDefault) ?? shells[0];
-  if (!selectedShell) throw new SwarmSpawnError('The configured shell is unavailable. Select an installed shell before launching this agent.', false, false);
+  if (!selectedShell) throw new SwarmSpawnError('The configured shell is unavailable. Select an installed shell before launching this agent.', false);
   const shellType = detectShellType(selectedShell.path);
   launchLog(config.label, lt.totalMs, `shell ${selectedShell.path} (${shellType})`);
-  if(input.reviewedAutomation&&shellType==='wsl')throw new SwarmSpawnError('Request an explicitly approved wsl_provider_plan and select its wslPlanId before launching through WSL.',false,false);
+  if(input.reviewedAutomation&&shellType==='wsl')throw new SwarmSpawnError('Request an explicitly approved wsl_provider_plan and select its wslPlanId before launching through WSL.',false);
   const witnessedLaunch = shellType !== 'wsl';
   const historyKey = history?.historyKey ?? input.historyKey ?? crypto.randomUUID();
   lt.to('caps');
@@ -447,7 +447,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
   const cliDir = cut > 0 ? executablePath!.slice(0, /^[A-Za-z]:$/.test(executablePath!.slice(0, cut)) ? cut + 1 : cut) : undefined;
   lt.to('witness');
   if (witnessedLaunch && !input.reviewedAutomation && !window.spalestudio.automationInternalLaunchWitness) {
-    throw new SwarmSpawnError('This shell cannot review the complete Swarm launch. Rebuild and restart before launching.', false, false);
+    throw new SwarmSpawnError('This shell cannot review the complete Swarm launch. Rebuild and restart before launching.', false);
   }
   const internalLaunchWitness = witnessedLaunch
     ? input.reviewedAutomation ? {grant:null,args:[]} : await window.spalestudio.automationInternalLaunchWitness!(historyKey, config.agentType, cwd) : undefined;
@@ -527,9 +527,9 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     const reason = (e as Error)?.message || String(e);
     reportSwarmRefusal(reason, config.label, resourceProfile, nativePayload.extraPath);
     if (reason.includes('RESOURCE_DEFERRED:')) {
-      throw new SwarmSpawnError('RESOURCE_QUEUED:'+reason.slice(reason.indexOf('RESOURCE_DEFERRED:')+'RESOURCE_DEFERRED:'.length).trim(),false,true);
+      throw new SwarmSpawnError('RESOURCE_QUEUED:'+reason.slice(reason.indexOf('RESOURCE_DEFERRED:')+'RESOURCE_DEFERRED:'.length).trim(),true);
     }
-    throw new SwarmSpawnError(reason, isTrustRefusal(e), !witnessedLaunch);
+    throw new SwarmSpawnError(reason, !witnessedLaunch);
   }
   let stopWatchdog: (() => void) | undefined;
   let retired = false;
@@ -566,7 +566,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
       } catch (e) {
         if(String(e).includes('RESOURCE_DEFERRED')) {
           cancelSession();
-          throw new SwarmSpawnError('RESOURCE_QUEUED:Waiting for safe Cline hub capacity',false,true);
+          throw new SwarmSpawnError('RESOURCE_QUEUED:Waiting for safe Cline hub capacity',true);
         }
         swarmDebug('cline-hub', { error: String(e) });
       }
@@ -580,7 +580,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     const start = await window.spalestudio.terminalCheckAgentStart(session.id);
     if (!start.ok) {
       cancelSession();
-      throw new SwarmSpawnError('RESOURCE_QUEUED:' + (start.reason ?? 'Waiting for safe system capacity'),false,true);
+      throw new SwarmSpawnError('RESOURCE_QUEUED:' + (start.reason ?? 'Waiting for safe system capacity'),true);
     }
     checkCancelled();
     lt.to('queued-launch');
@@ -590,7 +590,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
         if (await window.spalestudio.terminalQueuedLaunch(session.id) !== true) throw new Error('The native launch queue did not acknowledge the command.');
       } catch (error) {
         reportSwarmRefusal(String((error as Error)?.message ?? error), config.label, resourceProfile, nativePayload.extraPath);
-        throw new SwarmSpawnError('The reviewed launch could not be confirmed; it will not be replayed automatically. ' + String(error), false, false);
+        throw new SwarmSpawnError('The reviewed launch could not be confirmed; it will not be replayed automatically. ' + String(error), false);
       }
     } else writeTerminal(session.id, command + EOL);
     lt.to('verify');
@@ -600,7 +600,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
     if (built.type === 'two-step' || resume?.catchUpNudge) {
       const outcome = await verification;
       checkCancelled();
-      if (outcome.kind === 'failed') throw new SwarmSpawnError(outcome.reason, false, outcome.retryable !== false);
+      if (outcome.kind === 'failed') throw new SwarmSpawnError(outcome.reason, outcome.retryable !== false);
     }
 
     if (built.type === 'two-step') {
@@ -608,7 +608,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
       const readyMarkers = cli?.readyMarkers;
       await waitForAgentScreen(session.id, { capMs: readyMarkers ? (cli?.spawnGraceMs ?? 15_000) : undefined, readyMarkers });
       checkCancelled();
-      if (await pasteInstruction(session.id, pid, built.followUpText) !== 'written') throw new SwarmSpawnError('CLI stopped before receiving its initial mission', false, false);
+      if (await pasteInstruction(session.id, pid, built.followUpText) !== 'written') throw new SwarmSpawnError('CLI stopped before receiving its initial mission', false);
       if (readyMarkers) {
         await sleep(6000);
         checkCancelled();
@@ -618,7 +618,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
         const stillReady = readyMarkers.some((m) => lines.includes(m));
         if (!echoed && stillReady) {
           console.warn(`[swarm] ${config.label}: the brief was not taken by the CLI's screen; typing it again`);
-          if (await pasteInstruction(session.id, pid, built.followUpText) !== 'written') throw new SwarmSpawnError('CLI stopped before receiving its initial mission', false, false);
+          if (await pasteInstruction(session.id, pid, built.followUpText) !== 'written') throw new SwarmSpawnError('CLI stopped before receiving its initial mission', false);
         }
       }
     } else if (resume?.catchUpNudge) {
@@ -626,7 +626,7 @@ async function spawnSwarmAgentMeasured(input: SpawnInput, lt: LaunchTimer): Prom
       await sleep(2500);
       checkCancelled();
       if (await pasteInstruction(session.id, pid, resume.catchUpNudge) !== 'written') {
-        if (await fsx.processHasChildren(pid) !== true) throw new SwarmSpawnError('CLI stopped before receiving its resume instruction', false, false);
+        if (await fsx.processHasChildren(pid) !== true) throw new SwarmSpawnError('CLI stopped before receiving its resume instruction', false);
         catchUpUndelivered = true;
       }
     }
@@ -650,7 +650,7 @@ export async function spawnSwarmAgentWithRetry(input: SpawnInput & { awaitVerifi
         const o = await r.verification;
         if (o.kind === 'failed') {
           useTerminalStore.getState().removeSession(r.sessionId);
-          throw carryLaunch(new SwarmSpawnError(o.reason, false, o.retryable !== false), { timer: r.launchTimer });
+          throw carryLaunch(new SwarmSpawnError(o.reason, o.retryable !== false), { timer: r.launchTimer });
         }
       }
       return { ...r, attempts: attempt + 1 };
@@ -663,7 +663,7 @@ export async function spawnSwarmAgentWithRetry(input: SpawnInput & { awaitVerifi
         continue;
       }
       last = e;
-      if (e instanceof SwarmSpawnError && (e.trust || !e.retryable)) throw carry(e, attempt + 1);
+      if (e instanceof SwarmSpawnError && !e.retryable) throw carry(e, attempt + 1);
       console.warn(`[swarm] Spawn attempt ${attempt + 1}/${SPAWN_ATTEMPTS} failed for ${input.config.label}: ${(e as Error)?.message ?? e}`);
       if (attempt < SPAWN_ATTEMPTS - 1) await sleep(SPAWN_BACKOFF_MS * 2 ** attempt);
     }

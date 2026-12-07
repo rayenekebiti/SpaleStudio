@@ -35,6 +35,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useSwarmStore } from '../../stores/swarm-store';
 import { entityNameError, freeEntityName } from '../../../shared/entity-names';
 import { NameTaken } from '../common/NameTaken';
+import { rememberSpaceFolder } from '../../lib/recent-space-folders';
 
 interface SwarmWizardDraft {
   step: Step;
@@ -678,6 +679,7 @@ export const SwarmWizard: React.FC<SwarmWizardProps> = ({ onCreateSwarm, onCance
         skillOverrides: Object.keys(skillOverrides).length > 0 ? skillOverrides : undefined,
       });
       spent.current = true;
+      rememberSpaceFolder(root.trim());
       clearSwarmDraft(draftKey, draftProjectId);
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -805,10 +807,10 @@ export const SwarmWizard: React.FC<SwarmWizardProps> = ({ onCreateSwarm, onCance
                     <b>Safe</b><span>Agents ask before privileged file or command actions.</span>
                   </button>
                   <button type="button" className={`ssw-mode warn${mode === 'skip-permissions' ? ' is-on' : ''}`} aria-pressed={mode === 'skip-permissions'} onClick={() => pickMode('skip-permissions')}>
-                    <b>Skip Permissions</b><span>Trusted local workspaces only. Applies each CLI approval-bypass preset.</span>
+                    <b>Skip Permissions</b><span>Only for your own local projects. Applies each CLI approval-bypass preset.</span>
                   </button>
                 </div>
-                {mode === 'skip-permissions' && <div className="ssw-field-warn">Skip Permissions starts supported CLIs with their approval-bypass preset. Use only in trusted local workspaces.{noSkip.length > 0 && ` ${noSkip.join(', ')} has no skip mode and keeps asking.`}</div>}
+                {mode === 'skip-permissions' && <div className="ssw-field-warn">Skip Permissions starts supported CLIs with their approval-bypass preset. Use only in your own local projects.{noSkip.length > 0 && ` ${noSkip.join(', ')} has no skip mode and keeps asking.`}</div>}
                 {slots.some((s) => s.role === 'coordinator' && supportsPlanMode(s.agentType)) && (
                   <label className="ssw-check">
                     <input type="checkbox" checked={slots.filter((s) => s.role === 'coordinator' && supportsPlanMode(s.agentType)).every((s) => s.launchMode === 'plan')} onChange={(e) => setSlots((c) => c.map((s) => (s.role === 'coordinator' && supportsPlanMode(s.agentType) ? { ...s, launchMode: e.target.checked ? 'plan' : 'normal' } : s)))} />

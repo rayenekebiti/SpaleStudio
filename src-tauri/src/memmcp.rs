@@ -120,8 +120,8 @@ fn tool_init(ctx: &Ctx, args: &Value) -> Result<Value, String> {
         }
     }
     let project = project.to_string_lossy().into_owned();
-    if !crate::core::is_inside_trusted(&project) && !crate::trust::is_dialog_approved(&project) {
-        return Err("Open and trust this project folder in SpaleStudio, then retry memory_init. No hub was created.".into());
+    if !crate::core::folder_open_to_run(&project) {
+        return Err("memory_init does not run in SpaleStudio's own data folder, where its keys and secrets are kept. No hub was created.".into());
     }
     let state = memvault::memory_project_hub_state(project.clone())?;
     if state["ok"] != true {
@@ -648,7 +648,7 @@ fn memory_tools() -> Value {
     json!([
         {
             "name": "memory_init",
-            "description": "Create or activate the memory hub in this server's project folder. Rarely needed: every other memory tool creates the hub on first use. Requires an already trusted project; does not grant folder trust. Safe to repeat; existing notes are preserved.",
+            "description": "Create or activate the memory hub in this server's project folder. Rarely needed: every other memory tool creates the hub on first use. Safe to repeat; existing notes are preserved.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
         },
@@ -756,10 +756,9 @@ convention, and prefer what Wiki says. Write one memory when you learn something
 that will still be true in three weeks and is not obvious from reading the code. \
 Titles are the identity: link to the exact title memory_write returns. \
 Use memory whenever it helps: as you start a task and while you work on it. If no hub covers \
-the project yet, the first memory call creates it in this server's trusted project folder, \
-preserving existing notes and never granting folder trust; memory_init does the same on its own. \
-Do not write .spalememory files by hand. If the folder is not trusted, say so and ask the user \
-to trust it in SpaleStudio. \
+the project yet, the first memory call creates it in this server's project folder, \
+preserving existing notes; memory_init does the same on its own. \
+Do not write .spalememory files by hand. \
 When running inside SpaleStudio, use only the Browser in your own workspace for every web page, \
 test page and preview you open, including local HTML and SVG files. Run Node with the path \
 from SPALE_BUS_HELPER, then browser and the HTTP(S) URL as separate arguments. For local files, \
@@ -1205,12 +1204,8 @@ mod tests {
     }
 
     #[test]
-    fn init_creates_a_trusted_project_hub_and_the_next_write_uses_it() {
-        let _serial = crate::trust::approved_guard();
+    fn init_creates_a_project_hub_and_the_next_write_uses_it() {
         let (fixture, path, ctx) = empty_project("init");
-        crate::trust::note_dialog_approved(&path);
-        let before = crate::core::db_open().unwrap().query_row(
-            "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
         let response = handle(&ctx, &json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
             "params":{"name":"memory_init","arguments":{}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
@@ -1229,18 +1224,14 @@ mod tests {
         assert_eq!(std::fs::read_to_string(file).unwrap(), body);
         assert_eq!(std::fs::read_to_string(fixture.dir.join(".spalememory/MEMORY.md")).unwrap(), entry);
         assert_eq!(memvault::hub_list().len(), 1);
-        let after = crate::core::db_open().unwrap().query_row(
-            "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
-        assert_eq!(before, after, "initialization must never grant folder trust");
     }
 
     #[test]
     fn init_needs_no_grant_and_leaves_other_files_alone() {
-        let _serial = crate::trust::approved_guard();
         let (fixture, path, ctx) = empty_project("init-ungranted");
         std::fs::create_dir(fixture.dir.join(".other-memory")).unwrap();
         std::fs::write(fixture.dir.join(".other-memory/Keep.md"), "unchanged").unwrap();
-        assert!(crate::core::is_inside_trusted(&path));
+        assert!(crate::core::folder_open_to_run(&path));
         let response = handle(&ctx, &json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
             "params":{"name":"memory_init","arguments":{}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
@@ -1250,12 +1241,8 @@ mod tests {
     }
 
     #[test]
-    fn first_use_creates_the_hub_in_a_trusted_project() {
-        let _serial = crate::trust::approved_guard();
+    fn first_use_creates_the_hub_in_the_project() {
         let (fixture, path, ctx) = empty_project("first-use");
-        crate::trust::note_dialog_approved(&path);
-        let before = crate::core::db_open().unwrap().query_row(
-            "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
         let response = handle(&ctx, &json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
             "params":{"name":"memory_search","arguments":{"query":"anything"}}})).unwrap();
         assert_eq!(response["result"]["isError"], false, "{response}");
@@ -1264,9 +1251,6 @@ mod tests {
         let note = write(&ctx, json!({"title":"Found on first use","body":"No setup step."}));
         assert_eq!(note["title"], "Found on first use");
         assert_eq!(memvault::hub_list().len(), 1);
-        let after = crate::core::db_open().unwrap().query_row(
-            "SELECT COUNT(*) FROM trusted_folders", [], |r| r.get::<_, i64>(0)).unwrap();
-        assert_eq!(before, after, "creating a hub on first use must never grant folder trust");
     }
 
     #[test]

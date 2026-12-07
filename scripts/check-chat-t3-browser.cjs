@@ -48,7 +48,6 @@ f.items={other:[item('o1','user','Hello there')],main:[
 ]};
 f.emit=e=>{for(const cb of [...f.listeners])cb(e);};
 window.spalestudio={
- trustLoadFolders:async()=>[{path:'D:/fixture',level:'trusted',indicators:[],trustedAt:1}],
  fsListNames:async()=>['package.json'],
  fsSearch:async(root,query)=>{f.searches.push({root,query});return query.startsWith('wid')?[{name:'widget.ts',path:'D:/fixture/project/src/widget.ts',isDirectory:false},{name:'widgets',path:'D:/fixture/project/src/widgets',isDirectory:true}]:[];},
  usageLimits:async({cli})=>({status:'ok',plan:'Pro',checkedAt:Date.now(),windows:[{id:'week',kind:'weekly',label:'Weekly',usedPercent:100,windowMinutes:10080,resetsAt:Date.now()+3600000}]}),

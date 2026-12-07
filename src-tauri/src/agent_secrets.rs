@@ -665,14 +665,14 @@ fn current(id: &str, archive: &str) -> bool {
 }
 
 fn project_open(project: &str) -> bool {
-    crate::core::is_inside_trusted(project) || crate::trust::is_dialog_approved(project)
+    crate::core::folder_open_to_run(project)
 }
 
 pub fn bus(path: &str, payload: &Value, caller: &Caller, heard: &dyn Fn() -> bool) -> Reply {
     let now = crate::core::now_ms();
     let root = delivery_root();
     let trusted = matches!(path, "/secret/request" | "/secret/file") && project_open(&caller.project);
-    let project = if crate::trust::is_drive_root_or_home(&caller.project) { "" } else { &caller.project };
+    let project = if crate::core::is_drive_root_or_home(&caller.project) { "" } else { &caller.project };
     let place_ok = root.as_ref().is_some_and(|r| safe_place(r, project, &synced_folders()));
     let mut vault = vault();
     let swept = vault.sweep(now, &current);

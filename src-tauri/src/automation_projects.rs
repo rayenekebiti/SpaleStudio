@@ -204,14 +204,14 @@ fn snapshot_at(path:&Path)->Result<Value,String>{
     let bytes=read_bounded(&mut std::fs::File::open(path).map_err(|_|"Project is busy or unavailable.")?)?;let v=document(&bytes)?;
     Ok(json!({"path":path.to_string_lossy(),"projectId":v["metadata"]["id"],"name":v["metadata"]["name"],"sha256":digest(&bytes)}))
 }
-pub fn snapshot(path:&str)->Result<Value,String>{if !crate::core::is_inside_trusted(path){return Err("Project is outside trusted folders.".into());}snapshot_at(Path::new(path))}
+pub fn snapshot(path:&str)->Result<Value,String>{if !crate::core::folder_open_to_run(path){return Err(crate::core::DATA_FOLDER_REFUSAL.into());}snapshot_at(Path::new(path))}
 
 fn lock_parents(path:&Path)->Result<Vec<std::fs::File>,String>{
     if !no_links(path){return Err("Linked or missing project folders are not supported.".into());}
     crate::automation_browser::lock_directory(path)
 }
 pub fn save_as(source:&str,target:&str,expected:&str)->Result<Value,String>{
-    if !crate::core::is_inside_trusted(source)||!crate::core::is_inside_trusted(target){return Err("Both project files must stay in trusted folders.".into());}
+    if !crate::core::folder_open_to_run(source)||!crate::core::folder_open_to_run(target){return Err("Neither project file may be in SpaleStudio's own data folder.".into());}
     let current=crate::project::current().ok_or("Open this project first.")?;
     let result=save_as_at(Path::new(source),Path::new(target),expected,&current)?;
     crate::project::add_recent(result["name"].as_str().unwrap_or(""),target,&current);Ok(result)
@@ -239,7 +239,7 @@ fn save_as_at(source:&Path,target:&Path,expected:&str,project_id:&str)->Result<V
 }
 
 pub fn rename(path:&str,name:&str,expected:&str)->Result<Value,String>{
-    if !crate::core::is_inside_trusted(path){return Err("Project is outside trusted folders.".into());}
+    if !crate::core::folder_open_to_run(path){return Err(crate::core::DATA_FOLDER_REFUSAL.into());}
     let current=crate::project::current().ok_or("Open this project first.")?;
     let result=rename_at(Path::new(path),name,expected,&current)?;
     let next=result["path"].as_str().ok_or("Project rename returned no path.")?;

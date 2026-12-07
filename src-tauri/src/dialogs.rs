@@ -437,32 +437,6 @@ pub fn input_body(title: &str, message: &str, default_value: &str) -> String {
     )
 }
 
-pub fn trust_body(path: &str, level: &str) -> String {
-    let runs = level != "read-only";
-    format!(
-        "<h3>{}</h3><div class=\"path\">{}</div><p>{}</p>\
-         <p>{}</p>\
-         <div class=\"decide\">\
-         <button class=\"no\" id=\"btnCancel\">{}</button>\
-         <button class=\"yes\" id=\"btnOk\">{}</button></div>{}",
-        if runs {
-            crate::i18n::text("Let SpaleStudio work in this folder?")
-        } else {
-            crate::i18n::text("Open this folder read-only?")
-        },
-        escape_html(path),
-        if runs {
-            crate::i18n::text("Terminals, agents, tasks and build scripts will be able to <b>read, change and run</b> what is in here, as you.")
-        } else {
-            crate::i18n::text("Files here can be <b>read and edited</b>. Nothing in this folder will be allowed to run.")
-        },
-        crate::i18n::text("Only say yes to a folder you opened yourself and whose contents you know."),
-        crate::i18n::text("Cancel"),
-        if runs { crate::i18n::text("Allow this folder") } else { crate::i18n::text("Open read-only") },
-        answer_script("cancel"),
-    )
-}
-
 pub fn admin_consent_body(agent: &str, computer: &str) -> String {
     format!(
         "<h3>{heading}</h3>\
@@ -544,7 +518,7 @@ mod tests {
         assert!(!dialog_document(&Url::parse("http://localhost:5180/dialog.html").unwrap(), false));
     }
 
-    use super::{answer_script, bind_nonce, bootstrap_script, close_body, input_body, trust_body};
+    use super::{answer_script, bind_nonce, bootstrap_script, close_body, input_body};
     use super::{DIALOG_ANSWER_RAW, DIALOG_BOOTSTRAP_RAW, DIALOG_CLOSE_RAW};
 
     #[test]
@@ -559,7 +533,6 @@ mod tests {
     fn every_emitting_body_carries_the_nonce_placeholder() {
         assert!(answer_script("cancel").contains("%NONCE%"));
         assert!(input_body("T", "M", "V").contains("%NONCE%"));
-        assert!(trust_body("C:/x", "read-only").contains("%NONCE%"));
         assert!(close_body(true).contains("%NONCE%"));
         assert!(close_body(false).contains("%NONCE%"));
     }

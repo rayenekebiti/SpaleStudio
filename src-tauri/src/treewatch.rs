@@ -43,8 +43,8 @@ fn norm(p: &Path) -> String {
 }
 
 pub fn watch_tree(root: &str, emit: impl Fn(&str, Value) + Send + 'static) -> Result<Value, String> {
-    if !crate::core::is_inside_trusted(root) {
-        return Err(format!("That folder is not one you have trusted: {root}"));
+    if !crate::core::folder_open_to_run(root) {
+        return Err(format!("{root} is in SpaleStudio's own data folder, where its keys and secrets are kept."));
     }
     if !Path::new(root).is_dir() {
         return Err(format!("Not a folder: {root}"));

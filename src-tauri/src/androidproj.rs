@@ -345,8 +345,8 @@ pub fn delete_build_output(path: &str) -> Value {
     if !normalized.contains("/build/outputs/") {
         return json!({ "success": false, "error": "That is not inside a build folder." });
     }
-    if !crate::core::is_inside_trusted(path) {
-        return json!({ "success": false, "error": "That folder is not one you have trusted." });
+    if !crate::core::folder_open_to_run(path) {
+        return json!({ "success": false, "error": crate::core::DATA_FOLDER_REFUSAL });
     }
     match std::fs::remove_file(p) {
         Ok(()) => json!({ "success": true }),
@@ -356,8 +356,8 @@ pub fn delete_build_output(path: &str) -> Value {
 
 pub fn copy_configured_build_output(from:&str,directory:&str,template:Option<&str>,config:&Value)->Value {
     let source=Path::new(from);let parent=Path::new(directory);
-    if !crate::core::is_inside_trusted(from)||(!crate::core::is_inside_trusted(directory)&&!crate::trust::is_dialog_approved(directory))||!parent.is_dir(){return json!({"success":false,"error":"Choose an existing approved output folder and trusted build artifact."});}
-    let result=(||->Result<Value,String>{let name=crate::automation_artifacts::output_name(source,template,config,&crate::core::now_iso(),crate::core::now_ms()/1000)?;crate::automation_artifacts::copy_checked(source,&parent.join(name),None,||{if !crate::core::is_inside_trusted(from)||(!crate::core::is_inside_trusted(directory)&&!crate::trust::is_dialog_approved(directory)){return Err("Output folder permission changed; nothing copied.".into());}Ok(())})})();
+    if !crate::core::folder_open_to_run(from)||!crate::core::folder_open_to_run(directory)||!parent.is_dir(){return json!({"success":false,"error":"Choose an existing output folder outside SpaleStudio's own data folder."});}
+    let result=(||->Result<Value,String>{let name=crate::automation_artifacts::output_name(source,template,config,&crate::core::now_iso(),crate::core::now_ms()/1000)?;crate::automation_artifacts::copy_checked(source,&parent.join(name),None,||{if !crate::core::folder_open_to_run(from)||!crate::core::folder_open_to_run(directory){return Err("Output folder permission changed; nothing copied.".into());}Ok(())})})();
     result.unwrap_or_else(|error|json!({"success":false,"error":error}))
 }
 
@@ -369,8 +369,8 @@ pub fn copy_build_output(from: &str, to: &str) -> Value {
     if !Path::new(from).is_file() {
         return json!({ "success": false, "error": "That file is not there." });
     }
-    if !crate::core::is_inside_trusted(to) && !crate::trust::is_dialog_approved(to) {
-        return json!({ "success": false, "error": "That folder is not one you have trusted." });
+    if !crate::core::folder_open_to_run(to) {
+        return json!({ "success": false, "error": crate::core::DATA_FOLDER_REFUSAL });
     }
     if let Some(parent) = Path::new(to).parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -568,7 +568,7 @@ pub fn read_layout_xml(path: &str) -> Value {
     if !normalized.contains("/res/layout") {
         return Value::Null;
     }
-    if !crate::core::is_inside_trusted(path) {
+    if !crate::core::folder_open_to_run(path) {
         return Value::Null;
     }
     match std::fs::read_to_string(p) {
@@ -854,10 +854,10 @@ pub fn fix_gradle_cache(root: &str) -> Value {
     if !Path::new(root).is_dir() {
         return json!({ "success": false, "cleaned": cleaned, "error": "That project is not there." });
     }
-    if !crate::core::is_inside_trusted(root) {
+    if !crate::core::folder_open_to_run(root) {
         return json!({
             "success": false, "cleaned": cleaned,
-            "error": "That folder is not one you have trusted.",
+            "error": crate::core::DATA_FOLDER_REFUSAL,
         });
     }
     let mut cleaned = cleaned;

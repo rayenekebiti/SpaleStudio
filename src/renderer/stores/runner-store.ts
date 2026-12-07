@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import type { ToolchainInfo, LaunchConfig, RunTask, Problem, ProblemSeverity, TerminalSession } from '../../shared/types';
 import { useTerminalStore } from './terminal-store';
-import { useTrustStore } from './trust-store';
 import { useEditorDiagnosticsStore } from './editor-diagnostics-store';
 import { useEditorTerminalStore } from './editor-terminal-store';
 import { useFileExplorerStore } from './file-explorer-store';
@@ -204,10 +203,6 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
   },
 
   runActiveFile: async (filePath, cwd) => {
-    if (useTrustStore.getState().isReadOnly(cwd)) {
-      console.warn('[Runner] Blocked run: folder is read-only');
-      return;
-    }
     if (!(await saveAllBeforeRun())) return;
     const resolved = await window.spalestudio.runnerResolveRun(filePath, cwd);
     if (!resolved) return;
@@ -219,10 +214,6 @@ export const useRunnerStore = create<RunnerStore>((set, get) => ({
   },
 
   buildActiveFile: async (filePath, cwd) => {
-    if (useTrustStore.getState().isReadOnly(cwd)) {
-      console.warn('[Runner] Blocked build: folder is read-only');
-      return;
-    }
     if (!(await saveAllBeforeRun())) return;
     const resolved = await window.spalestudio.runnerResolveBuild(filePath, cwd);
     if (!resolved) return;

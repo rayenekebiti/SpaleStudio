@@ -138,24 +138,22 @@ fn key_scope(path: &Path, root: &str) -> Result<()> {
 }
 fn scope(input: &Value, root: &str) -> Result<()> {
     crate::automation_teleport::provider_execution_scope(root, root)
-        .map_err(|_| "APK signing requires full saved execution trust for the approved project")?;
+        .map_err(|_| "APK signing needs the approved project folder to exist outside SpaleStudio's own data folder")?;
     crate::automation::check_path(field(input, "path")?, root)?;
     crate::automation::check_path(field(input, "destination")?, root)?;
     let parent = Path::new(field(input, "destination")?)
         .parent()
         .ok_or("APK destination parent missing")?;
-    crate::automation_teleport::provider_execution_scope(&parent.to_string_lossy(),root).map_err(|_|"APK output requires full saved trust for its exact parent; nested read-only folders cannot receive signed artifacts")?;
-    staging_trusted(root, &crate::trust::load_folders())?;
+    crate::automation_teleport::provider_execution_scope(&parent.to_string_lossy(),root).map_err(|_|"APK output needs an existing destination folder outside SpaleStudio's own data folder")?;
+    staging_open(root)?;
     key_scope(Path::new(field(input, "keystorePath")?), root)?;
     Ok(())
 }
-fn staging_trusted(root: &str, rows: &Value) -> Result<()> {
+// The staging folder is checked on its own: a linked .spale folder could lead into SpaleStudio's data folder.
+fn staging_open(root: &str) -> Result<()> {
     let path = Path::new(root).join(".spale/apk-signing");
-    if !crate::automation_teleport::execution_trusted(&path.to_string_lossy(), rows) {
-        return Err(
-            "The fixed project APK signing recovery folder has read-only or missing saved trust"
-                .into(),
-        );
+    if !crate::core::folder_open_to_run(&path.to_string_lossy()) {
+        return Err("The project's APK signing recovery folder leads into SpaleStudio's own data folder".into());
     }
     Ok(())
 }
@@ -1138,20 +1136,11 @@ mod tests {
         );
     }
     #[test]
-    fn automation_android_signing_saved_read_only_limits_nothing_and_publication_denial_preserves_files() {
+    fn automation_android_signing_staging_stays_out_of_the_data_folder_and_publication_denial_preserves_files() {
         let f = Fixture::new();
-        let rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join("out"),"level":"read-only"}]);
-        assert!(crate::automation_teleport::execution_trusted(
-            &f.root.to_string_lossy(),
-            &rows
-        ));
-        assert!(crate::automation_teleport::execution_trusted(
-            &f.root.join("out").to_string_lossy(),
-            &rows
-        ));
-        assert!(staging_trusted(&f.root.to_string_lossy(), &rows).is_ok());
-        let staging_rows = json!([{"path":f.root,"level":"trusted"},{"path":f.root.join(".spale"),"level":"read-only"}]);
-        assert!(staging_trusted(&f.root.to_string_lossy(), &staging_rows).is_ok());
+        assert!(crate::core::folder_open_to_run(&f.root.join("out").to_string_lossy()));
+        assert!(staging_open(&f.root.to_string_lossy()).is_ok());
+        assert!(staging_open(&crate::core::user_data_path().to_string_lossy()).is_err());
         let source = f.root.join("verified.bin");
         fs::write(&source, b"verified fixture").unwrap();
         let mut file = open(&source, false, false, false, false).unwrap();

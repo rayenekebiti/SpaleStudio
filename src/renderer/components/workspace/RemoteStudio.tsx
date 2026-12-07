@@ -381,7 +381,7 @@ const NewThing: React.FC<{ what: 'swarm' | 'chat'; computer: string; call: Call;
         <label><span>Folder there</span>
           {options.folders.length
             ? <select value={folder} onChange={(e) => setFolder(e.target.value)}>{options.folders.map((f) => <option key={f} value={f}>{f}</option>)}</select>
-            : <em>{computer} trusts no folder yet. Trust one there first (open it in SpaleStudio).</em>}
+            : <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={`A folder path on ${computer}`} />}
         </label>
         {what !== 'swarm' && (
           <label><span>Agent</span>

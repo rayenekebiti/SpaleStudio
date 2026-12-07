@@ -161,7 +161,7 @@ pub fn gate(from: &str, archive: &str, payload: &Value) -> Result<Option<Value>,
     let action = payload["action"].as_str().unwrap_or("");
     let key = format!("workspace.{action}");
     let mut guard = state().lock().unwrap();
-    let policy = if action == "trust" { "ask".into() } else { current(&guard,&key) };
+    let policy = current(&guard,&key);
     if policy == "allow" { return Ok(None); }
     if policy == "deny" { return Err("Blocked by Operator settings. Request a permission change; never edit the permission file."); }
     let target = match action {
@@ -171,7 +171,7 @@ pub fn gate(from: &str, archive: &str, payload: &Value) -> Result<Option<Value>,
         _ => payload["url"].as_str().or(payload["path"].as_str()).unwrap_or("").to_string(),
     };
     let mut next = guard.clone();
-    let out = enqueue(&mut next,from,archive,if action=="trust" {"storage"} else {"action"},&key,"once",&target,payload.clone())?;
+    let out = enqueue(&mut next,from,archive,"action",&key,"once",&target,payload.clone())?;
     persist(&next)?;
     *guard = next;
     Ok(Some(out))
@@ -232,7 +232,7 @@ fn decide_in(guard: &mut State, id: &str, allow: bool, owns: &dyn Fn(&str,&str)-
         }
         if let Err(e) = apply(&mut next,key,r["value"].as_str().unwrap_or("")) { return json!({"ok":false,"error":e}); }
     }
-    if allow && r["kind"] == "storage" && !crate::core::is_inside_trusted(r["target"].as_str().unwrap_or("")) {
+    if allow && r["kind"] == "storage" && !crate::core::folder_open_to_run(r["target"].as_str().unwrap_or("")) {
         return json!({"ok":false,"error":"Folder access has not been approved."});
     }
     next.requests[index]["status"] = json!(if allow {"approved"} else {"denied"});
@@ -261,8 +261,6 @@ mod tests {
         for key in ["account.session", "account.password", "billing.plan", "billing.refund", "stripe.secret", "api.key", "auth.token", "server.source", "settings.read"] {
             for value in ["allow","true","read","export"] { assert!(!valid(key,value),"{key}"); }
         }
-        assert!(valid("workspace.trust","ask"));
-        assert!(!valid("workspace.trust","allow"));
     }
     #[test] fn blocked_action_cannot_use_an_older_pending_approval() {
         let mut s=State::default();

@@ -98,7 +98,6 @@ import { useRunnerStore } from './stores/runner-store';
 import { useMediaStore, restoreMediaWorkspaceState } from './stores/media-store';
 import { useFloatingStore, dockProjectFloatingPanels, restoreProjectFloatingPanels, snapshotProjectFloatingPanels, type ProjectFloatingPanel } from './stores/floating-store';
 import { useGitStore } from './stores/git-store';
-import { useTrustStore } from './stores/trust-store';
 import { useAgentsStore } from './stores/agents-store';
 import { useNotesStore } from './stores/notes-store';
 import { useStudyStore } from './stores/study-store';
@@ -439,7 +438,6 @@ const MainApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void useTrustStore.getState().loadTrustedFolders();
     void useNotesStore.getState().loadAll();
     void useStudyStore.getState().loadAll();
     void useEnhancedWorkspaceStore.getState().loadWorkspaceList();
@@ -1260,11 +1258,6 @@ const MainApp: React.FC = () => {
       useFileExplorerStore.getState().setRootPath(r.path);
       useGitStore.getState().setRepoPath(r.path);
       say('info', `An agent opened ${r.path}.`);
-      return;
-    }
-
-    if (r.action === 'trust') {
-      void window.spalestudio.trustSaveFolder?.(r.path, 'trusted', []);
     }
   }), []);
 
@@ -1288,35 +1281,6 @@ const MainApp: React.FC = () => {
       prevRootRef.current = fileExplorerRootPath;
       useRunnerStore.getState().loadProjectConfigs(fileExplorerRootPath);
       useGitStore.getState().setRepoPath(fileExplorerRootPath);
-
-      const doTrustCheck = async () => {
-        const trustStore = useTrustStore.getState();
-        if (!trustStore.isLoaded) {
-          await trustStore.loadTrustedFolders();
-        }
-        const currentTrust = useTrustStore.getState().getTrustLevel(fileExplorerRootPath);
-        if (currentTrust === 'unknown') {
-          let entryNames: string[] = [];
-          let listingRefused = false;
-          try {
-            entryNames = window.spalestudio.fsListNames
-              ? await window.spalestudio.fsListNames(fileExplorerRootPath)
-              : (await window.spalestudio.fsReadDirectory(fileExplorerRootPath)).map((e: any) => e.name);
-          } catch {
-            listingRefused = true;
-          }
-          // Trust is granted without asking, and only when the folder could not be listed
-          // without it; anything that runs in a folder trusts it at that moment.
-          if (!listingRefused) return;
-          const indicators = useTrustStore.getState().checkFolderIndicators(entryNames);
-          useTrustStore.getState().requestTrustPrompt(
-            fileExplorerRootPath,
-            indicators,
-            () => { void useFileExplorerStore.getState().setRootPath(fileExplorerRootPath); },
-          );
-        }
-      };
-      doTrustCheck();
     }
   }, [fileExplorerRootPath]);
 
@@ -1900,15 +1864,6 @@ const MainApp: React.FC = () => {
       { id: 'git-fetch', label: 'Fetch', category: 'Git', action: () => useGitStore.getState().doFetch() },
       { id: 'git-stash', label: 'Stash Changes', category: 'Git', action: () => useGitStore.getState().doStash() },
       { id: 'git-stash-pop', label: 'Pop Stash', category: 'Git', action: () => useGitStore.getState().doStashPop() },
-      { id: 'trust-folder', label: 'Trust Current Folder', category: 'Security', action: () => {
-        const rootPath = useFileExplorerStore.getState().rootPath;
-        if (rootPath) useTrustStore.getState().trustFolder(rootPath, []);
-      }},
-      { id: 'untrust-folder', label: 'Set Read-Only Mode', category: 'Security', action: () => {
-        const rootPath = useFileExplorerStore.getState().rootPath;
-        if (rootPath) useTrustStore.getState().setReadOnly(rootPath, []);
-      }},
-      { id: 'manage-trusted', label: 'Manage Trusted Folders', category: 'Security', action: () => useSettingsStore.getState().openSettings('security') },
       { id: 'open-notes', label: 'Open Notes', category: 'Notes', action: () => useDockStore.getState().toggleNotesBrowser() },
       { id: 'new-note', label: 'New Note', category: 'Notes', action: async () => {
         const note = await useNotesStore.getState().createNote({ title: 'Untitled Note' });

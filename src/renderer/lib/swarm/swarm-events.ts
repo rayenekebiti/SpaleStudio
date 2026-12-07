@@ -9,7 +9,7 @@ export type SwarmEvent =
   | { type: 'suppressed'; workspaceId: string; agentId: string; label: string; what: 'wake' | 'respawn' }
   | { type: 'preparing'; workspaceId: string; step: SwarmPrepareStep; state: 'start' | 'done' | 'failed'; agentId?: string; label?: string; detail?: string };
 
-export type SwarmPrepareStep = 'folder' | 'trust' | 'memory' | 'spawn';
+export type SwarmPrepareStep = 'folder' | 'memory' | 'spawn';
 
 type Listener = (e: SwarmEvent) => void;
 

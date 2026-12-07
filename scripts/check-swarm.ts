@@ -912,14 +912,10 @@ try {
     workingFolderLaunchError('D:\\nope', { home, probe: 'missing' }) === 'Folder not found: D:\\nope');
   check('launch lets a real project through', workingFolderLaunchError('D:\\SpaleStudio', { home, probe: 'folder' }) === null);
 
-  const trustStore = readFileSync(join(__dirname, '..', 'src', 'renderer', 'stores', 'trust-store.ts'), 'utf8');
-  check('the trust toast and the builder say the rule in the same words',
-    trustStore.includes('UNSAFE_ROOT_MESSAGE') && !trustStore.includes('it cannot be trusted for running things'));
-
   const wizard = readFileSync(join(__dirname, '..', 'src', 'renderer', 'components', 'swarm', 'SwarmWizard.tsx'), 'utf8');
   check('the working folder is probed through the ungated picker door',
     wizard.includes('probeFolder(') && !/fsx\.isDirectory\(/.test(wizard));
-  check('the completions are read through it too, not through the trust gate',
+  check('the completions are read through it too, not through the listing gate',
     wizard.includes('listFoldersIn(') && !/fsx\.listDir\(/.test(wizard));
   check('a keystroke retires the answer already in flight',
     /const req = \+\+reqRef\.current;/.test(wizard) && (wizard.match(/req !== reqRef\.current/g) ?? []).length >= 2);

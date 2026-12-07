@@ -44,7 +44,7 @@ function fixture(options = {}) {
     resolveTerminalCwd:async requested=>requested, LEGACY_NAME:/^Terminal \d+$/,pickTerminalName:()=> 'Changed Pool Name',
     terminalCreateAsking:async payload=>{calls.create.push(payload);if(options.refuseHistory)throw Error('Terminal history changed while reopening');return {id:'session',pid:42,shell:payload.shell,cwd:payload.cwd,name:payload.name,historyKey:payload.historyKey,archiveId:'archive',isActive:true};},
     beginTerminalIO(){},useTerminalStore:{getState:()=>({sessions:[],addSession(){},removeSession:id=>calls.cancel.push({session:id})})},
-    captureMemory:()=>calls.memory++,isTrustRefusal:()=>false,
+    captureMemory:()=>calls.memory++,
     startWithResourceAdmission:async()=>{},pidOnceStarted:async()=>42,
     waitForPromptReady:async()=>{},watchdog:()=>{calls.watchdog++;return ()=>{};},verifyLaunch:async()=>({kind:'verified',via:'process'}),withMemoryHint:value=>value,
     writeTerminal:(...args)=>calls.raw.push(args),swarmDebug(){},EOL:'\r',

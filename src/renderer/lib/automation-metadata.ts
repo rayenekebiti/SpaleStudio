@@ -15,7 +15,6 @@ function placementMetadata(value:unknown){
 export async function executeMetadata({job,active,call}:AutomationContext):Promise<unknown>{
   await active();const a=job.input;
   switch(job.operation){
-    case 'trusted_folders_metadata':return call('automationMetadataTrust',a.offset,a.limit);
     case 'provider_key_presence':return call('automationMetadataProviderKeys');
     case 'mcp_servers_metadata':return call('automationMetadataMcp');
     case 'skills_placement':{const value=await call('skillsPlacement');await active();return placementMetadata(value);}

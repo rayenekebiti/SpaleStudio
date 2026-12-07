@@ -47,7 +47,7 @@ import { hasConversationDrag, takeConversationDrag, SummaryDropRequest } from '.
 import { registerTerminalTransfer } from '../../lib/automation-terminal-transfer-controller';
 import {registerTerminalInsertOwner,retainHeldTerminalInput,retainedInsertText,terminalInsertHeld} from '../../lib/automation-terminal-insert-owner';
 import { dragHasPaths, countDraggedFiles, readDroppedPathsAsync, formatPathsForTerminal } from '../../lib/dropped-paths';
-import { renameSession, cdSession, restartSessionIn } from '../../lib/session-actions';
+import { renameSession, cdSession, restartSessionIn, switchSessionCli } from '../../lib/session-actions';
 import { setAgentMode, supportsAgentMode } from '../../lib/agent-mode';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useThemeStore } from '../../stores/theme-store';
@@ -1833,6 +1833,29 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     }
   }, [liveSession.cwd, liveSession.name, liveSession.type, session.id, flashStatus]);
 
+  const switchCli = useCallback(async (cli: string) => {
+    const remote = !!liveSession.ssh?.computer && !!useSshLaunchStore.getState().cliBySession[session.id];
+    const from = getAgentCli((remote ? useSshLaunchStore.getState().cliBySession[session.id] : liveSession.cliId) ?? undefined)?.name ?? 'The agent';
+    const to = getAgentCli(cli)?.name ?? cli;
+    const ok = await window.spalestudio.showConfirmDialog(
+      `Switch to ${to}`,
+      remote ? `${from} stops in ${liveSession.name} on the other computer and this conversation ends. ${to} starts there in the same tile.`
+        : `${from} stops in ${liveSession.name} and this conversation ends. ${to} starts in the same tile and folder.`,
+      `Switch to ${to}`,
+    );
+    if (!ok) return;
+    flashStatus(`Starting ${to}…`, true);
+    try {
+      if (remote) {
+        const { switchRemoteAgent } = await import('../../lib/ssh-open');
+        await switchRemoteAgent(session.id, cli);
+      } else await switchSessionCli(session.id, cli);
+      flashStatus(`${to} is starting here`);
+    } catch (err) {
+      flashStatus(`Could not start ${to}: ${(err as Error).message}`);
+    }
+  }, [liveSession.cliId, liveSession.name, liveSession.ssh?.computer, session.id, flashStatus]);
+
   const capturedSelectionRef = useRef<string>('');
   const menuClipboardRef = useRef<Promise<ClipboardSnapshot | null | undefined>>(Promise.resolve(undefined));
 
@@ -2285,7 +2308,8 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         {guiMounted && <div className={`terminal-gui-layer${guiLeaving ? ' is-leaving' : ''}`} hidden={!guiShown}>
           <React.Suspense fallback={null}>
             <TileChat key={session.id} session={liveSession} visible={panelVisible && guiShown} asking={asking}
-              onSend={sendChat} onInterrupt={interruptChat} onShowTerminal={() => setChatView(false)} />
+              onSend={sendChat} onInterrupt={interruptChat} onShowTerminal={() => setChatView(false)}
+              onSwitchCli={isFloating || swarmAgentForSession(session.id)?.agent || (liveSession.type !== 'agent' && !(remoteCli && liveSession.ssh?.computer)) ? undefined : (cli: string) => { void switchCli(cli); }} />
           </React.Suspense>
         </div>}
         {embedded && !deck && chatAvailable && panelVisible && <AgentViewSwitch chat={guiMode} onChange={setChatView} floating />}

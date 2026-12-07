@@ -764,11 +764,11 @@ fn serve(
             let Some(archive) = crate::agentbus::generation_for_stamp(&agent) else { continue; };
             let Some(fields) = event.as_object_mut() else { continue; };
             fields.insert("spale_archive_id".into(), json!(archive));
-            if !observation_paths_allowed(&event, crate::core::is_inside_trusted) {
+            if !observation_paths_allowed(&event, crate::core::folder_open_to_run) {
                 continue;
             }
             let cwd = event.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
-            if !agent.is_empty() && !cwd.is_empty() && crate::core::is_inside_trusted(cwd) {
+            if !agent.is_empty() && !cwd.is_empty() && crate::core::folder_open_to_run(cwd) {
                 let moved = {
                     let mut last = last_cwd().lock().unwrap();
                     let changed = last.get(&agent).map(String::as_str) != Some(cwd);

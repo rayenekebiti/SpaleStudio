@@ -3,6 +3,8 @@ import { useDockStore } from '../stores/dock-store';
 import { createAgentSession, createTerminalSession } from './create-terminal-session';
 import { cdCommandFor } from './shell-paths';
 import { writeTerminal } from './terminal-input';
+import { spacePermissionFor, spacePermissionLaunch, type SpacePermission } from './agent-launch-options';
+import { useCliCapsStore } from '../stores/cli-caps-store';
 
 export function renameSession(id: string, rawName: string): boolean {
   const name = rawName.trim();
@@ -22,7 +24,7 @@ export function cdSession(id: string, dir: string): boolean {
   return true;
 }
 
-export async function restartSessionIn(id: string, dir: string, cli?: string): Promise<string> {
+export async function restartSessionIn(id: string, dir: string, cli?: string, launch?: { args: string[]; env: Record<string, string>; permission?: 'edits' | 'auto' }): Promise<string> {
   const store = useTerminalStore.getState();
   const old = store.sessions.find((s) => s.id === id);
   if (!old) throw new Error('That terminal is gone');
@@ -34,6 +36,8 @@ export async function restartSessionIn(id: string, dir: string, cli?: string): P
       cwd: dir,
       name: old.name,
       cli: cli ?? old.cliId,
+      ...(launch?.args.length ? { launchArgs: launch.args } : {}),
+      ...(launch && Object.keys(launch.env).length ? { env: launch.env } : {}),
       agentAvatar: old.agentAvatar,
       agentId: old.agentId,
     })
@@ -51,14 +55,25 @@ export async function restartSessionIn(id: string, dir: string, cli?: string): P
   }
 
   if (old.autoAccept) useTerminalStore.getState().toggleAutoAccept(created.id);
+  if (launch?.permission) useTerminalStore.setState((state) => ({ sessions: state.sessions.map((x) => (x.id === created.id ? { ...x, permission: launch.permission } : x)) }));
   useTerminalStore.getState().setActive(created.id);
   return created.id;
 }
 
-/** Keeps the tile (its place, name and folder) and starts another agent CLI in it. */
-export async function switchSessionCli(id: string, cli: string): Promise<string> {
+/**
+ * Keeps the tile (its place, name and folder) and starts another agent CLI in it, with `launchArgs` (e.g. its model)
+ * and the same approval mode the tile had, as far as that CLI has it.
+ */
+export async function switchSessionCli(id: string, cli: string, launchArgs: string[] = []): Promise<string> {
   const old = useTerminalStore.getState().sessions.find((s) => s.id === id);
   if (!old) throw new Error('That terminal is gone');
   if (old.type !== 'agent') throw new Error('Only an agent tile can switch its CLI');
-  return restartSessionIn(id, old.cwd, cli);
+  const wanted: SpacePermission = old.autoAccept ? 'skip' : old.permission ?? 'ask';
+  const level = spacePermissionFor(cli, wanted, useCliCapsStore.getState().caps[cli]?.permissionModes);
+  const flags = spacePermissionLaunch(cli, level);
+  return restartSessionIn(id, old.cwd, cli, {
+    args: [...(flags?.args ?? []), ...launchArgs],
+    env: flags?.env ?? {},
+    ...(level === 'edits' || level === 'auto' ? { permission: level } : {}),
+  });
 }

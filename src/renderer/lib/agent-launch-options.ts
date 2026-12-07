@@ -26,6 +26,11 @@ function choiceArgs(value: string | undefined, cap: CliOptionCapability | null |
   return cap.separator === '=' ? [`${cap.flag}=${payload}`] : [cap.flag, payload];
 }
 
+/** The arguments that start `cliId` on `model`, or none when its CLI takes no model this way. */
+export function modelLaunchArgs(model: string, caps?: AgentCliCapabilities | null): string[] {
+  return choiceArgs(model, caps?.model);
+}
+
 export function agentLaunchOptions(cliId: string, choices: AgentLaunchChoices, caps?: AgentCliCapabilities | null): AgentLaunchOptions {
   const cli = getAgentCli(cliId);
   const args: string[] = [];

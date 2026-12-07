@@ -5265,8 +5265,6 @@
   "SSH server": "SSH 服务器",
   "SSH server off": "SSH 服务器已关闭",
   "SSH sessions": "SSH 会话",
-  "Starts the chosen CLI here, in the same folder.": "在这里启动所选的 CLI，仍在同一个文件夹中。",
-  "Starts the chosen CLI on {0}, in the same tile.": "在 {0} 上启动所选的 CLI，仍在同一个窗格中。",
   "SVG": "SVG",
   "Safe": "安全",
   "Safe OpenCode plugin removal is not supported by this build.": "此版本不支持安全移除 OpenCode 插件。",
@@ -9000,6 +8998,20 @@
   "{0} new commit(s) · {1} file(s)": "{0} 个新提交 · {1} 个文件",
   "nothing committed yet": "尚无提交",
   "Looking on {0}…": "正在 {0} 上查找…",
-  "Looking for other agent CLIs…": "正在查找其他智能体 CLI…"
+  "Looking for other agent CLIs…": "正在查找其他智能体 CLI…",
+  "Loading {0} models…": "正在加载 {0} 的模型…",
+  "{0} gives no model list here.": "{0} 在这里没有提供模型列表。",
+  "{0} cannot be started on a chosen model.": "{0} 无法以选定的模型启动。",
+  "Add shortcuts": "添加快捷方式",
+  "Pick an agent, then its models": "先选智能体，再选它的模型",
+  "Agent CLI": "智能体 CLI",
+  "Filter {0} models": "筛选 {0} 的模型",
+  "{0}, default model": "{0}，默认模型",
+  "Starts the choice on {0}, in this tile.": "在 {0} 上、在此窗格中启动所选项。",
+  "Starts the choice here, in the same folder.": "在此处、同一文件夹中启动所选项。",
+  "Running in this tile": "正在此窗格中运行",
+  "Take {0} off this list": "从列表中移除 {0}",
+  "Remove {0} · {1}": "移除 {0} · {1}",
+  "Add shortcut": "添加快捷方式"
  }
 }

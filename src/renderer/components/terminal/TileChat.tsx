@@ -2,15 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { CircleAlert, MessageSquareText, SquareTerminal, X } from 'lucide-react';
 import type { TerminalSession } from '../../../shared/types';
 import type { ChatPendingSend } from '../../stores/chat-store';
-import { AGENT_CLIS, AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
-import { useInstalledClis } from '../../lib/installed-clis';
-import { sshComputer } from '../../stores/ssh-computers-store';
+import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { terminalArchiveId } from '../../lib/terminal-io';
 import { seedTileConversation, settingPrompt, subscribeTileConversations, tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
 import { modelInUse, tileChatItems, type HistoryMessage } from './tile-chat-items';
 import { TileModelChips, useTileModel } from './tile-model';
 import { ChatTranscript } from '../chat/ChatTranscript';
-import { ChatComposer, ChipSelect } from './chat-composer';
+import { ChatComposer } from './chat-composer';
+import { AgentChip, type AgentChoice } from './agent-menu';
 import { AgentSpeed } from '../chat/AgentSpeed';
 import { AccountChip } from '../chat/AccountChip';
 import { UsageLimitsChip } from '../chat/UsageLimits';
@@ -47,44 +46,8 @@ export interface TileChatProps {
   onSend: (text: string) => Promise<void>;
   onInterrupt: () => void;
   onShowTerminal: () => void;
-  onSwitchCli?: (cli: string) => void;
+  onSwitchCli?: (choice: AgentChoice) => void;
 }
-
-function useRemoteClis(computerId: string | undefined, wanted: boolean): Record<string, boolean> | null {
-  const [found, setFound] = useState<Record<string, boolean> | null>(null);
-  useEffect(() => { setFound(null); }, [computerId]);
-  useEffect(() => {
-    const computer = sshComputer(computerId);
-    if (!computer || !wanted) return undefined;
-    let stop = false;
-    void import('../../lib/ssh-remote').then(({ agentClisOn }) => agentClisOn(computer))
-      .then(ids => { if (!stop) setFound(Object.fromEntries(ids.map(id => [id, true]))); }, () => { if (!stop) setFound({}); });
-    return () => { stop = true; };
-  }, [computerId, wanted]);
-  return found;
-}
-
-const AgentChip: React.FC<{ provider: string; providerName: string; computerId?: string; onSwitch?: (cli: string) => void }> = ({ provider, providerName, computerId, onSwitch }) => {
-  const [asked, setAsked] = useState(false);
-  const local = useInstalledClis(asked && !computerId);
-  const remote = useRemoteClis(computerId, asked);
-  const installed = computerId ? remote : local;
-  const where = computerId ? sshComputer(computerId)?.name : undefined;
-  const rows = useMemo(() => {
-    const listed = AGENT_CLIS.filter(cli => cli.id === provider || installed?.[cli.id])
-      .map(cli => ({ id: cli.id, title: cli.name, detail: cli.id === provider ? 'Running in this tile' : undefined }));
-    const base = listed.length ? listed : [{ id: provider, title: providerName }];
-    return onSwitch && !installed ? [...base, { id: 'looking:other-clis', title: where ? `Looking on ${where}…` : 'Looking for other agent CLIs…', disabled: true }] : base;
-  }, [installed, provider, providerName, onSwitch, where]);
-  const locked = !onSwitch || (!!installed && rows.length < 2);
-  const help = !onSwitch ? 'The agent running in this tile'
-    : installed && rows.length < 2 ? (where ? `${where} has no other agent CLI` : 'No other agent CLI is installed') : 'Switch the agent CLI in this tile';
-  return <span style={{ display: 'contents' }} onPointerDownCapture={() => setAsked(true)} onFocusCapture={() => setAsked(true)}>
-    <ChipSelect label="Agent" value={provider} rows={rows} onSelect={id => { if (id !== provider && !id.startsWith('looking:')) onSwitch?.(id); }} locked={locked}
-      icon={<SquareTerminal size={12} />} panelTitle={where ? `Agents on ${where}` : 'Agent in this tile'}
-      panelDetail={where ? `Starts the chosen CLI on ${where}, in the same tile.` : 'Starts the chosen CLI here, in the same folder.'} help={help} />
-  </span>;
-};
 
 export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, onSend, onInterrupt, onShowTerminal, onSwitchCli }) => {
   const remoteCli = useSshLaunchStore((state) => state.cliBySession[session.id]);
@@ -323,7 +286,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
               disabled={!session.isActive}
               placeholder={session.isActive ? `Message ${who}…` : 'This agent has stopped. Open the terminal to start it again.'}
               ariaLabel={`Message ${who}`}
-              controls={<><AgentChip provider={provider} providerName={providerName} computerId={remoteEntry || remoteCli ? session.ssh?.computer : undefined}
+              controls={<><AgentChip sessionId={session.id} provider={provider} providerName={providerName} computerId={remoteEntry || remoteCli ? session.ssh?.computer : undefined}
                 onSwitch={(remoteEntry || remoteCli) && !session.ssh?.computer ? undefined : onSwitchCli} /><TileModelChips tile={tileModel} providerName={providerName} disabled={!session.isActive} /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
           </div>
         </div>
@@ -367,7 +330,7 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
             disabled={!session.isActive}
             placeholder={session.isActive ? `Message ${session.name || providerName}…` : 'This agent has stopped. Open the terminal to start it again.'}
             ariaLabel={`Message ${session.name || providerName}`}
-            controls={<><AgentChip provider={provider} providerName={providerName} computerId={remoteEntry || remoteCli ? session.ssh?.computer : undefined}
+            controls={<><AgentChip sessionId={session.id} provider={provider} providerName={providerName} computerId={remoteEntry || remoteCli ? session.ssh?.computer : undefined}
                 onSwitch={(remoteEntry || remoteCli) && !session.ssh?.computer ? undefined : onSwitchCli} /><TileModelChips tile={tileModel} providerName={providerName} disabled={!session.isActive} /><AccountChip cli={provider} scope={archive ?? undefined} where="tile" /></>} />
         </div>
       </div>}

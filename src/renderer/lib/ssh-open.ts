@@ -45,7 +45,7 @@ function remoteAgentGone(id: string, ms: number): Promise<boolean> {
 }
 
 /** In a tile that runs an agent on a saved computer over ssh: stops that agent there and starts `cliId` in the same shell. */
-export async function switchRemoteAgent(id: string, cliId: string): Promise<void> {
+export async function switchRemoteAgent(id: string, cliId: string, extraArgs: string[] = []): Promise<void> {
   const session = useTerminalStore.getState().sessions.find((s) => s.id === id);
   const computer = sshComputer(session?.ssh?.computer);
   const cli = getAgentCli(cliId);
@@ -67,8 +67,10 @@ export async function switchRemoteAgent(id: string, cliId: string): Promise<void
   const level = spacePermissionFor(cli.id, wanted, useCliCapsStore.getState().caps[cli.id]?.permissionModes);
   const { flags, fresh } = remoteAgentLine(cli.id, level);
   if (!fresh) throw new Error(`${cli.name} has no command to start it.`);
+  const extra = extraArgs.filter((arg) => /^[A-Za-z0-9_.:=/@+[\]-]+$/.test(arg));
+  if (extra.length !== extraArgs.length) throw new Error(`That choice cannot be passed to ${cli.name} on ${computer.name}.`);
   expectSshLaunch(id, {
-    computerId: computer.id, password: false, command: fresh, cliId: cli.id,
+    computerId: computer.id, password: false, command: [fresh, ...extra].join(' '), cliId: cli.id,
     ...(flags && Object.keys(flags.env).length ? { env: flags.env } : {}),
   });
   const patch = level === 'skip' ? { autoAccept: true, permission: undefined } : { autoAccept: false, permission: level === 'ask' ? undefined : level };

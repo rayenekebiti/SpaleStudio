@@ -6,6 +6,7 @@ import { useNotificationStore } from '../stores/notification-store';
 import { terminalArchiveId } from './terminal-io';
 import { subscribeTileConversations, tileConversation, tileTurnEndedAt, tileTurnRunning, watchTileConversations } from './tile-conversation';
 import { interruptTile, sendToTile } from './tile-senders';
+import { slashCommandName } from '../../shared/cli-slash-commands';
 import {
   addressees, answerTo, catchUp, deliveryRef, deliveryText, settled, threadTitle,
   type AgentEntry, type HeardMessage, type RoomEntry, type RoomMember, type RoomThread, type YouEntry,
@@ -210,7 +211,7 @@ export function registerRoomTransport(scope: string, transport: RoomTransport): 
 }
 
 
-interface Job { scope: string; threadId: string; entryId: string; memberId: string; ref: string; text: string }
+interface Job { scope: string; threadId: string; entryId: string; memberId: string; ref: string; text: string; command?: boolean }
 const queues = new Map<string, Job[]>();
 const answering = new Map<string, Job>();
 const sending = new Set<string>();
@@ -232,6 +233,7 @@ function pump(): void {
     via.send(memberId, job.text).then(() => {
       sending.delete(memberId);
       if (!entryOf(job.threadId, job.entryId)) { pump(); return; }
+      if (job.command) { patch(job.threadId, job.entryId, { state: 'elsewhere', at: Date.now(), error: undefined }); pump(); return; }
       answering.set(memberId, job);
       patch(job.threadId, job.entryId, { state: 'working', at: Date.now(), error: undefined });
       follow(job);
@@ -311,14 +313,16 @@ export function sayInRoom({ scope, text, members, toIds }: RoomSend): string | n
     useGroupChat.setState({ threads: bounded({ ...state.threads, [thread.id]: thread }, current), current });
   }
   const before = thread.entries;
+  const command = slashCommandName(said) !== null;
   const you: YouEntry = { id: newId('y'), kind: 'you', at: now, text: said, toIds: ids, toNames: ids.map((id) => members.find((member) => member.id === id)!.name), everyone };
   const answers: AgentEntry[] = [];
   for (const id of ids) {
     const me = members.find((member) => member.id === id)!;
     const ref = deliveryRef();
-    const entry: AgentEntry = { id: newId('a'), kind: 'agent', at: now, memberId: id, name: me.name, cli: me.cli, ref, text: '', state: 'queued' };
+    const entry: AgentEntry = { id: newId('a'), kind: 'agent', at: now, memberId: id, name: me.name, cli: me.cli, ref, text: '', state: 'queued', ...(command ? { command } : {}) };
     answers.push(entry);
-    const job: Job = { scope, threadId: thread.id, entryId: entry.id, memberId: id, ref, text: deliveryText({ me, members, toIds: ids, everyone, text: said, ref, since: catchUp(before, me.name), cliName }) };
+    const job: Job = { scope, threadId: thread.id, entryId: entry.id, memberId: id, ref, command,
+      text: command ? said : deliveryText({ me, members, toIds: ids, everyone, text: said, ref, since: catchUp(before, me.name), cliName }) };
     queues.set(id, [...(queues.get(id) ?? []), job]);
   }
   change(thread.id, (entries) => [...entries, you, ...answers]);
@@ -346,7 +350,9 @@ export function sendAgain(threadId: string, entryId: string, members: readonly R
   const ref = deliveryRef();
   patch(threadId, entryId, { state: 'queued', error: undefined, ref, text: '', memberId: me.id, cli: me.cli });
   const toIds = members.filter((member) => you.toNames.includes(member.name)).map((member) => member.id);
-  const job: Job = { scope: thread.scope, threadId, entryId, memberId: me.id, ref, text: deliveryText({ me, members, toIds, everyone: you.everyone, text: you.text, ref, since: catchUp(thread.entries.slice(0, youAt), me.name), cliName }) };
+  const command = slashCommandName(you.text) !== null;
+  const job: Job = { scope: thread.scope, threadId, entryId, memberId: me.id, ref, command,
+    text: command ? you.text.trim() : deliveryText({ me, members, toIds, everyone: you.everyone, text: you.text, ref, since: catchUp(thread.entries.slice(0, youAt), me.name), cliName }) };
   queues.set(me.id, [...(queues.get(me.id) ?? []), job]);
   pump();
   return true;

@@ -21,6 +21,7 @@ import { useTerminalStore, terminalInstances } from '../../stores/terminal-store
 import { terminalComposerHasDraft } from '../agent-session-input';
 import { useToastStore } from '../../stores/toast-store';
 import { useSubagentStore, resolveOperatorAddress, subagentDisplayLabel, subagentRelayBody } from '../../stores/subagent-store';
+import { slashCommandName } from '../../../shared/cli-slash-commands';
 import { getAgentCli } from '../../../shared/agent-clis';
 import { cleanEntityName, duplicateEntityNameMessage, entityNamedLike, freeEntityName } from '../../../shared/entity-names';
 import type {
@@ -1819,6 +1820,33 @@ class SwarmController {
     await this.stopAll(workspaceId, { mode: 'hard', reason: 'destroy', activityText: 'Closed', haltWorkspace: true, destroySwarmState: true });
   }
 
+
+  /** Types one command of the agents' own CLI at them, exactly as written: a line is only a command when "/" opens it,
+   *  so nothing is put in front and nothing goes to the inbox. An agent that cannot take input now is reported, not queued. */
+  async sendOperatorCommand(workspaceId: string, target: string, text: string): Promise<{ typed: SwarmAgent[]; missed: SwarmAgent[] }> {
+    const s = this.swarm(workspaceId);
+    const body = text.trim();
+    const address = s && slashCommandName(body) ? resolveOperatorAddress(target, s.agents, useSubagentStore.getState().byParent) : null;
+    if (!s || !address || address.kind !== 'roster') return { typed: [], missed: [] };
+    const recipients = s.agents.filter((a) => address.labels.includes(a.label));
+    this.watchOnly.delete(workspaceId);
+    const typed: SwarmAgent[] = [];
+    const missed: SwarmAgent[] = [];
+    for (const a of recipients) {
+      const r = !a.sessionId || this.yieldBusy.has(a.id) ? 'held' : await this.typeAtAgent(a, body, true);
+      (r === 'written' ? typed : missed).push(a);
+    }
+    if (typed.length) {
+      const id = `op-command-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      await useSwarmStore.getState().addMessage({
+        id, workspaceId, fromAgentId: OPERATOR_LABEL, fromAgentLabel: OPERATOR_LABEL,
+        toAgentId: target, toAgentLabel: target, content: body, timestamp: Date.now(), type: 'message', read: true,
+      });
+      useSwarmStore.getState().setMessageDelivery(workspaceId, id, typed.map((a) => ({ label: a.label, state: 'typed' as const })));
+    }
+    swarmDebug('send', { target, bytes: body.length, command: true, typed: typed.length, missed: missed.length }, workspaceId);
+    return { typed, missed };
+  }
 
   async sendOperatorMessage(workspaceId: string, target: string, text: string): Promise<SwarmDelivery[]> {
     const s = this.swarm(workspaceId);

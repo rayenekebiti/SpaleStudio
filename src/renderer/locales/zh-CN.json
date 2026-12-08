@@ -8998,6 +8998,21 @@
   "The choice carries on with this conversation on {0}, in this tile.": "所选项将在 {0} 上、在此窗格中继续此对话。",
   "The choice carries on with this conversation, here in the same folder.": "所选项将在此处、同一文件夹中继续此对话。",
   "{0} carries on with this conversation": "{0} 将继续此对话",
-  "Continued from {0}": "接续自 {0}"
+  "Continued from {0}": "接续自 {0}",
+  "in terminal": "在终端中",
+  "picker": "选择器",
+  "Its answer shows in the terminal": "它的回答显示在终端中",
+  "Sent alone, it opens a picker in the terminal": "单独发送时，会在终端中打开选择器",
+  "Not typed at {0}: not ready for input right now.": "未输入到 {0}：现在还不能接收输入。",
+  "{0} cannot take a command right now. Send it again when the agent is idle in its terminal.": "{0} 现在无法接收命令。等该智能体在其终端中空闲后再发送一次。",
+  "A command goes to an agent, not to a sub-agent. Choose an agent and try again.": "命令只能发给智能体，不能发给子智能体。请选择一个智能体后重试。",
+  "ran it in its own tab": "已在其自己的标签页中运行",
+  "Switch the model for this agent": "切换此智能体使用的模型",
+  "All in GUI": "全部显示为 GUI",
+  "All in terminals": "全部显示为终端",
+  "Every agent in this SpaleSpace back to its terminal": "此 SpaleSpace 中的每个智能体都回到各自的终端",
+  "Every agent in this SpaleSpace as a GUI, with one click": "一键让此 SpaleSpace 中的每个智能体都显示为 GUI",
+  "Space: All in GUI (every agent shows its GUI where it stands)": "空间：全部显示为 GUI（每个智能体在原位显示其 GUI）",
+  "Space: All in terminals (every agent shows its terminal where it stands)": "空间：全部显示为终端（每个智能体在原位显示其终端）"
  }
 }

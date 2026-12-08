@@ -4,7 +4,7 @@ const repo=process.cwd(),artifact=fs.mkdtempSync(path.join(os.tmpdir(),'spale-sw
 const ts=require(path.join(repo,'node_modules/typescript'));
 function extract(file,predicate,select=n=>n){const source=ts.createSourceFile(file,fs.readFileSync(path.join(repo,file),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let found;function visit(n){if(predicate(n))found=n;ts.forEachChild(n,visit)}visit(source);assert.ok(found,file);return select(found).getText(source)}
 const sendBody=extract('src/renderer/components/swarm/SwarmView.tsx',n=>ts.isVariableDeclaration(n)&&n.name.getText()==='send',n=>n.initializer.arguments[0]);
-const controllerMethod=extract('src/renderer/lib/swarm/controller.ts',n=>ts.isMethodDeclaration(n)&&n.name.getText()==='sendOperatorMessage');
+const controllerMethod=['sendOperatorMessage','sendOperatorCommand'].map(name=>extract('src/renderer/lib/swarm/controller.ts',n=>ts.isMethodDeclaration(n)&&n.name.getText()===name)).join(',');
 const emit=s=>ts.transpileModule(s,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
 const controllerScript=emit('const productionController={'+controllerMethod+'};');
 const viewScript=emit('const send='+sendBody+';');
@@ -12,23 +12,25 @@ const baseline=process.env.MENTIONS_BASELINE_REF?execFileSync('git',['show',proc
 const html=`<!doctype html><html data-theme="graphite"><head><meta charset="utf-8"><style>html,body,#root{height:100%;margin:0}#root{display:flex;align-items:flex-end;padding:20px}.fixture-bar{width:800px;padding-top:350px}</style></head><body><div id="root"></div><script type="module">
 import React,{useState,useRef} from 'react';import{createRoot}from'react-dom/client';import{create}from'zustand';
 import '/styles/tokens.css';import '/styles/themes.css';import '/styles/motion.css';import '/styles/global.css';import '/styles/components.css';
-const f=window.__fixture={mail:[],feed:[],calls:[],toasts:[]};f.store=create(()=>({settings:{},byParent:{},swarms:{},addToast:(kind,text)=>f.toasts.push({kind,text}),addMessage:async message=>{f.feed.push(message)},setMessageDelivery:()=>{}}));
+const f=window.__fixture={mail:[],feed:[],calls:[],toasts:[],typed:[],shown:[]};f.store=create(()=>({settings:{},byParent:{},swarms:{},addToast:(kind,text)=>f.toasts.push({kind,text}),addMessage:async message=>{f.feed.push(message)},setMessageDelivery:()=>{},setAgentStatus:()=>{}}));
 window.spalestudio={};
 const{SwarmCommandBar}=await import('/components/swarm/SwarmCommandBar.tsx');const{ensureSwarmStyles}=await import('/components/swarm/swarm-styles.ts');ensureSwarmStyles();
 const{useSubagentStore,resolveOperatorAddress,subagentRelayBody,subagentDisplayLabel}=await import('/stores/subagent-store.ts');
 const{OPERATOR_LABEL}=await import('/lib/swarm/types.ts');
+const{slashCommandName,slashShowsTerminal}=await import('/lib/cli-slash-commands.ts');
 const useSwarmStore=f.store,useToastStore=f.store;const swarmDebug=()=>{},isRespawnOnMailEnabled=()=>false,operatorStartsStandby=()=>false;
 const sendSwarmMail=async payload=>{if(f.mailError)throw Error(f.mailError);f.mail.push(payload);return 'mail-'+f.mail.length};
 __CONTROLLER__
-const swarmController={watchOnly:new Set(),yieldCheckpoints:new Map(),yieldBusy:new Set(),swarm:()=>f.swarm,scopeOf:()=> 'fixture-scope',continueMission:()=>{},...productionController};
+const swarmController={watchOnly:new Set(),yieldCheckpoints:new Map(),yieldBusy:new Set(),swarm:()=>f.swarm,scopeOf:()=> 'fixture-scope',continueMission:()=>{},typeAtAgent:async(a,line,explicit,prefix)=>{if(a.label===f.notReady)return 'held';f.typed.push({label:a.label,line,explicit,prefix});return 'written'},...productionController};
 const saveChatImages=async(_swarm,images)=>images;const chatImageBody=(_paths,body)=>body;
 const writeGoalCreatedEvent=()=>{throw Error('Addressed messages must not create goals')};const writeGoalUpdatedEvent=writeGoalCreatedEvent;const currentGoal=()=>null;
 function Fixture(){
  const [cmdText,setCmdText]=useState(''),[cmdTarget,setCmdTarget]=useState('@all'),[cmdMode,setCmdMode]=useState('message'),[sending,setSending]=useState(false),[cmdImages,setCmdImages]=useState([]);
  const [agents,setAgents]=useState([{id:'c',label:'Coordinator 1',role:'coordinator',status:'idle'},{id:'b1',label:'Builder 1',role:'builder',status:'idle'},{id:'b10',label:'Builder 10',role:'builder',status:'idle'},{id:'r',label:'Review Team Ω',role:'reviewer',status:'idle'}]);
+ const setTerminals=on=>f.shown.push('terminals:'+on),setSelectedId=id=>f.shown.push('agent:'+id);
  const [ws,setWorkspace]=useState('fixture-ws');const pendingGoal=useRef();const input=useRef(null);const swarm={workspaceId:ws,rootPath:'D:/mentions-fixture',agents,goals:[]};const coordinator=agents.find(a=>a.role==='coordinator');f.swarm=swarm;
  __VIEW_SEND__
- f.reset=({text,target,mode})=>{setCmdText(text);setCmdTarget(target);setCmdMode(mode);f.mail=[];f.feed=[];f.calls=[];f.toasts=[]};f.setAgents=setAgents;f.setWorkspace=setWorkspace;f.state={text:cmdText,target:cmdTarget,mode:cmdMode,sending};
+ f.reset=({text,target,mode})=>{setCmdText(text);setCmdTarget(target);setCmdMode(mode);f.mail=[];f.feed=[];f.calls=[];f.toasts=[];f.typed=[];f.shown=[]};f.setAgents=setAgents;f.setWorkspace=setWorkspace;f.state={text:cmdText,target:cmdTarget,mode:cmdMode,sending};
  return React.createElement('div',{className:'fixture-bar'},React.createElement(SwarmCommandBar,{workspaceId:ws,agents,target:cmdTarget,onTarget:setCmdTarget,text:cmdText,onText:setCmdText,sending,onSend:()=>{f.calls.push({target:cmdTarget,text:cmdText,mode:cmdMode});void send()},inputRef:input,images:cmdImages,onImages:setCmdImages,mode:cmdMode,onMode:setCmdMode}));
 }
 createRoot(document.getElementById('root')).render(React.createElement(React.StrictMode,null,React.createElement(Fixture)));f.ready=true;
@@ -75,6 +77,26 @@ async function main(){
  await draft('@Coordinator 1 Keep this draft');await evaluate('__fixture.mailError="Mailbox is unavailable"');await key('Enter');await until('__fixture.toasts.length===1');check('Delivery rejection preserves the body and surfaces through existing error path',await evaluate('__fixture.state.text==="Keep this draft"&&__fixture.state.target==="Coordinator 1"&&__fixture.toasts[0].text.includes("Mailbox is unavailable")&&__fixture.feed.length===0&&__fixture.calls.length===1'));await evaluate('__fixture.mailError=null');
  await draft('@Coor');await evaluate('document.querySelector("textarea").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",isComposing:true,bubbles:true}))');await frames();check('IME confirmation does not select or send',await evaluate('__fixture.state.text==="@Coor"&&__fixture.state.target==="@all"&&__fixture.calls.length===0'));
  await draft('@Added');for(let i=0;i<9;i++)await key('ArrowDown');check('Keyboard can reach and reveal every matching roster member',await evaluate('document.querySelector(".mentions [aria-selected=true]").textContent.includes("Added 9")&&document.querySelector(".mentions").scrollTop>0'));
+ const rows='[...document.querySelectorAll(".chat-command-menu button strong")].map(e=>e.textContent)';
+ await draft('/us');check('A swarm with no running agent offers no commands',await evaluate(rows+'.length===0'));
+ await evaluate('__fixture.setAgents([{id:"c",label:"Coordinator 1",role:"coordinator",status:"idle",sessionId:"t-c",agentType:"claude"},{id:"b1",label:"Builder 1",role:"builder",status:"idle",sessionId:"t-b1",agentType:"codex"},{id:"b10",label:"Builder 10",role:"builder",status:"idle"}])');await frames();
+ await draft('/');const every=await evaluate(rows+'.length');await call('Input.insertText',{text:'u'});await frames();const withU=await evaluate(rows+'.length');await call('Input.insertText',{text:'s'});await frames();const withUs=await evaluate(rows+'.length');
+ check('A slash offers the commands of the running agents, and each letter narrows them',every>100&&every>withU&&withU>withUs&&withUs>=1,[every,withU,withUs]);
+ check('The best match is first',await evaluate(rows+'[0]==="/usage"'));
+ await key('Tab');check('Tab writes the command into the bar without sending it',await evaluate('__fixture.state.text==="/usage "&&__fixture.calls.length===0&&'+rows+'.length===0&&document.querySelector("textarea").selectionStart===7'));
+ await key('Enter');await until('__fixture.typed.length===2');
+ check('A command is typed at every running agent as written, with nothing in front and no mail',await evaluate('__fixture.typed.map(t=>t.label+"<"+t.line+">"+t.explicit+String(t.prefix)).join()==="Coordinator 1</usage>trueundefined,Builder 1</usage>trueundefined"&&__fixture.mail.length===0&&__fixture.state.text===""'),await evaluate('__fixture.typed'));
+ check('The command is kept in the swarm chat as sent to the agents that took it',await evaluate('__fixture.feed.length===1&&__fixture.feed[0].content==="/usage"&&__fixture.feed[0].fromAgentLabel==="@operator"&&__fixture.shown.length===0'));
+ await draft('/usage','Coordinator 1');await key('Enter');await until('__fixture.typed.length===1');
+ check('A command typed in full is sent with one Enter, and one agent answering in its terminal brings that terminal up',await evaluate('__fixture.typed[0].label==="Coordinator 1"&&__fixture.shown.join()==="terminals:true,agent:c"'),await evaluate('__fixture.shown'));
+ await draft('/compact','Coordinator 1');await key('Enter');await until('__fixture.typed.length===1');
+ check('A command that works inside the conversation leaves the view alone',await evaluate('__fixture.typed[0].line==="/compact"&&__fixture.shown.length===0'));
+ await evaluate('__fixture.notReady="Coordinator 1"');await draft('/usage','Coordinator 1');await key('Enter');await until('__fixture.toasts.length===1');
+ check('An agent that cannot take input now is said so, and the command stays in the bar',await evaluate('__fixture.state.text==="/usage"&&__fixture.typed.length===0&&__fixture.feed.length===0&&__fixture.toasts[0].text.includes("Coordinator 1 cannot take a command right now")'),await evaluate('__fixture.toasts'));
+ await evaluate('__fixture.notReady=null');await draft('/usage','Builder 10');await key('Enter');await until('__fixture.toasts.length===1');
+ check('An agent with no terminal gets no command',await evaluate('__fixture.typed.length===0&&__fixture.mail.length===0&&__fixture.state.text==="/usage"'));
+ await draft('Tell me about /usage','Coordinator 1');await key('Enter');await until('__fixture.mail.length===1');
+ check('A slash inside a message is still an ordinary message, typed with its Operator line',await evaluate('__fixture.mail[0].body==="Tell me about /usage"&&__fixture.typed.length===1&&__fixture.typed[0].line==="[Operator -> Coordinator 1]: Tell me about /usage"&&__fixture.toasts.length===0'),await evaluate('[__fixture.typed,__fixture.toasts]'));
  assert.deepEqual(errors,[]);
  const shot=await call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifact,'mentions.png'),Buffer.from(shot.data,'base64'));
 }

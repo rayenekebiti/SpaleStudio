@@ -31,6 +31,11 @@ export function deckCandidates<T extends DeckSession>(sessions: readonly T[]): T
   return sessions.filter((session) => inSpace(session) && canChat(session));
 }
 
+/** Every agent of the Space that has a GUI face, a tile or a tab: an agent, or a shell an agent CLI was started in on another computer. */
+export function faceCandidates<T extends DeckSession>(sessions: readonly T[], remote: Readonly<Record<string, unknown>> = {}): T[] {
+  return sessions.filter((session) => inSpace(session) && (canChat(session) || !!remote[session.id]));
+}
+
 function placed(sessions: readonly DeckSession[], order: readonly string[]): Record<string, number | null> {
   const places: Record<string, number | null> = {};
   order.forEach((id, place) => {

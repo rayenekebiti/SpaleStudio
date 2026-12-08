@@ -5,6 +5,9 @@ import { BranchMark, RoleMark, SwarmMark, roleColor } from './SwarmMarks';
 import { useSubagentStore, isSubagentTarget, subagentMentionOptions } from '../../stores/subagent-store';
 import { draftChatImage, pickChatImage, validateChatImages, type ChatImageDraft } from '../../lib/swarm/chat-images';
 import type { GoalCommandMode } from '../../lib/swarm/goal-events';
+import { useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
+import { useSlashMenu } from '../chat/slash-menu';
+import '../chat/chat-pane.css';
 
 
 const QUICK = [
@@ -29,6 +32,7 @@ function pushHistory(ws: string, text: string): void {
 export interface SwarmCommandBarProps {
   workspaceId: string;
   agents: SwarmAgent[];
+  rootPath?: string;
   target: string;
   onTarget: (t: string) => void;
   text: string;
@@ -42,7 +46,7 @@ export interface SwarmCommandBarProps {
   onMode: (mode: GoalCommandMode) => void;
 }
 
-export const SwarmCommandBar: React.FC<SwarmCommandBarProps> = ({ workspaceId, agents, target, onTarget, text, onText, sending, onSend, inputRef, images, onImages, mode, onMode }) => {
+export const SwarmCommandBar: React.FC<SwarmCommandBarProps> = ({ workspaceId, agents, rootPath = '', target, onTarget, text, onText, sending, onSend, inputRef, images, onImages, mode, onMode }) => {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [hi, setHi] = useState(0);
@@ -196,8 +200,16 @@ export const SwarmCommandBar: React.FC<SwarmCommandBarProps> = ({ workspaceId, a
     onSend();
   }, [workspaceId, target, text, mode, sending, onSend]);
 
-  const onKey = (e: React.KeyboardEvent) => {
+  const slashAgents = useMemo<SlashAgent[]>(() => (mode !== 'message' ? [] : agents.filter((a) => !!a.sessionId && (target === '@all' || a.label === target))
+    .map((a) => ({ cli: a.agentType, cwd: rootPath, local: true }))), [mode, agents, target, rootPath]);
+  const slashRows = useSlashRows(slashAgents, text.startsWith('/'));
+  const slash = useSlashMenu({
+    text, onText, rows: slashRows, caret: caret ?? text.length, disabled: sending || !focused, className: 'chat-command-anchor--bar',
+    placeCaret: (at) => { restoreCaret.current = at; area.current?.focus(); },
+  });
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
+    if (slash.onKey(e)) { e.preventDefault(); e.stopPropagation(); return; }
     if (showMentions) {
       if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setHi((h) => (h + 1) % options.length); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setHi((h) => (h - 1 + options.length) % options.length); return; }
@@ -286,6 +298,7 @@ export const SwarmCommandBar: React.FC<SwarmCommandBarProps> = ({ workspaceId, a
         <span className="ssk-divider" />
         <div className="ssk-input-wrap">
           <textarea ref={area} value={text} onChange={(e) => { setCaret(e.target.selectionStart); setDismissedMention(null); onText(e.target.value); if (histIdx !== -1) setHistIdx(-1); }} onSelect={(e) => setCaret(e.currentTarget.selectionStart)} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 120)} rows={1} placeholder={prompt} aria-label="Direct the Swarm" aria-autocomplete="list" aria-controls={showMentions ? mentionId : undefined} aria-expanded={showMentions} aria-activedescendant={showMentions ? `${mentionId}-${highlighted}` : undefined} data-swarm-pan-ignore="true" />
+          {slash.menu}
           {showMentions && (
             <div className="ssk-menu mentions" role="listbox" id={mentionId} aria-label="Message recipients">
               {options.map((o, i) => (

@@ -124,7 +124,7 @@ import { ProjectGateScreen } from './components/layout/ProjectGateScreen';
 import { WindowDragStrip } from './components/common/WindowDragStrip';
 import { WorkspaceRail } from './components/workspace/WorkspaceRail';
 import { TerminalGridOverlay } from './components/layout/TerminalGridOverlay';
-import { backToGrid, openGroupRoom, showAllAsChatTabs, syncChatDeckBlock } from './lib/chat-deck';
+import { allToGui, allToTerminalFaces, backToGrid, openGroupRoom, showAllAsChatTabs, syncChatDeckBlock } from './lib/chat-deck';
 import { FloatingApp } from './FloatingApp';
 import { agentDisplayName, getAgentCli, permissionPatternFor, idlePatternFor, looksBusy, stripAnsi } from '../shared/agent-clis';
 import { parseAgentPrompt, pickAutoAcceptOption } from '../shared/agent-prompt';
@@ -1848,6 +1848,8 @@ const MainApp: React.FC = () => {
       { id: 'toggle-fullscreen', label: 'Toggle Fullscreen', shortcut: 'F11', category: 'Layout', action: () => {
         window.spalestudio.toggleFullscreen();
       }},
+      { id: 'all-gui', label: 'Space: All in GUI (every agent shows its GUI where it stands)', category: 'Layout', action: () => { allToGui(); } },
+      { id: 'all-terminals', label: 'Space: All in terminals (every agent shows its terminal where it stands)', category: 'Layout', action: () => { allToTerminalFaces(); } },
       { id: 'chat-tabs', label: 'Space: Chat tabs (every agent as a tab)', category: 'Layout', action: () => { showAllAsChatTabs(useTerminalStore.getState().activeId); } },
       { id: 'chat-tabs-back', label: 'Space: Back to grid (every tab a tile again)', category: 'Layout', action: () => { backToGrid(); } },
       { id: 'group-chat', label: 'Space: Group chat (write once to every agent, or to the ones you name)', category: 'Layout', action: () => { openGroupRoom(); } },

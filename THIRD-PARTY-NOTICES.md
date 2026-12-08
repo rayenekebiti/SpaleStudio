@@ -20,7 +20,7 @@ Parts of SpaleStudio are adapted from **T3 Code**, https://github.com/pingdotgg/
 
 - `src-tauri/src/usagelimits.rs`, `src/renderer/lib/usage-limits.ts`: reading plan usage limits.
 - `src-tauri/src/chat_providers/codex.rs`: holding a turn open for an image Codex is still generating, and not showing one that reported a failure.
-- `src/renderer/components/chat/chat-assist.ts`: composer triggers, prompt recall and the elapsed-time format.
+- `src/renderer/components/chat/chat-assist.ts`: composer triggers, prompt recall, the elapsed-time format, and the order in which typed letters rank slash commands (`apps/web/src/components/chat/composerSlashCommandSearch.ts`, from commit `c94657dc51e064fef3725427d283c3445448f669`).
 - `src/renderer/components/chat/chat-code-blocks.ts`: the code block header.
 - `src/renderer/components/chat/ChatFind.tsx`: find in the thread.
 - `src/renderer/components/chat/ChatQuote.tsx`: quoting selected answer text.

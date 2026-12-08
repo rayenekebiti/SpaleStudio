@@ -420,7 +420,7 @@ pub fn variants_in(list: &str) -> HashMap<String, Vec<String>> {
 }
 
 
-fn runnable(exe: &Path) -> PathBuf {
+pub(crate) fn runnable(exe: &Path) -> PathBuf {
     let ext = exe.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if ext.is_empty() || ext == "ps1" {
         let cmd = exe.with_extension("cmd");
@@ -485,14 +485,14 @@ fn run(exe: &Path, args: &[&str], timeout_ms: u64, provider: &str) -> Option<Str
 }
 
 #[cfg(windows)]
-fn hidden(c: &mut Command) {
+pub(crate) fn hidden(c: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     c.creation_flags(CREATE_NO_WINDOW);
 }
 
 #[cfg(not(windows))]
-fn hidden(_c: &mut Command) {}
+pub(crate) fn hidden(_c: &mut Command) {}
 
 fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());

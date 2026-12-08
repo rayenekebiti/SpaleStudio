@@ -24,6 +24,11 @@ import { tileThreadKey, useTileThreads } from './tile-threads';
 import { noteSaid, reportedMessages, subscribeTileReports } from '../../lib/tile-reports';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { useTerminalRemoteStore } from '../../stores/terminal-remote-store';
+import { slashCommandName } from '../../../shared/cli-slash-commands';
+import { slashShowsTerminal, useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
+import { useSlashMenu } from '../chat/slash-menu';
+import { tr } from '../../lib/i18n-runtime';
+import type { ComposerRow } from '../chat/chat-assist';
 import './agent-session-gui.css';
 import '../chat/chat-pane.css';
 
@@ -213,10 +218,23 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
   const [sending, setSending] = useState(false);
   const inUse = useMemo(() => (reported ? null : modelInUse(messages)), [reported, messages]);
   const tileModel = useTileModel({ cli: provider, archive, inUse, idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError });
+  const slashAgent = useMemo<SlashAgent>(() => ({ cli: provider, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli }), [provider, session.cwd, remoteEntry, remoteCli]);
+  const slashAgents = useMemo(() => [slashAgent], [slashAgent]);
+  const cliRows = useSlashRows(slashAgents, draft.startsWith('/'));
+  const surface = useRef<HTMLElement>(null);
+  const chipOf = (row: ComposerRow) => surface.current?.querySelector<HTMLButtonElement>(`.asg-composer .asg-chip[aria-label="${CSS.escape(tr(row.id === 'effort' ? 'Reasoning effort' : 'Model'))}"]:not(:disabled)`);
+  const slashRows = useMemo(() => (tileModel.supported ? cliRows.map((row): ComposerRow => {
+    if (row.name === 'model' && tileModel.models.length) return { id: 'model', name: 'model', title: '/model', detail: 'Switch the model for this agent' };
+    if (row.name === 'effort' && tileModel.efforts.length) return { id: 'effort', name: 'effort', title: '/effort', detail: 'Change the reasoning effort' };
+    return row;
+  }) : cliRows), [cliRows, tileModel.supported, tileModel.models.length, tileModel.efforts.length]);
+  const slash = useSlashMenu({ text: draft, onText: setDraft, rows: slashRows, disabled: !session.isActive, onRun: row => chipOf(row)?.click() });
   const deliver = async (text: string) => {
+    const command = slashCommandName(text);
     await onSend(text);
+    if (command && slashShowsTerminal(slashAgent, text)) onShowTerminal();
     if (reported) { noteSaid(session.id, archive, text); return; }
-    if (!alive.current) return;
+    if (!alive.current || command) return;
     setPending({ text, at: Date.now() });
     setRunning(true);
     if (!synced.current) latestStart.current();
@@ -252,7 +270,6 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
   const [viewing, setViewing] = useState<{ id: string; title: string; cwd: string } | null>(null);
   const livePill: ThreadPillKind | null = session.isActive === false ? null : asking ? 'approval' : busy ? 'working' : 'live';
   const threads = useTileThreads({ provider, cwd: session.cwd ?? '', liveId: nativeId, live: livePill, open: threadsOpen && visible });
-  const surface = useRef<HTMLElement>(null);
   const openThread = (id: string) => {
     setThreadsOpen(false);
     if (id === nativeId) {
@@ -286,7 +303,8 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
               <button type="button" aria-label="Dismiss" onClick={() => setSendError('')}><X size={12} aria-hidden="true" /></button>
             </div>}
             <HeldMessages queue={held} canSendNow />
-            <ChatComposer value={draft} onChange={setDraft} onSend={() => { void send(); }}
+            {slash.menu}
+            <ChatComposer value={draft} onChange={setDraft} onSend={() => { void send(); }} inputRef={slash.inputRef} onInputKeyDown={slash.onKey} onCaret={slash.onCaret}
               status={<><UsageLimitsChip cli={provider} scope={archive ?? undefined} busy={busy} compact /><AgentSpeed cli={provider} nativeId={nativeId} rootPath={session.cwd ?? ''} busy={busy} /></>}
               onStop={busy ? onInterrupt : undefined} sending={sending}
               sendDisabled={!draft.trim() || sending || !session.isActive}
@@ -330,7 +348,8 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
             <button type="button" aria-label="Dismiss" onClick={() => setSendError('')}><X size={12} aria-hidden="true" /></button>
           </div>}
           <HeldMessages queue={held} canSendNow />
-          <ChatComposer value={draft} onChange={setDraft} onSend={() => { void send(); }}
+          {slash.menu}
+          <ChatComposer value={draft} onChange={setDraft} onSend={() => { void send(); }} inputRef={slash.inputRef} onInputKeyDown={slash.onKey} onCaret={slash.onCaret}
             status={<><UsageLimitsChip cli={provider} scope={archive ?? undefined} busy={busy} compact /><AgentSpeed cli={provider} nativeId={nativeId} rootPath={session.cwd ?? ''} busy={busy} /></>}
             onStop={busy ? onInterrupt : undefined} sending={sending}
             sendDisabled={!draft.trim() || sending || !session.isActive}

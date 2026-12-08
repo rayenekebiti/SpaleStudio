@@ -1,5 +1,5 @@
 import { beginChatPreferenceChange, chatConfigForProvider, rememberChatPreferences, useChatPreferencesStore } from '../../lib/chat-preferences';
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bot, CircleAlert, FolderOpen, Hammer, ListChecks, Paperclip, PencilRuler, Shield, X } from 'lucide-react';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { CHAT_EFFORT_LABEL, CHAT_MODE_LABEL, type ChatPermissionMode, type ChatThreadConfig } from '../../../shared/chat-types';
@@ -16,6 +16,7 @@ import { AccountChip } from './AccountChip';
 import { UsageLimitsChip } from './UsageLimits';
 import { HeldMessages } from './HeldMessages';
 import { ComposerMenu, type MenuFile } from './ComposerMenu';
+import { useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
 import { detectComposerTrigger, mentionPath, planIsReady, promptHistory, replaceTrigger, stepPromptHistory, type ComposerRow, type PromptPosition } from './chat-assist';
 import { holdMessage, useHeldMessages } from '../../lib/held-messages';
 import { ChatTranscript } from './ChatTranscript';
@@ -265,21 +266,28 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
     window.requestAnimationFrame(() => { composerInput.current?.focus(); composerInput.current?.setSelectionRange(position, position); });
   };
   const openChip = (label: string) => surfaceNode.current?.querySelector<HTMLButtonElement>(`.asg-composer .asg-chip[aria-label="${CSS.escape(tr(label))}"]:not(:disabled)`)?.click();
-  const commands: ComposerRow[] = configLocked ? [] : [
-    ...(models.length ? [{ id: 'model', title: '/model', detail: 'Switch the model for this chat' }] : []),
-    ...(efforts.length ? [{ id: 'effort', title: '/effort', detail: 'Change the reasoning effort' }] : []),
-    ...(provider?.supportsPlan ? [config.plan
-      ? { id: 'default', title: '/default', detail: 'Switch this chat back to build mode' }
-      : { id: 'plan', title: '/plan', detail: 'Switch this chat into plan mode' }] : []),
+  const slashAgents = useMemo<SlashAgent[]>(() => (config.provider === 'claude' ? [{ cli: 'claude', cwd: config.cwd || '', local: true }] : []), [config.provider, config.cwd]);
+  const cliCommands = useSlashRows(slashAgents, text.startsWith('/'), 'chat');
+  const commands: ComposerRow[] = [
+    ...(configLocked ? [] : [
+      ...(models.length ? [{ id: 'model', title: '/model', detail: 'Switch the model for this chat' }] : []),
+      ...(efforts.length ? [{ id: 'effort', title: '/effort', detail: 'Change the reasoning effort' }] : []),
+      ...(provider?.supportsPlan ? [config.plan
+        ? { id: 'default', title: '/default', detail: 'Switch this chat back to build mode' }
+        : { id: 'plan', title: '/plan', detail: 'Switch this chat into plan mode' }] : []),
+    ]),
+    ...cliCommands,
   ];
   const typedTrigger = locked ? null : detectComposerTrigger(text, caret);
   const menuKey = typedTrigger ? `${typedTrigger.kind}:${typedTrigger.start}` : '';
   const trigger = menuKey === dismissedMenu ? null : typedTrigger;
   useEffect(() => { if (!menuKey) setDismissedMenu(''); }, [menuKey]);
-  const runCommand = (id: string) => {
+  const runCommand = (row: ComposerRow) => {
     if (!trigger) return;
-    const next = replaceTrigger(text, trigger, '');
+    const id = row.id;
+    const next = replaceTrigger(text, trigger, row.insert ?? '');
     onChange(next.text);
+    if (row.insert) { placeCaret(next.cursor); return; }
     if (id === 'model' || id === 'effort') { setCaret(next.cursor); openChip(id === 'model' ? 'Model' : 'Reasoning effort'); return; }
     placeCaret(next.cursor);
     applyConfig({ plan: id === 'plan' });

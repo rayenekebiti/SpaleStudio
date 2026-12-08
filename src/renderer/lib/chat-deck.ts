@@ -1,8 +1,9 @@
 import { useTerminalStore } from '../stores/terminal-store';
 import { useDockStore } from '../stores/dock-store';
 import {
-  deckCandidates, deckMembers, planIsEmpty, planReorder, planStack, planStackAll, planUnstack, planUnstackAll, type DeckPlan,
+  deckCandidates, deckMembers, faceCandidates, planIsEmpty, planReorder, planStack, planStackAll, planUnstack, planUnstackAll, type DeckPlan,
 } from './chat-deck-model';
+import { useSshLaunchStore } from './ssh-launch';
 import { boxesOf, flyTiles, noteGathering, tabBox, tileBox, type Box } from './chat-deck-motion';
 import { roomScope, useGroupChat } from './group-chat';
 
@@ -78,6 +79,20 @@ export function allToTerminals(): boolean {
   const chatting = deckCandidates(sessions()).filter((session) => session.guiMode);
   for (const session of chatting) useTerminalStore.getState().setGuiMode(session.id, false);
   return moved || chatting.length > 0;
+}
+
+/** Every agent of the Space shows its GUI where it stands: a tile stays a tile and a chat tab stays a tab. */
+export function allToGui(): boolean {
+  const terminals = faceCandidates(sessions(), useSshLaunchStore.getState().cliBySession).filter((session) => !session.guiMode);
+  for (const session of terminals) useTerminalStore.getState().setGuiMode(session.id, true);
+  return terminals.length > 0;
+}
+
+/** The way back: every agent shows its terminal where it stands. */
+export function allToTerminalFaces(): boolean {
+  const chatting = faceCandidates(sessions(), useSshLaunchStore.getState().cliBySession).filter((session) => session.guiMode);
+  for (const session of chatting) useTerminalStore.getState().setGuiMode(session.id, false);
+  return chatting.length > 0;
 }
 
 export function toggleChatTabs(): boolean {

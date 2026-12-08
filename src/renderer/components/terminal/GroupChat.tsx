@@ -12,6 +12,9 @@ import { OpenMark, openMarkKind } from '../layout/open-marks';
 import { ThreadsPanel, ThreadsShell } from '../chat/ChatThreads';
 import type { ThreadRow } from '../chat/chat-threads-model';
 import { ChatComposer } from './chat-composer';
+import { useTerminalStore } from '../../stores/terminal-store';
+import { useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
+import { useSlashMenu } from '../chat/slash-menu';
 import './agent-session-gui.css';
 import '../chat/chat-pane.css';
 import './group-chat.css';
@@ -35,7 +38,7 @@ const Answer: React.FC<{ entry: AgentEntry; live: RoomMember | undefined; scope:
   const waiting = entry.state === 'queued', working = entry.state === 'working';
   const word = waiting ? 'is in a turn. Your message goes when it ends.'
     : working && !entry.text ? 'is answering'
-      : entry.state === 'elsewhere' ? 'answered in its own tab'
+      : entry.state === 'elsewhere' ? (entry.command ? 'ran it in its own tab' : 'answered in its own tab')
         : entry.state === 'failed' ? 'did not get this message' : '';
   return (
     <article className={`grp-answer is-${entry.state}`} data-room-answer={entry.name}>
@@ -102,7 +105,22 @@ export const GroupChat: React.FC<GroupChatProps> = ({ members, visible, onShowMe
     setDraft(next.text); setCaret(next.caret); setPicked(null);
     window.requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(next.caret, next.caret); });
   }, [draft, spot, caret]);
+  const folders = useTerminalStore((s) => room.map((member) => { const tile = s.sessions.find((session) => session.id === member.id); return `${tile?.cwd ?? ''}\u0000${tile?.ssh ? 1 : 0}`; }).join('\n'));
+  const slashAgents = useMemo<SlashAgent[]>(() => {
+    const known = folders.split('\n');
+    return room.flatMap((member, at) => {
+      const [cwd = '', remote = '0'] = (known[at] ?? '').split('\u0000');
+      return toIds.includes(member.id) && member.cli ? [{ cli: member.cli, cwd, local: remote !== '1' }] : [];
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, folders, toIds.join('\n')]);
+  const slashRows = useSlashRows(slashAgents, draft.startsWith('/'));
+  const slash = useSlashMenu({
+    text: draft, onText: (value) => { setDraft(value); setDismissed(null); }, rows: slashRows, caret, disabled: !room.length,
+    placeCaret: (at) => { setCaret(at); window.requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(at, at); }); },
+  });
   const onKey = (event: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (slash.onKey(event)) return true;
     if (!choices.length) return false;
     if (event.key === 'ArrowDown') { setChoiceAt((at) => (at + 1) % choices.length); return true; }
     if (event.key === 'ArrowUp') { setChoiceAt((at) => (at - 1 + choices.length) % choices.length); return true; }
@@ -205,6 +223,7 @@ export const GroupChat: React.FC<GroupChatProps> = ({ members, visible, onShowMe
                 ))}
               </ul>
             )}
+            {slash.menu}
             <ChatComposer value={draft} onChange={(value) => { setDraft(value); setDismissed(null); }} onSend={send} inputRef={input} onInputKeyDown={onKey} onCaret={setCaret}
               onStop={working.length ? () => { for (const entry of working) stopAnswer(scope, entry.memberId); } : undefined}
               sendDisabled={!draft.trim() || !room.length} disabled={!room.length}

@@ -46,7 +46,7 @@ import React from 'react';import {createRoot} from 'react-dom/client';
 import '/styles/tokens.css';import '/styles/themes.css';import '/styles/global.css';import '/styles/components.css';import '/styles/terminal.css';
 const f=window.__fixture={dock:new Map(),unexpected:[],sent:{},refuse:{},stopped:[],history:{},n:0,bump:()=>{}};
 // Reading a CLI's history is the one thing the room asks of the shell; anything else is recorded.
-const shell={providerHistoryRead:async input=>{const all=f.history[input.id]||[];const from=Number(input.cursor||0);return{messages:all.slice(from),nextCursor:String(all.length),more:false};}};
+const shell={cliSlashCommands:async(cli,bin,cwd)=>{(f.asked=f.asked||[]).push(cli+'@'+cwd);return{cli,cwd,commands:cli==='claude'?[{name:'deploy-site',detail:'Deploy this project',hint:'[branch]',source:'project'}]:[],pending:false};},onCliSlashCommands:()=>()=>{},providerHistoryRead:async input=>{const all=f.history[input.id]||[];const from=Number(input.cursor||0);return{messages:all.slice(from),nextCursor:String(all.length),more:false};}};
 window.spalestudio=new Proxy(shell,{get(target,key){if(key in target)return target[key];if(typeof key!=='string'||key==='then'||key==='toJSON')return undefined;return(...args)=>{f.unexpected.push(key);return key.startsWith('on')?()=>{}:Promise.resolve(null);};}});
 const {useTerminalStore}=await import('/stores/terminal-store.ts');f.store=useTerminalStore;
 f.turns=await import('/lib/tile-conversation.ts');
@@ -279,6 +279,42 @@ async function main() {
   await until('__fixture.inRoom()===true&&document.querySelectorAll(".grp-you").length===5', 'the room after a restart');
   await check('after a restart the room opens on the thread it was left on, with every answer settled', '!/working|queued/.test(__fixture.answers())&&__fixture.yous().startsWith("to Rey / to Iris")');
   await screenshot('room-restored');
+
+  // "/" offers what each agent's own CLI offers in its terminal, and what is typed after it narrows the list.
+  await run('__fixture.rows=()=>[...document.querySelectorAll(".chat-command-menu button")].map(b=>({name:b.querySelector("strong").textContent,hint:b.querySelector("em")?.textContent??"",marks:[...b.querySelectorAll("i")].map(i=>i.textContent).join("|"),on:b.getAttribute("aria-selected")==="true"}))');
+  await clear(); await type('/');
+  await until('__fixture.rows().length>100', 'the commands of every agent the message is for');
+  const every = await client.evaluate('__fixture.rows().length');
+  await type('u');
+  const withU = await client.evaluate('__fixture.rows().length');
+  await type('s');
+  const withUs = await client.evaluate('__fixture.rows().length');
+  await check('each letter typed after the slash narrows the commands', String(every > withU && withU > withUs && withUs >= 1) + '||' + JSON.stringify([every, withU, withUs]));
+  await check('the command whose name starts with what was typed comes first, and is the one Enter or Tab takes', '(()=>{const r=__fixture.rows();return (r[0].name==="/usage"&&r[0].on&&r[0].marks.includes("in terminal"))||r.slice(0,3)})()');
+  await check('the commands were asked of this computer once for each CLI and folder, and only when the slash was typed', '(()=>{const a=(__fixture.asked||[]).slice().sort().join(" ");return a==="claude@D:/fixture codex@D:/fixture opencode@D:/fixture"||a})()');
+  await screenshot('room-commands');
+  await clear(); await type('/ultrar');
+  await check('a command only some of the agents have says whose it is', '(()=>{const r=__fixture.rows();return (r.length===1&&r[0].name==="/ultrareview"&&r[0].marks.startsWith("Claude"))||r})()');
+  await clear(); await type('/deploy');
+  await check('a command this computer adds is offered beside the built-in ones, with what it takes', '(()=>{const r=__fixture.rows();return (r.length===1&&r[0].name==="/deploy-site"&&r[0].hint==="[branch]")||r})()');
+  await key('Escape');
+  await check('Escape puts the list away and leaves what was typed', '__fixture.rows().length===0&&__fixture.input().value==="/deploy"');
+  await clear(); await type('/us');
+  await key('Tab');
+  await until('__fixture.input().value==="/usage "', 'Tab writes the command into the message');
+  await check('a command written in stays in the box, with the list closed, until it is sent', '__fixture.rows().length===0&&document.querySelectorAll(".grp-you").length===5');
+  await key('Enter');
+  await until('document.querySelectorAll(".grp-you").length===6', 'the command sent');
+  await until('["a","b","c","d"].every(id=>(__fixture.sent[id]||[]).at(-1)==="/usage")', 'the command typed at every agent as it was written');
+  await check('a command goes to each agent bare, so its CLI reads it as a command, and the room says where the answer is', '(()=>{const words=["Luna","Rey","Iris","Nova"].map(n=>__fixture.last(n).querySelector(".grp-word")?.textContent);return (/(elsewhere ?){4}/.test(__fixture.answers().split(" ").slice(-4).map(a=>a.split(":")[1]+" ").join(""))&&words.every(w=>w==="ran it in its own tab"))||[__fixture.answers(),words]})()');
+  await clear(); await type('/usage');
+  await check('a command typed in full is still shown, and Enter sends it instead of completing it again', '__fixture.rows()[0]?.name==="/usage"');
+  await key('Enter');
+  await until('document.querySelectorAll(".grp-you").length===7&&__fixture.input().value===""', 'sent with one Enter');
+  await run('for(const id of ["a","b","c","d"])__fixture.hook(id,"Stop")');
+  await clear(); await type('see /us');
+  await check('a slash inside a message opens nothing', '__fixture.rows().length===0');
+  await clear();
 
   assert.deepEqual(results.errors, [], 'page errors');
   fs.writeFileSync(path.join(artifact, 'results.json'), JSON.stringify(results, null, 2));

@@ -21,13 +21,21 @@ export interface ComposerMenuProps {
   trigger: ComposerTrigger | null;
   commands: ComposerRow[];
   root: string;
-  onCommand: (id: string) => void;
+  onCommand: (row: ComposerRow) => void;
   onFile: (file: MenuFile) => void;
   keys: React.MutableRefObject<((event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean) | null>;
   onDismiss: () => void;
+  className?: string;
 }
 
-export const ComposerMenu: React.FC<ComposerMenuProps> = ({ trigger, commands, root, onCommand, onFile, keys, onDismiss }) => {
+/** A command of the agent's CLI that is already typed in full: Enter sends it instead of completing it again. */
+const typedInFull = (row: ComposerRow | undefined, query: string): boolean => {
+  if (!row?.insert) return false;
+  const wanted = query.toLowerCase();
+  return (row.name ?? row.id).toLowerCase() === wanted || !!row.aliases?.some(alias => alias.toLowerCase() === wanted);
+};
+
+export const ComposerMenu: React.FC<ComposerMenuProps> = ({ trigger, commands, root, onCommand, onFile, keys, onDismiss, className }) => {
   const [files, setFiles] = useState<MenuFile[]>([]);
   const [searching, setSearching] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -54,7 +62,7 @@ export const ComposerMenu: React.FC<ComposerMenuProps> = ({ trigger, commands, r
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [highlight]);
 
   const choose = (index: number) => {
-    if (trigger?.kind === 'slash' && rows[index]) onCommand(rows[index].id);
+    if (trigger?.kind === 'slash' && rows[index]) onCommand(rows[index]);
     if (trigger?.kind === 'path' && files[index]) onFile(files[index]);
   };
   keys.current = !trigger || (!count && trigger.kind === 'slash') ? null : event => {
@@ -66,6 +74,7 @@ export const ComposerMenu: React.FC<ComposerMenuProps> = ({ trigger, commands, r
       setHighlight(index => (index + step + count) % count);
       return true;
     }
+    if (event.key === 'Enter' && !event.shiftKey && trigger.kind === 'slash' && typedInFull(rows[highlight], query)) return false;
     if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') { choose(highlight); return true; }
     return false;
   };
@@ -74,12 +83,14 @@ export const ComposerMenu: React.FC<ComposerMenuProps> = ({ trigger, commands, r
   const note = trigger.kind === 'path' && !files.length
     ? (!root ? 'Choose a working folder first' : !query.trim() ? 'Type to find a file in this folder' : searching ? 'Searching…' : 'No matching files')
     : '';
-  return <div className="chat-command-anchor">
+  return <div className={`chat-command-anchor${className ? ` ${className}` : ''}`}>
     <div ref={list} className="chat-command-menu" role="listbox" aria-label={trigger.kind === 'slash' ? 'Commands' : 'Files'}>
       {note && <p className="chat-command-note">{note}</p>}
       {trigger.kind === 'slash' && rows.map((row, index) => (
         <button key={row.id} type="button" role="option" aria-selected={index === highlight} tabIndex={-1} onPointerDown={event => event.preventDefault()} onClick={() => choose(index)}>
-          <TerminalSquare size={13} aria-hidden="true" /><strong>{row.title}</strong><span>{row.detail}</span>
+          <TerminalSquare size={13} aria-hidden="true" /><strong>{row.title}</strong>{row.hint && <em>{row.hint}</em>}<span>{row.detail}</span>
+          {row.only && <i>{row.only}</i>}
+          {row.shows && <i title={row.shows === 'terminal' ? 'Its answer shows in the terminal' : 'Sent alone, it opens a picker in the terminal'}>{row.shows === 'terminal' ? 'in terminal' : 'picker'}</i>}
         </button>
       ))}
       {trigger.kind === 'path' && files.map((file, index) => (

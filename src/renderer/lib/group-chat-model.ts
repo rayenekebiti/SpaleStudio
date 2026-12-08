@@ -133,7 +133,7 @@ export type AgentState =
   | 'elsewhere';
 
 export interface YouEntry { id: string; kind: 'you'; at: number; text: string; toIds: string[]; toNames: string[]; everyone: boolean }
-export interface AgentEntry { id: string; kind: 'agent'; at: number; memberId: string; name: string; cli: string; ref: string; text: string; state: AgentState; error?: string }
+export interface AgentEntry { id: string; kind: 'agent'; at: number; memberId: string; name: string; cli: string; ref: string; text: string; state: AgentState; error?: string; command?: boolean }
 export type RoomEntry = YouEntry | AgentEntry;
 
 export interface RoomThread { id: string; scope: string; title: string; createdAt: number; updatedAt: number; entries: RoomEntry[] }

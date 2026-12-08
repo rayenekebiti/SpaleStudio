@@ -15,6 +15,9 @@ import { ArchiveReplay, withoutRepeats, type ReplayedMessage } from './transcrip
 import { TranscriptMessage } from './TranscriptMessage';
 import { useTerminalPalette } from './terminal-palette';
 import { ChatComposer, ChipSelect } from './chat-composer';
+import { slashCommandName } from '../../../shared/cli-slash-commands';
+import { slashShowsTerminal, useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
+import { useSlashMenu } from '../chat/slash-menu';
 import './agent-session-gui.css';
 import { HistorySourcePicker, ProviderSessionHistory, type HistorySource } from './ProviderSessionHistory';
 import { ResumeAgentHistoryButton } from './ResumeAgentHistoryButton';
@@ -299,6 +302,10 @@ export const AgentSessionGui: React.FC<AgentSessionGuiProps> = ({ session, archi
     onRestore: value => { changeDraft(draftValue.current ? `${value}\n${draftValue.current}` : value); void persist(); },
     onError: error => { if (mounted.current) setSendError(errorText(error)); },
   });
+  const slashAgent = useMemo<SlashAgent>(() => ({ cli: session.cliId ?? '', cwd: session.cwd ?? '', local: !session.ssh }), [session.cliId, session.cwd, session.ssh]);
+  const slashAgents = useMemo(() => (isCurrent && slashAgent.cli ? [slashAgent] : []), [isCurrent, slashAgent]);
+  const slashRows = useSlashRows(slashAgents, draft.startsWith('/'));
+  const slash = useSlashMenu({ text: draft, onText: value => { if (!reloadInProgress.current && !isAgentDraftCloseLocked()) changeDraft(value); }, rows: slashRows, disabled: !currentId || !draftLoaded || closeLocked || reloadingDraft });
   const send = async (auto = false): Promise<'sent' | 'retry' | 'blocked' | 'skipped'> => {
     const text = draftValue.current;
     if (!auto && agentBusy && text.trim() && isCurrent && !sending) {
@@ -314,6 +321,7 @@ export const AgentSessionGui: React.FC<AgentSessionGuiProps> = ({ session, archi
     try {
       try { await saveDraft(currentId); } catch (error) { if (mounted.current && liveId.current === currentId) setDraftError(errorText(error)); throw error; }
       await onSend(text);
+      if (slashCommandName(text) && slashShowsTerminal(slashAgent, text)) onShowTerminal();
       if (!mounted.current || liveId.current !== currentId) return 'sent';
       if (inputRevision.current === revision) { changeDraft(''); void persist(); }
       showLatest();
@@ -463,7 +471,9 @@ export const AgentSessionGui: React.FC<AgentSessionGuiProps> = ({ session, archi
         {notice}
         {(draftError || sendError) && <div className="asg-error" role="alert">{draftError ? `Storage error: ${draftError}` : sendError}{draftError && <button type="button" onClick={() => { if (draftLoaded) void persist(); else setDraftReload(value => value + 1); }}>{draftLoaded ? 'Retry save' : 'Retry load'}</button>}{draftError && <button type="button" disabled={sending || reloadingDraft || closeLocked} onClick={() => { void reloadSavedDraft(); }}>Reload saved draft</button>}</div>}
         <HeldMessages queue={held} canSendNow />
+        {slash.menu}
         <ChatComposer value={draft} onChange={value => { if (!reloadInProgress.current && !isAgentDraftCloseLocked()) changeDraft(value); }} onSend={() => { void send(); }} onStop={() => { if (!isAgentDraftCloseLocked()) onInterrupt(); }}
+          inputRef={slash.inputRef} onInputKeyDown={slash.onKey} onCaret={slash.onCaret}
           placeholder={currentId ? 'Ask anything…' : 'Preparing session history…'} disabled={!currentId || !draftLoaded} readOnly={closeLocked || reloadingDraft} sending={sending}
           sendDisabled={closeLocked || reloadingDraft || !draft.trim() || sending || !draftLoaded || draftByteLength(draft) > MAX_AGENT_DRAFT_BYTES} stopDisabled={closeLocked}
           ariaLabel="Message the current agent"

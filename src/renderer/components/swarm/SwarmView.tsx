@@ -27,6 +27,7 @@ import { GRID_GAP, sameGridLayout, terminalGridLayout, type TerminalGridLayout }
 import { SwarmDock, AgentDetailPane, PlanPane, ChatPane, ActivityPane, RosterPane, MemoryPane, GitPane, MessageModal, useSwarmMemoryUnread } from './SwarmDock';
 import type { PlanFocus } from './SwarmDock';
 import { SwarmCommandBar } from './SwarmCommandBar';
+import { slashCommandName, slashShowsTerminal } from '../../lib/cli-slash-commands';
 import { isChatMessage } from './chat-model';
 import { chatImageBody, saveChatImages, type ChatImageDraft } from '../../lib/swarm/chat-images';
 import { useToastStore } from '../../stores/toast-store';
@@ -439,6 +440,15 @@ export const SwarmView: React.FC<SwarmViewProps> = ({ swarm, isActive }) => {
     try {
       if (cmdMode !== 'message' && !t) throw new Error('Write the goal before sending.');
       if (cmdMode !== 'message' && !coordinator) throw new Error('This swarm has no coordinator to receive the goal.');
+      if (cmdMode === 'message' && cmdImages.length === 0 && slashCommandName(t)) {
+        const { typed, missed } = await swarmController.sendOperatorCommand(ws, cmdTarget, t);
+        const names = (agents: Array<{ label: string }>) => agents.map(agent => agent.label).join(', ');
+        if (!typed.length) throw new Error(missed.length ? `${names(missed)} cannot take a command right now. Send it again when the agent is idle in its terminal.` : 'A command goes to an agent, not to a sub-agent. Choose an agent and try again.');
+        if (missed.length) useToastStore.getState().addToast('warning', `Not typed at ${names(missed)}: not ready for input right now.`);
+        setCmdText(current => current === cmdText ? '' : current);
+        if (typed.length === 1 && slashShowsTerminal({ cli: typed[0].agentType, cwd: swarm.rootPath, local: true }, t)) { setTerminals(true); setSelectedId(typed[0].id); }
+        return;
+      }
       const paths = await saveChatImages(swarm, cmdImages);
       let body = t;
       if (cmdMode !== 'message') {
@@ -799,7 +809,7 @@ export const SwarmView: React.FC<SwarmViewProps> = ({ swarm, isActive }) => {
               )}
               <div className="ssv-plan-changes" {...behindCover}><SwarmPlanChanges workspaceId={ws} onOpenPlan={() => setPanel('plan')} /></div>
               <div className="ssv-dockbar" {...behindCover}>
-                <SwarmCommandBar workspaceId={ws} agents={swarm.agents} target={cmdMode === 'message' ? cmdTarget : coordinator?.label ?? cmdTarget} onTarget={setCmdTarget} text={cmdText} onText={setCmdText} sending={sending} onSend={() => void send()} inputRef={cmdRef} images={cmdImages} onImages={setCmdImages} mode={cmdMode} onMode={setCmdMode} />
+                <SwarmCommandBar workspaceId={ws} agents={swarm.agents} rootPath={swarm.rootPath} target={cmdMode === 'message' ? cmdTarget : coordinator?.label ?? cmdTarget} onTarget={setCmdTarget} text={cmdText} onText={setCmdText} sending={sending} onSend={() => void send()} inputRef={cmdRef} images={cmdImages} onImages={setCmdImages} mode={cmdMode} onMode={setCmdMode} />
               </div>
             </>
           )}

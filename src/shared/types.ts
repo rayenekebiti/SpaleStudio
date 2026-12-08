@@ -347,6 +347,10 @@ export interface CliOptionCapability {
   perModel?: Record<string, string[]> | null;
 }
 
+/** A slash command found on this computer: reported by the CLI itself, or read from its command and skill folders. */
+export interface FoundSlashCommand { name: string; detail: string; hint: string; source: 'cli' | 'project' | 'user' | 'skill' }
+export interface CliSlashCommandsAnswer { cli: string; cwd: string; commands: FoundSlashCommand[]; pending: boolean }
+
 export interface AgentCliCapabilities {
   serviceTiers?: Record<string, Array<{ id: string; name: string }>>;
   permissionModes?: string[];
@@ -2077,6 +2081,8 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   cliCapabilities: (cliId: string, bin: string, force?: boolean) => Promise<AgentCliCapabilities>;
   clineHubEnsure?: (root: string) => Promise<{ running: boolean; started: boolean; pid?: number | null; error?: string }>;
   onCliCapabilities?: (cb: (caps: AgentCliCapabilities) => void) => () => void;
+  cliSlashCommands?: (cliId: string, bin: string, cwd: string) => Promise<CliSlashCommandsAnswer>;
+  onCliSlashCommands?: (cb: (answer: CliSlashCommandsAnswer) => void) => () => void;
   chatThreads: (op: ChatOp, input: Record<string, unknown>) => Promise<Record<string, unknown> & { ok?: boolean; error?: string }>;
   onChatEvent: (callback: (event: ChatEvent) => void) => () => void;
 

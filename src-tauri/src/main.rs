@@ -84,6 +84,7 @@ mod fsgit;
 mod gamemode;
 mod hooks;
 mod clicaps;
+mod slashcmds;
 mod cli_update;
 mod clinehub;
 mod terminal_output;
@@ -924,6 +925,25 @@ fn bridge_sync(
                 });
             }
             cached.unwrap_or_else(|| serde_json::json!({ "cli": cli, "pending": true }))
+        }
+        "cliSlashCommands" => {
+            let (cli, bin, cwd) = (S(0).to_string(), S(1).to_string(), S(2).to_string());
+            let found = slashcmds::scan(&cli, &cwd);
+            let known = if slashcmds::probes(&cli) { slashcmds::probed(&cli, &cwd) } else { None };
+            let fresh = known.as_ref().is_some_and(|(_, fresh)| *fresh);
+            let asking = slashcmds::probes(&cli) && !fresh && slashcmds::begin_probe(&cli, &cwd);
+            if asking {
+                let ev = events.clone();
+                let (c2, b2, d2, found2) = (cli.clone(), bin, cwd.clone(), found.clone());
+                std::thread::spawn(move || {
+                    let reported = slashcmds::probe(&c2, &b2, &d2);
+                    slashcmds::end_probe(&c2, &d2);
+                    if let Some(reported) = reported {
+                        ev.emit("cli:slashCommands", slashcmds::answer(&c2, &d2, slashcmds::merged(reported, found2), false));
+                    }
+                });
+            }
+            slashcmds::answer(&cli, &cwd, slashcmds::merged(known.map(|(list, _)| list).unwrap_or_default(), found), asking)
         }
         "clineHubEnsure" => clinehub::ensure(S(0))?,
         "cliPreparationStatus" => cli_update::status(S(0)),

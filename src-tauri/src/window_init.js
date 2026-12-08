@@ -192,6 +192,7 @@
     onSetupProgress: 'setup:progress',
     onClaudeHookEvent: 'claude:hookEvent',
     onCliCapabilities: 'cli:capabilities',
+    onCliSlashCommands: 'cli:slashCommands',
     onChatEvent: 'chat:event',
     onMemoryChanged: 'memory:changed',
     onResourceUpdate: 'resource:update',

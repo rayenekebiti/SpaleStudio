@@ -202,6 +202,40 @@ pub fn read_small_text(computer: &Value, remote: &str) -> Result<String, String>
     result
 }
 
+/// Several small text files in one visit, each from the home folder there. One that is not there, or is too
+/// large to be a settings file, is None; the visit itself failing is the error.
+fn read_small_texts(computer: &Value, remotes: &[&str]) -> Result<Vec<Option<String>>, String> {
+    let destination = Destination::from(computer)?;
+    let dir = std::env::temp_dir().join(format!("spale-remote-{}", crate::core::new_uuid()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let copies: Vec<PathBuf> = (0..remotes.len()).map(|at| dir.join(format!("copy-{at}"))).collect();
+    let mut script = String::from("pwd\n");
+    let asked = remotes.iter().zip(&copies).try_for_each(|(remote, copy)| {
+        script.push_str(&format!("get {} {}\n", quoted(remote)?, quoted(&copy.to_string_lossy().replace('\\', "/"))?));
+        Ok::<(), String>(())
+    });
+    script.push_str("bye\n");
+    let result = asked.and_then(|_| sftp(&destination, &script)).map(|_| copies.iter().map(|copy| {
+        let small = std::fs::metadata(copy).is_ok_and(|meta| meta.is_file() && meta.len() <= 64 * 1024);
+        small.then(|| std::fs::read_to_string(copy).ok()).flatten()
+    }).collect());
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// The model and effort a CLI has saved on that computer, read from its own settings files there.
+pub fn cli_defaults(computer: &Value, cli: &str) -> Result<Value, String> {
+    let files = crate::clidefaults::files_there(cli);
+    if files.is_empty() { return Err("That agent keeps no settings that can be read.".into()); }
+    let texts = read_small_texts(computer, files)?;
+    let agent_files = crate::clidefaults::agent_files_there(cli, &texts);
+    let agent = if agent_files.is_empty() { None } else {
+        let names: Vec<&str> = agent_files.iter().map(String::as_str).collect();
+        read_small_texts(computer, &names).ok().and_then(|found| found.into_iter().flatten().next())
+    };
+    Ok(crate::clidefaults::answer_from(cli, &texts, agent.as_deref()))
+}
+
 pub fn run_there(computer: &Value, command: &str) -> Result<(), String> {
     let destination = Destination::from(computer)?;
     let mut ssh = destination.command("ssh", "-p")?;

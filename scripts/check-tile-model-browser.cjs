@@ -1,0 +1,251 @@
+// The model and effort chips of an agent's tile, driven in the real TileChat: what they show before the agent
+// has answered (its own account's saved defaults, another computer's), and how a change made in the agent's own
+// terminal reaches them without waiting for its next answer.
+const fixtureHtml = String.raw `<!doctype html><html><head><meta charset="utf-8"><title>Tile model</title><style>html,body{margin:0;background:#0a0a0a}#root{display:grid;gap:8px;padding:8px}</style></head><body><main id="root"></main><script type="module">
+import React from 'react';import {createRoot} from 'react-dom/client';
+const f=window.__fixture={calls:[],unexpected:[],hooks:new Set(),sends:[],bindings:{},roots:{},conversations:{},defaults:{},there:{}};
+const levels=ids=>ids.map(id=>({id,label:id}));
+const caps={
+ claude:{cli:'claude',installed:true,chat:{models:[
+  {id:'claude-opus-5-5',label:'Opus 5.5',efforts:levels(['low','medium','high','xhigh','max'])},
+  {id:'claude-fable-5-2',label:'Fable 5.2',efforts:levels(['low','medium','high','xhigh','max'])}]}},
+ codex:{cli:'codex',installed:true,chat:{models:[
+  {id:'gpt-6.2-astra',label:'GPT-6.2 Astra',efforts:levels(['low','medium','high','xhigh'])},
+  {id:'gpt-6.1-sol',label:'GPT-6.1 Sol',efforts:levels(['low','medium','high'])}]}},
+ opencode:{cli:'opencode',installed:true,chat:{models:[
+  {id:'kimi/k3',label:'Kimi K3',efforts:levels(['low','high','max'])},
+  {id:'openai/gpt-6.2',label:'GPT-6.2',efforts:levels(['low','high','max'])}]}},
+};
+const none=cli=>({cli,cwd:'',model:null,effort:null,efforts:{}});
+const base={
+ terminalContinuation:async(key,archive)=>({historyKey:key,latestArchiveId:archive,archiveIds:[archive],resumeStatus:'missing'}),
+ agentSessionHistory:async(op,input)=>{if(op!=='get')throw Error('Unexpected history op '+op);
+  const b=f.bindings[input.id];if(!b)return{ok:false,error:'Session is not in Studio history'};
+  return{ok:true,entry:{id:input.id,sessionId:b.terminal,provider:b.provider,title:'',cwd:'D:/fixture',createdAt:1,updatedAt:1,mode:'terminal',...(b.native?{nativeSessionId:b.native}:{})},draft:'',draftRevision:0};},
+ providerHistoryRead:async input=>{f.calls.push({op:'read',id:input.id});await new Promise(r=>setTimeout(r,5));
+  const messages=f.conversations[input.id];if(!messages)throw Error('Provider conversation not found');return{messages,more:false};},
+ onClaudeHookEvent:cb=>{f.hooks.add(cb);return()=>f.hooks.delete(cb);},
+ cliCapabilities:async cli=>caps[cli]??{cli,installed:false},
+ onCliCapabilities:()=>()=>{},
+ // What each CLI has saved, by the account scope the agent was started in ('' is the CLI's own settings).
+ cliDefaults:async(cli,cwd,scope)=>{f.calls.push({op:'defaults',cli,cwd,scope:scope??''});
+  return{...(f.defaults[cli+'|'+(scope??'')]??f.defaults[cli+'|']??none(cli)),cli,cwd};},
+ sshCliDefaults:async(reach,cli)=>{f.calls.push({op:'there',cli,computer:reach?.id,host:reach?.host});
+  const saved=f.there[reach?.id+'|'+cli];if(saved==='down')throw Error('That computer did not answer.');return{...(saved??none(cli)),cli,cwd:''};},
+};
+window.spalestudio=new Proxy(base,{get(target,key){if(key in target)return target[key];if(typeof key!=='string'||key==='then'||key==='toJSON')return undefined;
+ return(...args)=>{f.unexpected.push(key);return key.startsWith('on')?()=>{}:Promise.resolve(null);};}});
+const {useCliCapsStore}=await import('/stores/cli-caps-store.ts');
+useCliCapsStore.setState({caps});
+const {useSettingsStore}=await import('/stores/settings-store.ts');
+useSettingsStore.setState({settings:{...useSettingsStore.getState().settings,sshComputers:[{id:'box',name:'Box',host:'box.example',user:'me'}],sshKeyFile:''}});
+const {useSshLaunchStore}=await import('/lib/ssh-launch.ts');
+f.remote=(session,cli)=>{useSshLaunchStore.setState(s=>({cliBySession:{...s.cliBySession,[session]:cli}}));return true;};
+const {emitTerminalInput}=await import('/lib/swarm/terminal-feed.ts');
+f.keys=(session,data)=>{emitTerminalInput(session,data);return true;};
+const tracker=await import('/lib/tile-conversation.ts');tracker.watchTileConversations();
+const {TileChat}=await import('/components/terminal/TileChat.tsx');
+f.session=(id,cliId,archiveId,extra={})=>({id,type:'agent',name:'Agent '+id,cwd:'D:/fixture',shell:'pwsh.exe',createdAt:1,isActive:true,cliId,archiveId,historyKey:'key-'+id,...extra});
+f.mount=(id,session,visible=true)=>{let host=document.getElementById('tile-'+id);
+ if(!host){host=document.createElement('div');host.id='tile-'+id;host.style.cssText='height:300px;position:relative;display:flex';document.getElementById('root').append(host);f.roots[id]=createRoot(host);}
+ f.roots[id].render(React.createElement(TileChat,{session,visible,asking:false,onSend:async text=>{f.sends.push({id,text});},onInterrupt:()=>{},onShowTerminal:()=>{}}));return true;};
+f.chip=(id,label)=>document.querySelector('#tile-'+id+' button[aria-label="'+label+'"] .asg-chip-label')?.textContent??null;
+f.model=id=>f.chip(id,'Model');
+f.effort=id=>f.chip(id,'Reasoning effort');
+f.hook=(agentId,event)=>{for(const cb of [...f.hooks])cb({agentId,event});return true;};
+f.asked=(op,match)=>f.calls.filter(c=>c.op===op&&Object.entries(match).every(([k,v])=>c[k]===v)).length;
+f.ready=true;
+</script></body></html>`;
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const repo = path.resolve(__dirname, '..');
+const artifactArg = process.argv.slice(2).find(arg => !arg.startsWith('--'));
+const artifact = artifactArg ? path.resolve(artifactArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'spalestudio-tile-model-'));
+const port = 5219;
+const candidates = process.platform === 'win32' ? [path.join(process.env.PROGRAMFILES || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'), path.join(process.env['PROGRAMFILES(X86)'] || 'C:/Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe')] : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+const chrome = process.env.CHROME_PATH || candidates.find(candidate => fs.existsSync(candidate));
+if (!chrome || !fs.existsSync(chrome)) throw Error('No Chromium browser found. Set CHROME_PATH to its executable; this check never installs a browser.');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+fs.mkdirSync(artifact, { recursive: true });
+const results = { at: new Date().toISOString(), scope: 'Real TileChat and its model chips in isolated Chromium. The CLIs\' saved settings, their conversations and the terminal\'s keys are mocked; no native application, PTY, ssh or provider runs.', checks: [], failures: [], errors: [], cleanup: {} };
+let server, browser, client, browserExited = false;
+
+async function connect(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = e => {
+    const packet = JSON.parse(e.data);
+    if (packet.id) {
+      const waiter = pending.get(packet.id);
+      if (waiter) { pending.delete(packet.id); clearTimeout(waiter.timer); packet.error ? waiter.reject(Error(packet.error.message)) : waiter.resolve(packet.result); }
+    } else if (packet.method === 'Runtime.exceptionThrown') results.errors.push(packet.params.exceptionDetails.exception?.description || packet.params.exceptionDetails.text);
+  };
+  const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(Error('CDP timeout ' + method)); }, 15000); pending.set(id, { resolve, reject, timer }); ws.send(JSON.stringify({ id, method, params })); });
+  const evaluate = async expression => {
+    const response = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (response.exceptionDetails) throw Error(response.exceptionDetails.exception?.description || response.exceptionDetails.text);
+    return response.result?.value;
+  };
+  return { call, evaluate, close: () => ws.close() };
+}
+async function settle(expression, ms = 3000) {
+  for (let waited = 0; waited < ms; waited += 50) { if (await client.evaluate(expression)) return true; await delay(50); }
+  return false;
+}
+async function check(name, expression) {
+  const value = await client.evaluate(`(()=>{const ok=(${expression});return ok===true?true:{model:Object.fromEntries(Object.keys(__fixture.roots).map(id=>[id,[__fixture.model(id),__fixture.effort(id)]]))};})()`);
+  if (value === true) { results.checks.push(name); console.log('PASS ' + name); return; }
+  results.failures.push({ name, value });
+  console.log('FAIL ' + name + ' [' + JSON.stringify(value) + ']');
+}
+const js = value => JSON.stringify(value);
+const chips = (tile, model, effort) => `__fixture.model(${js(tile)})===${js(model)}&&__fixture.effort(${js(tile)})===${js(effort)}`;
+const say = (id, role, text, more = {}) => ({ id, role, text, ...more });
+const set = (id, what) => ({ id, role: 'system', text: '', set: what });
+const converse = (id, messages) => client.evaluate(`(__fixture.conversations[${js(id)}]=${js(messages)},true)`);
+const bind = (archive, terminal, provider, native) => client.evaluate(`(__fixture.bindings[${js(archive)}]=${js({ terminal, provider, ...(native ? { native } : {}) })},true)`);
+const mount = (id, cli, archive, extra = {}) => client.evaluate(`__fixture.mount(${js(id)},__fixture.session(${js(id)},${js(cli)},${js(archive)},${js(extra)}))`);
+const saved = (key, value) => client.evaluate(`(__fixture.defaults[${js(key)}]=${js(value)},true)`);
+const keys = (session, data) => client.evaluate(`__fixture.keys(${js(session)},${js(data)})`);
+
+async function main() {
+  const { createServer } = await import(pathToFileURL(path.join(repo, 'node_modules/vite/dist/node/index.js')).href);
+  server = await createServer({ configFile: path.join(repo, 'vite.renderer.config.ts'), cacheDir: path.join(artifact, 'vite-cache'), server: { host: '127.0.0.1', port, strictPort: true, hmr: false }, logLevel: 'warn', optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'lucide-react'] }, plugins: [{ name: 'tile-model-fixture', enforce: 'pre', configureServer(vite) {
+    vite.middlewares.use(async (req, res, next) => {
+      if (req.url?.split('?')[0] !== '/__tile-model.html') return next();
+      try { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml(req.url, fixtureHtml)); } catch (error) { next(error); }
+    });
+  } }] });
+  await server.listen();
+  const profile = path.join(artifact, 'chrome-profile-' + Date.now());
+  browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-default-apps', '--disable-extensions', '--disable-sync', '--window-size=1000,1600', 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  browser.once('exit', () => { browserExited = true; });
+  browser.stderr.on('data', data => fs.appendFileSync(path.join(artifact, 'chrome.log'), data));
+  let target;
+  for (let n = 0; n < 80; n++) {
+    try {
+      const cdpPort = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
+      target = (await (await fetch('http://127.0.0.1:' + cdpPort + '/json/list')).json()).find(t => t.type === 'page');
+      if (target) break;
+    } catch { }
+    await delay(100);
+  }
+  assert.ok(target, 'Chromium did not open a page');
+  client = await connect(target);
+  await client.call('Runtime.enable');
+  await client.call('Page.enable');
+  await client.call('Page.navigate', { url: 'http://127.0.0.1:' + port + '/__tile-model.html' });
+  assert.ok(await settle('window.__fixture?.ready===true', 30000), 'Fixture did not load: ' + results.errors.join('\n'));
+
+  // An agent on an account of its own has saved defaults of its own.
+  await saved('claude|', { model: 'claude-opus-5-5', effort: 'medium', efforts: {} });
+  await saved('claude|arch-own', { model: 'claude-fable-5-2', effort: 'xhigh', efforts: {} });
+  await bind('arch-main', 'a1', 'claude');
+  await bind('arch-own', 'a2', 'claude');
+  await mount('a1', 'claude', 'arch-main');
+  await mount('a2', 'claude', 'arch-own');
+  await settle(`${chips('a1', 'Opus 5.5', 'Medium')}&&__fixture.model('a2')!==null&&__fixture.effort('a2')!==null`);
+  await check('Before its first answer a tile names what its own account has saved, not the main account\'s',
+    `${chips('a1', 'Opus 5.5', 'Medium')}&&${chips('a2', 'Fable 5.2', 'Extra High')}&&__fixture.asked('defaults',{cli:'claude',scope:'arch-own'})>0&&__fixture.asked('defaults',{cli:'claude',scope:'arch-main'})>0`);
+
+  // An agent on another computer: its CLI's settings are read there.
+  await client.evaluate(`(__fixture.there['box|codex']={model:'gpt-6.1-sol',effort:'high',efforts:{}},__fixture.remote('r1','codex'))`);
+  await bind('arch-r1', 'r1', 'codex');
+  await mount('r1', 'codex', 'arch-r1', { ssh: { computer: 'box' } });
+  await settle(chips('r1', 'GPT-6.1 Sol', 'High'));
+  await check('A tile whose agent runs on a saved computer names what its CLI has saved there',
+    `${chips('r1', 'GPT-6.1 Sol', 'High')}&&__fixture.asked('there',{cli:'codex',computer:'box',host:'box.example'})>0&&__fixture.asked('defaults',{cli:'codex'})===0`);
+  const visits = await client.evaluate(`__fixture.asked('there',{cli:'codex'})`);
+  await keys('r1', 'look at the tests\r');
+  await delay(3600);
+  await check('A message written to an agent on another computer is no reason for another visit there', `__fixture.asked('there',{cli:'codex'})===${visits}`);
+  await client.evaluate(`(__fixture.there['box|codex']={model:'gpt-6.2-astra',effort:'low',efforts:{}},true)`);
+  await keys('r1', '/model\r');
+  await settle(chips('r1', 'GPT-6.2 Astra', 'Low'), 6000);
+  await check('A / command typed to it is: what its CLI saved there afterwards shows', chips('r1', 'GPT-6.2 Astra', 'Low'));
+
+  // Claude Code: a /effort or /model typed in its terminal is in its conversation at once, as its reply.
+  await saved('claude|arch-c1', { model: 'claude-opus-5-5', effort: 'medium', efforts: {} });
+  await bind('arch-c1', 'c1', 'claude', 'conv-c1');
+  await converse('conv-c1', [say('1:0', 'user', 'Plan'), say('2:0', 'assistant', 'Planned.', { model: 'claude-opus-5-5', effort: 'high' })]);
+  await mount('c1', 'claude', 'arch-c1');
+  await settle(chips('c1', 'Opus 5.5', 'High'));
+  await check('A tile whose agent has answered names what it answered with', chips('c1', 'Opus 5.5', 'High'));
+  await converse('conv-c1', [say('1:0', 'user', 'Plan'), say('2:0', 'assistant', 'Planned.', { model: 'claude-opus-5-5', effort: 'high' }), say('3:0', 'user', '/effort max'), set('4:0', { effort: 'max' })]);
+  await keys('c1', '/effort max\r');
+  await settle(chips('c1', 'Opus 5.5', 'Max'), 4000);
+  await check('An effort typed in Claude Code\'s own terminal shows without waiting for its next answer', chips('c1', 'Opus 5.5', 'Max'));
+  await converse('conv-c1', [say('1:0', 'user', 'Plan'), say('2:0', 'assistant', 'Planned.', { model: 'claude-opus-5-5', effort: 'high' }), say('3:0', 'user', '/effort max'), set('4:0', { effort: 'max' }),
+    say('5:0', 'user', '/model'), set('6:0', { model: 'Fable 5.2', saved: true })]);
+  await saved('claude|arch-c1', { model: 'claude-fable-5-2', effort: 'medium', efforts: { 'claude-fable-5-2': 'xhigh' } });
+  await keys('c1', '/model\r');
+  await settle(chips('c1', 'Fable 5.2', 'Extra High'), 6000);
+  await check('A model picked there shows the same way, with the effort that model has saved', chips('c1', 'Fable 5.2', 'Extra High'));
+  await converse('conv-c1', [say('1:0', 'user', 'Plan'), say('2:0', 'assistant', 'Planned.', { model: 'claude-opus-5-5', effort: 'high' }), say('3:0', 'user', '/effort max'), set('4:0', { effort: 'max' }),
+    say('5:0', 'user', '/model'), set('6:0', { model: 'Fable 5.2', saved: true }), say('7:0', 'user', 'Go'), say('8:0', 'assistant', 'Done.', { model: 'claude-fable-5-2', effort: 'low' })]);
+  await client.evaluate(`__fixture.hook('c1',{hook_event_name:'Stop',session_id:'conv-c1',cli:'claude',agent:'claude',spale_archive_id:'arch-c1'})`);
+  await settle(chips('c1', 'Fable 5.2', 'Low'), 4000);
+  await check('Its next answer tells the truth again', chips('c1', 'Fable 5.2', 'Low'));
+
+  // Codex keeps no such reply: what it saves right after a command in that terminal is the change made there.
+  await saved('codex|', { model: 'gpt-6.2-astra', effort: 'medium', efforts: {} });
+  for (const id of ['x1', 'x2']) {
+    await bind('arch-' + id, id, 'codex', 'conv-' + id);
+    await converse('conv-' + id, [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh' }), say('2:0', 'user', 'Plan'), say('3:0', 'assistant', 'Planned.')]);
+    await mount(id, 'codex', 'arch-' + id);
+  }
+  await settle(`${chips('x1', 'GPT-6.2 Astra', 'Extra High')}&&${chips('x2', 'GPT-6.2 Astra', 'Extra High')}`);
+  await check('Two Codex tiles name what each last answered with', `${chips('x1', 'GPT-6.2 Astra', 'Extra High')}&&${chips('x2', 'GPT-6.2 Astra', 'Extra High')}`);
+  await keys('x2', 'run the tests\r');
+  await keys('x1', '/model\r');
+  await keys('x1', '\u001b[B');
+  await keys('x1', '\r');
+  await saved('codex|', { model: 'gpt-6.1-sol', effort: 'low', efforts: {} });
+  await settle(chips('x1', 'GPT-6.1 Sol', 'Low'), 4000);
+  await check('A model and effort picked in Codex\'s own terminal show without waiting for its next answer', chips('x1', 'GPT-6.1 Sol', 'Low'));
+  await delay(600);
+  await check('The other Codex tile, which was only written to, still names what it last answered with', chips('x2', 'GPT-6.2 Astra', 'Extra High'));
+  await converse('conv-x1', [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh' }), say('2:0', 'user', 'Plan'), say('3:0', 'assistant', 'Planned.'),
+    say('4:0', 'system', '', { model: 'gpt-6.1-sol', effort: 'medium' }), say('5:0', 'user', 'Go'), say('6:0', 'assistant', 'Done.')]);
+  await client.evaluate(`__fixture.hook('x1',{hook_event_name:'Stop',session_id:'conv-x1',cli:'codex',agent:'codex',spale_archive_id:'arch-x1'})`);
+  await settle(chips('x1', 'GPT-6.1 Sol', 'Medium'), 4000);
+  await check('Codex\'s next answer tells the truth again', chips('x1', 'GPT-6.1 Sol', 'Medium'));
+
+  // OpenCode starts on its agent's or its config's model; a pick in its own list is the model last picked.
+  await saved('opencode|', { model: 'kimi/k3', picked: 'openai/gpt-6.2', effort: null, efforts: { 'kimi/k3': 'max', 'openai/gpt-6.2': 'low' } });
+  await bind('arch-o1', 'o1', 'opencode');
+  await mount('o1', 'opencode', 'arch-o1');
+  await settle(chips('o1', 'Kimi K3', 'Max'));
+  await check('An OpenCode tile that has not answered names the model a new conversation starts on, not the one last picked', chips('o1', 'Kimi K3', 'Max'));
+  await keys('o1', '/models\r');
+  await keys('o1', '\r');
+  await saved('opencode|', { model: 'kimi/k3', picked: 'openai/gpt-6.2', effort: null, efforts: { 'kimi/k3': 'max', 'openai/gpt-6.2': 'high' } });
+  await settle(chips('o1', 'GPT-6.2', 'High'), 6000);
+  await check('After a pick in OpenCode\'s own list, typed in its terminal, the tile names the model and variant picked', chips('o1', 'GPT-6.2', 'High'));
+
+  await check('No chat face started, resumed or wrote anything', `!__fixture.unexpected.some(name=>/create|start|resume|spawn|launch|restore|continu|recover|write|send/i.test(name))&&__fixture.sends.length===0`);
+  results.unexpected = await client.evaluate('__fixture.unexpected');
+  assert.deepEqual(results.errors, [], 'Page errors');
+  assert.deepEqual(results.failures, [], results.failures.length + ' check(s) failed');
+  results.pass = true;
+}
+main().catch(error => { results.pass = false; results.failure = error.stack; console.error(error.message); process.exitCode = 1; }).finally(async () => {
+  if (client) {
+    try { await client.call('Browser.close'); results.cleanup.browserCloseRequested = true; } catch (error) { results.cleanup.browserCloseError = String(error); }
+    client.close();
+  }
+  if (browser) {
+    for (let n = 0; n < 50 && !browserExited; n++) await delay(100);
+    results.cleanup.browserExited = browserExited;
+    if (!browserExited) { browser.kill(); results.cleanup.forcedRootCleanup = true; }
+  }
+  if (server) { await server.close(); results.cleanup.viteClosed = true; }
+  fs.writeFileSync(path.join(artifact, 'results.json'), JSON.stringify(results, null, 2));
+  console.log(JSON.stringify({ pass: results.pass, checks: results.checks.length, failed: results.failures.length, artifact, cleanup: results.cleanup }));
+});

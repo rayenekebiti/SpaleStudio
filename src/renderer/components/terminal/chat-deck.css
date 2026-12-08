@@ -84,8 +84,33 @@
 .cdk-slot > .terminal-panel { flex: 1; min-width: 0; min-height: 0; margin: 0; }
 .cdk-room > .cth-shell { flex: 1; min-width: 0; min-height: 0; }
 
-.cdk-ghost { position: fixed; z-index: var(--z-overlay, 150); border: 1px solid color-mix(in srgb, var(--text-primary, #fafafa) 34%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--text-primary, #fafafa) 7%, transparent); box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.6); pointer-events: none; transform-origin: 0 0; will-change: transform, opacity; }
-
+/* All in chat and back (lib/chat-deck-motion): the browser holds a picture of the Space as it was while the new
+   one is built, then blends the two. The page around the Space is not pictured, so the bar and the sidebar stay
+   live and can be pressed. Every picture moves on one clock and one curve: fast off the mark, soft at the end. */
+:root[data-stage-motion] { view-transition-name: none; }
+:root[data-stage-motion]::view-transition { pointer-events: none; }
+:root[data-stage-motion]::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+/* A picture is never stretched or zoomed: it stays the size it was drawn, anchored where its text starts, and the
+   moving box shows more or less of it. So a tile changing shape reads as a window being resized, sharp all the way. */
+:root[data-stage-motion]::view-transition-image-pair(*) { overflow: clip; border-radius: var(--radius-lg, 13px); }
+:root[data-stage-motion]::view-transition-old(*), :root[data-stage-motion]::view-transition-new(*) { block-size: 100%; object-fit: none; object-position: left top; }
+/* The Space itself: the old picture stays whole underneath and the new one comes in over it, so what did not change never dims. */
+:root[data-stage-motion]::view-transition-image-pair(space-stage) { isolation: auto; overflow: visible; border-radius: 0; }
+:root[data-stage-motion]::view-transition-old(space-stage) { animation: none; opacity: 1; mix-blend-mode: normal; }
+:root[data-stage-motion]::view-transition-new(space-stage) { animation: cdk-blend-in 190ms cubic-bezier(0.2, 0, 0, 1) both; mix-blend-mode: normal; }
+/* The tile one was working in grows into the chat, and the chat shrinks back into it. It is a panel of its own
+   colour lifted over the rest while it moves: what it showed lets go quickly and what it becomes comes in after,
+   so two layouts are never read through each other. */
+:root[data-stage-motion]::view-transition-group(space-hero) { z-index: 1; }
+:root[data-stage-motion]::view-transition-image-pair(space-hero) { isolation: auto; background: var(--bg-terminal, var(--bg-primary, #111)); animation: cdk-lift 300ms cubic-bezier(0.2, 0, 0, 1) both; }
+:root[data-stage-motion]::view-transition-old(space-hero) { animation: cdk-blend-out 110ms linear both; mix-blend-mode: normal; }
+:root[data-stage-motion]::view-transition-new(space-hero) { animation: cdk-blend-in 170ms 50ms cubic-bezier(0.2, 0, 0, 1) both; mix-blend-mode: normal; }
+@keyframes cdk-blend-in { from { opacity: 0; } }
+@keyframes cdk-blend-out { to { opacity: 0; } }
+@keyframes cdk-lift {
+  from, 60% { box-shadow: 0 0 0 1px var(--border-primary, #ffffff1f), 0 24px 64px -24px rgba(0, 0, 0, 0.62); }
+  to { box-shadow: 0 0 0 1px transparent, 0 24px 64px -24px transparent; }
+}
 @keyframes cdk-rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes cdk-tab-in { from { opacity: 0; transform: translateY(5px); } }
 @keyframes cdk-in-next { from { opacity: 0; transform: translateX(14px); } }

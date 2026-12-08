@@ -31,7 +31,10 @@ fn sql_snapshot_from(tx:&rusqlite::Connection,id:&str)->Result<Value>{
     if cwd.is_empty()||cwd.len()>32768||cwd.chars().any(char::is_control){return Err("OpenCode working folder is invalid.".into());}
     let newer=sql_new_layout(&tx,id)?;
     let mut hash=Sha256::new();let mut total=0u64;let mut total_rows=0i64;
-    for (table,filter,order) in [("session","id","id"),("message","session_id","id"),("part","session_id","id"),("session_message","session_id","id"),("session_input","session_id","id"),("session_context_epoch","session_id","session_id"),("todo","session_id","position")]{
+    // OpenCode 2 keeps its sessions in `session_v2` and an answer's parts in `session_part`. Both are counted only
+    // where they exist, so the revision of a conversation in the older layout is what it was before they were.
+    for (table,filter,order,since_two) in [("session","id","id",false),("session_v2","id","id",true),("message","session_id","id",false),("part","session_id","id",false),("session_message","session_id","id",false),("session_part","session_id","message_id,ordinal",true),("session_input","session_id","id",false),("session_context_epoch","session_id","session_id",false),("todo","session_id","position",false)]{
+        if since_two&&!sql_table(&tx,table)?{continue}
         hash.update(table.as_bytes());
         if !sql_table(&tx,table)?{hash.update(b"absent");continue}
         let mut info=tx.prepare("SELECT substr(name,1,129) FROM pragma_table_info(?1) LIMIT 65").map_err(|_|"Unsupported history schema")?;
@@ -124,6 +127,25 @@ fn verify_with(homes:&Homes,provider:&str,id:&str,cwd:&str,expected:&str)->Resul
     }
     fn new_sql(f:&Fixture)->rusqlite::Connection{
         let db=f.sql();db.execute_batch(OPENCODE_NEW_FIXTURE_SQL).unwrap();db.execute_batch("INSERT INTO session_message VALUES('msg_new','ses_exact','assistant',1,1,2,'{\"content\":[{\"type\":\"text\",\"text\":\"private new body\"}]}');INSERT INTO session_input VALUES('input_one','ses_exact','{\"text\":\"private queued input\"}','queue',2,NULL,1);INSERT INTO session_context_epoch VALUES('ses_exact','baseline','{\"private\":\"context\"}',1);INSERT INTO todo VALUES('ses_exact',0,'private task','pending');").unwrap();db
+    }
+    #[test]fn automation_resume_opencode_2_binds_the_parts_of_an_answer_and_leaves_older_revisions_as_they_were(){
+        let f=Fixture::new();let db=new_sql(&f);let older=snapshot_with(&f.homes,"opencode","ses_exact").unwrap();
+        db.execute_batch("CREATE TABLE unrelated(id TEXT);").unwrap();
+        assert_eq!(older["contentRevision"],snapshot_with(&f.homes,"opencode","ses_exact").unwrap()["contentRevision"],"a database without OpenCode 2's tables keeps the revision it had");
+        db.execute_batch("CREATE TABLE session_part(message_id TEXT NOT NULL,session_id TEXT NOT NULL,ordinal INTEGER NOT NULL,type TEXT NOT NULL,call_id TEXT,time_created INTEGER,time_updated INTEGER,data TEXT NOT NULL);INSERT INTO session_part VALUES('msg_new','ses_exact',0,'text',NULL,1,2,'{\"type\":\"text\",\"text\":\"private part\"}');INSERT INTO session_part VALUES('msg_new','ses_other',0,'text',NULL,1,2,'{\"type\":\"text\",\"text\":\"another conversation\"}');").unwrap();
+        let parted=snapshot_with(&f.homes,"opencode","ses_exact").unwrap();
+        assert_ne!(older["contentRevision"],parted["contentRevision"],"the parts of an answer are part of what was reviewed");
+        assert!(parted["contentBytes"].as_u64().unwrap()>older["contentBytes"].as_u64().unwrap());assert!(!parted.to_string().contains("private"));
+        db.execute("UPDATE session_part SET data='{}' WHERE session_id='ses_other'",[]).unwrap();
+        assert_eq!(parted["contentRevision"],snapshot_with(&f.homes,"opencode","ses_exact").unwrap()["contentRevision"],"another conversation's parts are not this one's");
+        db.execute("UPDATE session_part SET data='{\"type\":\"text\",\"text\":\"changed\"}' WHERE session_id='ses_exact'",[]).unwrap();
+        assert_ne!(parted["contentRevision"],snapshot_with(&f.homes,"opencode","ses_exact").unwrap()["contentRevision"],"a changed part is a changed conversation");
+        // An answer as OpenCode 2 writes it: nothing in the message itself, its text in the parts.
+        db.execute_batch("INSERT INTO session_message VALUES('msg_two','ses_exact','assistant',2,1,2,'{\"content\":[]}');INSERT INTO session_part VALUES('msg_two','ses_exact',0,'text',NULL,1,2,'{\"type\":\"text\",\"text\":\"the answer kept in a part\"}');").unwrap();
+        let now=snapshot_with(&f.homes,"opencode","ses_exact").unwrap();
+        let page=selected_page_with(&f.homes,&json!({"provider":"opencode","id":"ses_exact","expectedRevision":now["contentRevision"]})).unwrap();
+        assert!(page.to_string().contains("the answer kept in a part"),"the page handed on carries the text of the answer");
+        assert!(selected_page_with(&f.homes,&json!({"provider":"opencode","id":"ses_exact","expectedRevision":parted["contentRevision"]})).unwrap_err().contains("changed"),"a revision reviewed before the answer no longer stands");
     }
     #[test]fn automation_resume_opencode_new_layout_binds_every_retained_projection_and_scope(){
         let f=Fixture::new();let db=new_sql(&f);let mut before=snapshot_with(&f.homes,"opencode","ses_exact").unwrap();assert_eq!(before["storageFormat"],"session_message");assert_eq!(before["pendingInputCount"],1);assert!(!before.to_string().contains("private"));

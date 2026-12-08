@@ -3,15 +3,21 @@ import { Cpu, SquareTerminal } from 'lucide-react';
 import { CHAT_EFFORT_LABEL } from '../../../shared/chat-types';
 import type { ChatModelChoice } from '../../../shared/chat-types';
 import { useCliCaps } from '../../stores/cli-caps-store';
-import { sameModel, savedEffort, useCliDefaults } from '../../lib/cli-defaults';
+import { askCliDefaults, cliDefaultsChanged, sameModel, savedEffort, useCliDefaults } from '../../lib/cli-defaults';
+import { onTerminalInput } from '../../lib/swarm/terminal-feed';
+import { followsSettingKeys, settingKeys } from '../../lib/setting-keys';
 import { ChipSelect, type ChipRow } from './chat-composer';
 import { EffortChip, EffortGlyph, effortTitle } from './effort-dial';
-import { modelLabel, type ModelInUse } from './tile-chat-items';
+import { modelLabel, modelNamed, type ModelInUse } from './tile-chat-items';
 
 // The model and effort of the agent in a tile. What the chips show is never a guess of this app, in the order
 // T3 Code's pickers follow (chosen, reported, default): what was picked here and is still on its way to the
 // agent, then what the agent's last answer says it ran on, then what the CLI has saved as its own default, and
 // last the level its model list marks as the default. With none of those the chip names no level at all.
+//
+// A change made in the agent's own terminal is told the same way, without waiting for its next answer: by the
+// CLI's reply to the command where its conversation keeps one (Claude Code), and elsewhere by what the CLI
+// saved just after keys went to that terminal.
 
 interface Commands { model: (id: string) => string; effort: (level: string) => string }
 
@@ -28,11 +34,20 @@ const SAFE = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,127}$/;
 const commandKind = (text: string): 'model' | 'effort' => (text.startsWith('/effort ') || text.startsWith('/variants') || text.includes('--reasoning=') ? 'effort' : 'model');
 const own = (table: object, key: string): boolean => Object.prototype.hasOwnProperty.call(table, key);
 
-/** `since` is the id of the agent's newest answer when the change went to it: a newer answer than that tells the truth again. */
-interface Override { model?: string; effort?: string; picker?: boolean; since: string }
+/**
+ * `since` is the id of the agent's newest answer when the change went to it: a newer answer than that tells the
+ * truth again. `saved` is a change the CLI saved itself, in a list of its own or by a command typed in its
+ * terminal: until that newer answer, what it has saved is newer than what it last answered with.
+ */
+interface Override { model?: string; effort?: string; saved?: boolean; since: string }
 interface State { queue: string[]; override: Override | null }
 const states = new Map<string, State>();
 const EMPTY: State = { queue: [], override: null };
+
+/** When the saved defaults are read again after keys: once the CLI has had time to save, and once more for a slow one. */
+const READ_AFTER_KEYS_MS = [1_200, 4_500];
+/** Another computer is a visit over ssh: one, when the keys have stopped. */
+const READ_AFTER_KEYS_THERE_MS = [3_000];
 
 export function tileModelSupported(cli: string): boolean {
   return own(COMMANDS, cli) || own(PICKERS, cli);
@@ -51,12 +66,18 @@ export interface TileModel {
   openPicker: (kind: 'model' | 'effort') => void;
 }
 
-export function useTileModel({ cli, archive, cwd = '', local = true, inUse, idle, send, onError, showTerminal }: {
+export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = true, scope, computer, inUse, idle, send, onError, showTerminal }: {
   cli: string;
   archive: string | null | undefined;
-  /** The agent's folder, and whether it runs on this computer: its saved defaults are read here only then. */
+  /** The terminal the agent runs in: keys that go to it can change its model or effort. */
+  sessionId?: string;
+  /** The agent's folder, and whether it runs on this computer. */
   cwd?: string;
   local?: boolean;
+  /** The account scope the agent was started in: on an account of its own it has saved defaults of its own. */
+  scope?: string;
+  /** The saved computer the agent runs on, when not this one: its saved defaults are read there. */
+  computer?: string;
   inUse: ModelInUse | null;
   idle: boolean;
   send: (text: string) => Promise<void>;
@@ -67,7 +88,10 @@ export function useTileModel({ cli, archive, cwd = '', local = true, inUse, idle
   const pickers = own(PICKERS, cli) ? PICKERS[cli] : undefined;
   const supported = !!commands || !!pickers;
   const caps = useCliCaps(supported ? cli : '');
-  const defaults = useCliDefaults(supported && local ? cli : '', cwd, !!pickers);
+  const there = local ? '' : computer ?? '';
+  const readable = supported && (local || !!there);
+  const defaults = useCliDefaults(readable ? cli : '', cwd, !!pickers, { scope, computer: there });
+  const savedChanged = readable ? cliDefaultsChanged(cli, cwd, { scope, computer: there }) : 0;
   const key = archive ? `${cli}\u0000${archive}` : '';
   const [state, setState] = useState<State>(() => (key && states.get(key)) || EMPTY);
   useEffect(() => { setState((key && states.get(key)) || EMPTY); }, [key]);
@@ -89,6 +113,31 @@ export function useTileModel({ cli, archive, cwd = '', local = true, inUse, idle
     if (!override || state.queue.length || sending.current || answered === override.since) return;
     update(current => (current.queue.length || !current.override ? current : { ...current, override: null }));
   }, [answered, state, update]);
+
+  // Keys that go to the agent's terminal may be a model or effort command, or a pick in the CLI's own list:
+  // what it has saved is read again once it has had time to save.
+  useEffect(() => {
+    if (!sessionId || !readable) return undefined;
+    let timers: number[] = [];
+    const place = { scope, computer: there };
+    const off = onTerminalInput((id, data) => {
+      if (id !== sessionId || !data || !settingKeys(sessionId, data)) return;
+      for (const timer of timers) window.clearTimeout(timer);
+      timers = (there ? READ_AFTER_KEYS_THERE_MS : READ_AFTER_KEYS_MS).map(wait => window.setTimeout(() => askCliDefaults(cli, cwd, place, true), wait));
+    });
+    return () => { off(); for (const timer of timers) window.clearTimeout(timer); };
+  }, [sessionId, readable, cli, cwd, scope, there]);
+  // Claude Code on this computer writes its reply to such a command into the conversation, which says it for
+  // that agent alone. Elsewhere a change of what the CLI has saved, right after keys went to this terminal, is
+  // the change made in it: newer than its last answer.
+  const savedTellsTyped = cli !== 'claude' || !local;
+  const seenChange = useRef(savedChanged);
+  useEffect(() => {
+    if (savedChanged === seenChange.current) return;
+    seenChange.current = savedChanged;
+    if (!savedTellsTyped || !sessionId || !followsSettingKeys(sessionId, savedChanged)) return;
+    update(current => ({ queue: current.queue, override: { ...(current.override ?? {}), saved: true, since: current.override?.since ?? latestAnswered.current } }));
+  }, [savedChanged, sessionId, savedTellsTyped, update]);
 
   const latestSend = useRef(send);
   latestSend.current = send;
@@ -126,10 +175,11 @@ export function useTileModel({ cli, archive, cwd = '', local = true, inUse, idle
   }, [caps]);
 
   const override = state.override;
-  // After this CLI's own list was opened from here, what it saved is newer than its last answer.
-  const savedFirst = !!override?.picker;
+  // After the CLI saved a change of its own, what it saved is newer than its last answer.
+  const savedFirst = !!override?.saved;
   const flagged = models.find(choice => choice.isDefault)?.id ?? (cli === 'claude' && models.some(choice => choice.id === 'default') ? 'default' : '');
-  const model = override?.model ?? (savedFirst ? defaults?.model : undefined) ?? inUse?.model ?? defaults?.model ?? flagged;
+  const typedModel = useMemo(() => (inUse?.setModel ? modelNamed(models, inUse.setModel) : undefined), [inUse?.setModel, models]);
+  const model = override?.model ?? (savedFirst ? defaults?.picked ?? defaults?.model : undefined) ?? typedModel ?? (inUse?.model || undefined) ?? defaults?.model ?? flagged;
   const chosenModel = useMemo(() => models.find(choice => choice.id === model) ?? models.find(choice => sameModel(choice.id, model)), [models, model]);
   const efforts = useMemo<ChatModelChoice['efforts']>(() => {
     if (chosenModel?.efforts.length) return chosenModel.efforts;
@@ -139,32 +189,33 @@ export function useTileModel({ cli, archive, cwd = '', local = true, inUse, idle
     return [...new Set(ids.map(id => id.trim()).filter(Boolean))].map(id => ({ id, label: CHAT_EFFORT_LABEL[id]?.title ?? id }));
   }, [chosenModel, model, caps]);
   const saved = savedEffort(defaults, model) || (chosenModel && chosenModel.id !== model ? savedEffort(defaults, chosenModel.id) : '');
-  const reported = inUse && (!model || sameModel(inUse.model, model) || inUse.model === model) ? inUse.effort : undefined;
+  // The level a typed command set is the agent's own word for it; an answer's effort counts for the model it ran on.
+  const reported = inUse?.setEffort ?? (inUse?.model && (!model || sameModel(inUse.model, model) || inUse.model === model) ? inUse.effort : undefined);
   const effort = override?.effort ?? (savedFirst ? saved || undefined : undefined) ?? reported ?? saved;
 
   const pick = useCallback((kind: 'model' | 'effort', id: string) => {
     if (!commands || !SAFE.test(id)) return;
     // Only a level the agent is known to be on is skipped: one that is merely its saved default is still sent.
-    const sure = kind === 'model' ? override?.model ?? inUse?.model : override?.effort ?? reported;
+    const sure = kind === 'model' ? override?.model ?? typedModel ?? (inUse?.model || undefined) : override?.effort ?? reported;
     if (sure === id) return;
     const text = kind === 'model' ? commands.model(id) : commands.effort(id);
     const resetsEffort = kind === 'model' && cli === 'codex';
     update(current => {
       const queue = current.queue.filter(queued => commandKind(queued) !== kind && !(resetsEffort && commandKind(queued) === 'effort'));
       const next: Override = { ...(current.override ?? { since: latestAnswered.current }), [kind]: id };
-      delete next.picker;
+      delete next.saved;
       if (resetsEffort) {
         const fallback = models.find(choice => choice.id === id)?.efforts.find(level => level.isDefault)?.id;
         if (fallback) next.effort = fallback; else delete next.effort;
       }
       return { queue: [...queue, text], override: next };
     });
-  }, [commands, override, inUse, reported, update, cli, models]);
+  }, [commands, override, inUse, typedModel, reported, update, cli, models]);
 
   const openPicker = useCallback((kind: 'model' | 'effort') => {
     if (!pickers) return;
     const text = kind === 'model' ? pickers.model : pickers.effort;
-    update(current => (current.queue.includes(text) ? current : { queue: [...current.queue, text], override: { picker: true, since: latestAnswered.current } }));
+    update(current => (current.queue.includes(text) ? current : { queue: [...current.queue, text], override: { saved: true, since: latestAnswered.current } }));
   }, [pickers, update]);
 
   return { supported, queued: state.queue.length > 0, model, effort, models, efforts, pick, picker: !!pickers, openPicker };

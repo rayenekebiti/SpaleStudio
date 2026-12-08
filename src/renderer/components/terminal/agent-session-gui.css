@@ -233,20 +233,30 @@
 .effort-glyph-hub { fill: var(--text-primary, #fafafa); }
 
 .effort-popover { z-index: 60; width: 300px; padding: 14px 14px 10px; border: 1px solid var(--border-primary, #ffffff1a); border-radius: 12px; background: var(--bg-tertiary, #202020); color: var(--text-primary, #fafafa); box-shadow: 0 18px 44px -18px #000000a6; outline: 0; font-family: var(--font-sans, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); }
-.effort-panel { --effort-d: 34px; display: flex; flex-direction: column; align-items: stretch; user-select: none; }
+/* The three colours of the fill are registered as colours, so a change of level blends from one set to the next
+   instead of snapping while the thumb is still on its way. */
+@property --effort-c0 { syntax: '<color>'; inherits: true; initial-value: #e59a0c; }
+@property --effort-c1 { syntax: '<color>'; inherits: true; initial-value: #f97316; }
+@property --effort-c2 { syntax: '<color>'; inherits: true; initial-value: #facc15; }
+.effort-panel { --effort-d: 34px; display: flex; flex-direction: column; align-items: stretch; user-select: none;
+  transition: --effort-c0 .42s ease, --effort-c1 .42s ease, --effort-c2 .42s ease; }
 .effort-word { text-align: center; font-size: 19px; font-weight: 600; line-height: 26px; white-space: nowrap; }
 .effort-word-level { display: inline-block; transition: color .32s; animation: effort-word-in .28s cubic-bezier(.2, .8, .3, 1.2); }
 .effort-hint { min-height: 34px; margin: 2px 0 10px; text-align: center; color: var(--text-secondary, #a1a1a1); font-size: 12px; line-height: 17px; animation: effort-fade-in .24s ease-out; }
 .effort-track { position: relative; height: var(--effort-d); padding: 0; border-radius: 999px; background: var(--bg-primary, #161616); box-shadow: 0 0 0 5px color-mix(in srgb, var(--text-primary, #fafafa) 9%, var(--bg-tertiary, #2b2b2b)); margin: 5px 5px 0; cursor: pointer; touch-action: none; outline: 0; }
 .effort-track:focus-visible { box-shadow: 0 0 0 5px color-mix(in srgb, var(--text-primary, #fafafa) 9%, var(--bg-tertiary, #2b2b2b)), 0 0 0 7px var(--accent-primary, #e59a0c); }
-.effort-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; overflow: hidden; transition: width .38s cubic-bezier(.34, 1.56, .64, 1);
-  background: linear-gradient(100deg, var(--effort-c0), var(--effort-c1), var(--effort-c2), var(--effort-c1), var(--effort-c0)); background-size: 300% 100%; animation: effort-flow var(--effort-flow, 2.2s) linear infinite; }
-.effort-fill::before { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffff42 50%, transparent 65%); background-size: 260% 100%; animation: effort-glint calc(var(--effort-flow, 2.2s) * .5) linear infinite; }
+/* The fill and the thumb move together and stop where they are going: an easing that overshoots carries them
+   out of the track at either end. The flow keeps one duration; its speed for a level is a playback rate set in
+   code, since a duration changed while it runs makes the colours jump. */
+.effort-fill { position: absolute; inset: 0 auto 0 0; max-width: 100%; border-radius: 999px; overflow: hidden; transition: width .34s cubic-bezier(.22, 1, .36, 1);
+  background: linear-gradient(100deg, var(--effort-c0), var(--effort-c1), var(--effort-c2), var(--effort-c1), var(--effort-c0)); background-size: 300% 100%; animation: effort-flow 2.2s linear infinite; }
+/* One highlight that enters at the left edge and leaves at the right; unrepeated, so a second one cannot be standing in the fill when the run starts over. */
+.effort-fill::before { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffff42 50%, transparent 65%) no-repeat; background-size: 260% 100%; animation: effort-glint 2.2s linear infinite; }
 .effort-fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #ffffff24, transparent 55%, #0000001f); }
 .effort-track--drag .effort-fill, .effort-track--drag .effort-thumb { transition: none; }
 .effort-dot { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: color-mix(in srgb, var(--text-primary, #fafafa) 22%, transparent); pointer-events: none; }
 .effort-dot--lit { background: #ffffff57; }
-.effort-thumb { position: absolute; top: 0; width: var(--effort-d); height: var(--effort-d); margin-left: calc(var(--effort-d) / -2); border-radius: 50%; background: #fff; box-shadow: 0 2px 9px #00000066; pointer-events: none; transition: left .38s cubic-bezier(.34, 1.56, .64, 1), transform .2s; }
+.effort-thumb { position: absolute; top: 0; width: var(--effort-d); height: var(--effort-d); margin-left: calc(var(--effort-d) / -2); border-radius: 50%; background: #fff; box-shadow: 0 2px 9px #00000066; pointer-events: none; transition: left .34s cubic-bezier(.22, 1, .36, 1), transform .2s; }
 .effort-track--drag .effort-thumb { transform: scale(1.1); }
 .effort-scale { position: relative; height: 22px; margin: 6px 5px 0; }
 .effort-scale button { position: absolute; top: 2px; transform: translateX(-50%); padding: 1px 4px; border: 0; border-radius: 4px; background: none; color: var(--text-tertiary, #7c7c7c); font: inherit; font-size: 10.5px; white-space: nowrap; cursor: pointer; }
@@ -260,7 +270,7 @@
 @keyframes effort-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .effort-fill, .effort-fill::before, .effort-word-level, .effort-hint { animation: none; }
-  .effort-fill, .effort-thumb { transition: none; }
+  .effort-fill, .effort-thumb, .effort-panel { transition: none; }
 }
 
 /* Agent menu: each agent CLI, the user's model shortcuts under it, and adding more. */

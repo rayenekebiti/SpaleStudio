@@ -45,6 +45,11 @@ to the agent; what the agent's last answer says it ran on; what the CLI has save
 (`src-tauri/src/clidefaults.rs`); the level its model list marks as the default. With none of those the control
 names no level at all.
 
+A change made in the agent's own terminal is told without waiting for its next answer: by the CLI's reply to the
+command where its conversation keeps one (Claude Code), and elsewhere by what the CLI saves right after a command
+typed in that terminal (`src/renderer/lib/setting-keys.ts`). The saved default is read from where that agent
+keeps it: the folder of the account it runs on, or the computer it runs on.
+
 ## Before calling a change done
 
 - `npm run check:types`, and `npm run check:i18n` when text a person reads was added: it needs a translation in

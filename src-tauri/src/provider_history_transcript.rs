@@ -181,6 +181,44 @@ pub(super) fn claude_not_said(value: &Value) -> bool {
         || value["origin"]["kind"].as_str().is_some_and(|kind| kind != "human")
 }
 
+/// What a `/model` or `/effort` typed to Claude Code set, in the words of its own reply to the command. The
+/// effort is the level's id; the model is the name Claude Code gave it, which is not always an id.
+pub(super) fn claude_setting(value: &Value) -> Option<Value> {
+    if value["type"] != "user" || value["isSidechain"] == true {
+        return None;
+    }
+    let text = value["message"]["content"].as_str()?.trim();
+    if text.len() > 2048 {
+        return None;
+    }
+    let reply = text.strip_prefix("<local-command-stdout>")?.strip_suffix("</local-command-stdout>")?;
+    let mut plain = String::with_capacity(reply.len());
+    let mut chars = reply.chars();
+    while let Some(c) = chars.next() {
+        // Colour codes around a name are not part of it.
+        if c == '\u{1b}' {
+            for code in chars.by_ref() {
+                if code.is_ascii_alphabetic() { break; }
+            }
+        } else {
+            plain.push(c);
+        }
+    }
+    let line = plain.trim().lines().next()?.trim();
+    if let Some(rest) = line.strip_prefix("Set effort level to ") {
+        let level: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        return (!level.is_empty() && level.len() <= 32).then(|| json!({ "effort": level.to_ascii_lowercase() }));
+    }
+    let rest = line.strip_prefix("Set model to ")?;
+    let (name, saved) = match rest.split_once(" and saved as your default") {
+        Some((name, _)) => (name, true),
+        None => (rest, false),
+    };
+    let name = name.trim().trim_matches('`').trim();
+    let fits = !name.is_empty() && name.chars().count() <= 80 && !name.chars().any(|c| c.is_control() || c == '<' || c == '>');
+    fits.then(|| json!({ "model": name, "saved": saved }))
+}
+
 pub(super) fn failed_output(text: &str) -> bool {
     let head: String = text.trim_start().chars().take(512).collect();
     if head.starts_with("Script failed") {
@@ -242,6 +280,26 @@ mod tests {
             Said::ShellOutput(t) => format!("out:{t}"),
         }).collect()
     }
+    #[test]
+    fn a_setting_typed_to_claude_code_is_read_from_its_reply() {
+        let reply = |text: &str| json!({"type":"user","isSidechain":false,"message":{"role":"user","content":format!("<local-command-stdout>{text}</local-command-stdout>")}});
+        assert_eq!(claude_setting(&reply("Set effort level to xhigh (saved as your default for new sessions): Deeper reasoning than high")), Some(json!({"effort":"xhigh"})));
+        assert_eq!(claude_setting(&reply("Set effort level to max (this session only): Maximum capability")), Some(json!({"effort":"max"})));
+        assert_eq!(claude_setting(&reply("Set model to `Opus 5.5` and saved as your default for new sessions")), Some(json!({"model":"Opus 5.5","saved":true})));
+        assert_eq!(claude_setting(&reply("Set model to Opus 5.5")), Some(json!({"model":"Opus 5.5","saved":false})));
+        assert_eq!(claude_setting(&reply("Set model to \u{1b}[1mFable 5.2\u{1b}[22m")), Some(json!({"model":"Fable 5.2","saved":false})));
+        for other in ["Kept model as Opus 5.5", "Set effort level to ", "Set model to ", "Set model to <b>x</b>", "Bye!"] {
+            assert_eq!(claude_setting(&reply(other)), None, "{other}");
+        }
+        let mut another_agents = reply("Set effort level to low");
+        another_agents["isSidechain"] = json!(true);
+        assert_eq!(claude_setting(&another_agents), None, "what a subagent's transcript says is not this agent's setting");
+        let typed = json!({"type":"user","message":{"role":"user","content":"Set effort level to low"}});
+        assert_eq!(claude_setting(&typed), None, "a person writing the same words sets nothing");
+        let answered = json!({"type":"assistant","message":{"role":"assistant","content":"<local-command-stdout>Set effort level to low</local-command-stdout>"}});
+        assert_eq!(claude_setting(&answered), None);
+    }
+
     #[test]
     fn codex_context_fragments_are_not_said() {
         for raw in [

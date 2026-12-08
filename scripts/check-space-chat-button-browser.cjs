@@ -19,7 +19,7 @@ if (!chrome || !fs.existsSync(chrome)) throw Error('No Chromium browser found. S
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const surfacesStub = "import React from 'react';const seen=new Set();window.__fixture.surfaceChanged=()=>{for(const bump of seen)bump(n=>n+1);};export function useActiveSurface(){const [,bump]=React.useState(0);React.useEffect(()=>{seen.add(bump);return()=>{seen.delete(bump);};},[]);return window.__fixture.surface;}";
-const motionStub = "export const tileBox=()=>null;export const tabBox=()=>null;export const boxesOf=()=>new Map();export const flyTiles=()=>{};export const noteGathering=()=>{};";
+const motionStub = "export const noteGathering=()=>{};export const justGathered=()=>false;export const settleStageMotion=()=>{};export const tileElement=()=>null;export const stageMotion=(move,hero,change)=>{change();};";
 const dockStub = "const f=window.__fixture;const state={get model(){return{getNodeById:id=>f.dock.has(id)?{id}:null}},addDockTab:(id,name,component,config)=>{f.dock.set(id,{name,component,config});},removeTab:id=>{f.dock.delete(id);}};export const useDockStore={getState:()=>state};";
 const html = `<!doctype html><html data-theme="graphite"><head><meta charset="utf-8"><title>All in chat</title>
 <style>html,body{margin:0;background:var(--bg-void,#050505)}#bar{display:flex;align-items:center;justify-content:flex-end;height:38px;padding:0 12px;background:var(--bg-primary);border-bottom:1px solid var(--border-secondary);font:13px var(--font-sans)}#chips{display:flex;gap:6px;padding:14px 12px;font:13px var(--font-sans);color:var(--text-primary)}</style></head>
@@ -203,6 +203,20 @@ async function main() {
   await run('document.querySelector(".effort-scale button").click()');
   await check('the lowest level can be picked from there: it is not taken for already set', '__fixture.efforts.join()==="low"||__fixture.efforts.join()');
   await until('__fixture.chip("Reasoning effort").textContent==="Low"', 'the chip names the picked level');
+  await new Promise(done => setTimeout(done, 1600));
+  await check('the dial stays open after a pick, to be set again', '!!document.querySelector(".effort-panel")&&document.querySelector(".effort-word").textContent==="Low effort"');
+  await run('[...document.querySelectorAll(".effort-scale button")].at(-1).click()');
+  await check('a second pick goes through without opening it again', '__fixture.efforts.join()==="low,max"||__fixture.efforts.join()');
+  await new Promise(done => setTimeout(done, 120));
+  await check('on the way to the last level the thumb and the fill stay inside the track', '(()=>{const t=document.querySelector(".effort-track").getBoundingClientRect();const th=document.querySelector(".effort-thumb").getBoundingClientRect();const f=document.querySelector(".effort-fill").getBoundingClientRect();return (th.right<=t.right+0.5&&f.right<=t.right+0.5&&th.left>=t.left-0.5)||[t.right,th.right,f.right]})()');
+  await screenshot('effort-on-the-way');
+  await new Promise(done => setTimeout(done, 700));
+  await check('the colours of the fill are those of the level once it has settled, and the flow keeps running at the speed of that level', '(()=>{const p=document.querySelector(".effort-panel");const c=getComputedStyle(p).getPropertyValue("--effort-c0").split(" ").join("");const rates=document.querySelector(".effort-fill").getAnimations({subtree:true}).map(a=>a.playbackRate);const r=[c==="rgb(232,80,46)"||c==="#e8502e",rates.length===2,rates.every(x=>x===1.4)];return r.every(Boolean)||[c,rates]})()');
+  await screenshot('effort-max');
+  await run('document.querySelector(".effort-track").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}))');
+  await check('an arrow key steps the level and leaves the dial open', '(__fixture.efforts.join()==="low,max,xhigh"&&!!document.querySelector(".effort-panel"))||__fixture.efforts.join()');
+  await run('__fixture.setEffort("medium")');
+  await until('document.querySelector(".effort-word")?.textContent==="Medium effort"', 'a level set from outside moves the open dial');
   await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))');
   await until('!document.querySelector(".effort-panel")', 'the dial closes');
   await run('__fixture.setEffort("xhigh")');

@@ -23,11 +23,13 @@ function effortFlow(level: string): [string, string, string] {
   return ['#e59a0c', '#f97316', '#facc15'];
 }
 
-function flowSeconds(level: string): number {
-  if (QUIET.has(level)) return 4.5;
-  if (level === 'minimal' || level === 'low') return 3.1;
-  if (HOT.has(level)) return 1.6;
-  return 2.2;
+// How fast the colour runs along the fill: slower for a quiet level, faster for a hot one. It is a playback rate
+// of one running animation and not its duration, because a duration changed mid-run throws the colours elsewhere.
+function flowRate(level: string): number {
+  if (QUIET.has(level)) return 0.5;
+  if (level === 'minimal' || level === 'low') return 0.7;
+  if (HOT.has(level)) return 1.4;
+  return 1;
 }
 
 const HINT: Record<string, string> = {
@@ -64,6 +66,10 @@ function fillOf(level: string, steps: string[]): number {
 }
 
 function hex(color: string): [number, number, number] {
+  if (!color.startsWith('#')) {
+    const parts = color.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+    return [parts[0] ?? 138, parts[1] ?? 138, parts[2] ?? 138];
+  }
   const n = parseInt(color.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -83,7 +89,7 @@ function useNeedle(target: number, color: string): { needle: number; tint: strin
     if (reducedMotion()) { setShown({ needle: target, tint: color }); return undefined; }
     const start = performance.now();
     const n0 = from.current.needle;
-    const c0 = from.current.tint.startsWith('#') ? from.current.tint : color;
+    const c0 = from.current.tint;
     let frame = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / 460);
@@ -132,8 +138,20 @@ const EffortPanel: React.FC<{ levels: EffortLevel[]; value: string; onPick: (id:
   const [drag, setDrag] = useState<number | null>(null);
   const committed = useRef(start);
   const track = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => { track.current?.focus({ preventScroll: true }); return () => clearTimeout(closeTimer.current); }, []);
+  const fill = useRef<HTMLDivElement>(null);
+  // Where the pointer went down, until it has moved far enough to be a drag: a plain click slides to its level.
+  const press = useRef<number | null>(null);
+  // The dial stays open after a pick, to be set again or read: it closes on Escape, Enter or a click elsewhere.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => track.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  // A level that changes while the dial is open (the agent answered, another face set it) moves the dial too.
+  useEffect(() => {
+    if (start === committed.current) return;
+    committed.current = start;
+    if (press.current === null) { setShown(start); setDrag(null); }
+  }, [start]);
   const none = shown < 0;
   const id = none ? '' : steps[shown] ?? value;
   const level = none ? undefined : levels[shown];
@@ -151,32 +169,35 @@ const EffortPanel: React.FC<{ levels: EffortLevel[]; value: string; onPick: (id:
     return Math.min(steps.length - 1, Math.max(0, Math.round((x - g.box.left - g.d / 2) / g.span * last)));
   };
   const settle = (i: number) => {
+    press.current = null;
     setShown(i); setDrag(null);
-    clearTimeout(closeTimer.current);
     if (i !== committed.current) {
       committed.current = i;
       onPick(steps[i]);
-      closeTimer.current = setTimeout(onDone, 1100);
     }
   };
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    clearTimeout(closeTimer.current);
-    const g = geometry();
-    if (g) setDrag(Math.min(g.box.width - g.d / 2, Math.max(g.d / 2, e.clientX - g.box.left)));
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    press.current = e.clientX;
     setShown(nearest(e.clientX));
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drag === null) return;
+    if (press.current === null) return;
+    if (drag === null && Math.abs(e.clientX - press.current) < 3) return;
     const g = geometry();
     if (!g) return;
     setDrag(Math.min(g.box.width - g.d / 2, Math.max(g.d / 2, e.clientX - g.box.left)));
     setShown(nearest(e.clientX));
   };
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drag === null) return;
+    if (press.current === null) return;
     settle(nearest(e.clientX));
+  };
+  const onPointerCancel = () => {
+    if (press.current === null) return;
+    press.current = null;
+    setShown(committed.current); setDrag(null);
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const next = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? shown + 1
@@ -189,16 +210,21 @@ const EffortPanel: React.FC<{ levels: EffortLevel[]; value: string; onPick: (id:
   const at = (i: number) => `calc(var(--effort-d) / 2 + (100% - var(--effort-d)) * ${i / last})`;
   const thumb = drag !== null ? `${drag}px` : at(Math.max(0, shown));
   const empty = none && drag === null;
-  const style = { '--effort-c0': c0, '--effort-c1': c1, '--effort-c2': c2, '--effort-flow': `${flowSeconds(id)}s` } as React.CSSProperties;
-  return <div className="effort-panel" style={style} onPointerEnter={() => clearTimeout(closeTimer.current)}>
+  const style = { '--effort-c0': c0, '--effort-c1': c1, '--effort-c2': c2 } as React.CSSProperties;
+  const rate = flowRate(id);
+  useEffect(() => {
+    const animations = typeof fill.current?.getAnimations === 'function' ? fill.current.getAnimations({ subtree: true }) : [];
+    for (const animation of animations) { try { animation.updatePlaybackRate(rate); } catch { /* an animation that has ended takes no rate */ } }
+  }, [rate, empty]);
+  return <div className="effort-panel" style={style}>
     {none
       ? <div className="effort-word">Effort</div>
       : <div className="effort-word"><span key={id} className="effort-word-level" style={{ color: effortTint(id) }}>{effortTitle(level, id)}</span> effort</div>}
     <p className="effort-hint" key={`hint-${id}`}>{none ? 'Not set from here yet. The agent is on its own default until you pick a level.' : HINT[id] ?? level?.detail ?? CHAT_EFFORT_LABEL[id]?.detail ?? ''}</p>
     <div ref={track} className={`effort-track${drag !== null ? ' effort-track--drag' : ''}`} role="slider" tabIndex={0}
       aria-label="Reasoning effort" aria-valuemin={0} aria-valuemax={steps.length - 1} aria-valuenow={Math.max(0, shown)} aria-valuetext={none ? 'Not set' : effortTitle(level, id)}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown}>
-      {!empty && <div className="effort-fill" style={{ width: `calc(${thumb} + var(--effort-d) / 2)` }} />}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onKeyDown={onKeyDown}>
+      {!empty && <div ref={fill} className="effort-fill" style={{ width: `calc(${thumb} + var(--effort-d) / 2)` }} />}
       {steps.map((step, i) => <span key={step} className={`effort-dot${i <= shown ? ' effort-dot--lit' : ''}`} style={{ left: at(i) }} />)}
       {!empty && <span className="effort-thumb" style={{ left: thumb }} />}
     </div>

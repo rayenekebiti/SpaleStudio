@@ -130,7 +130,7 @@ fn tool_by_id(id: &str) -> Option<Tool> {
 }
 
 
-fn strip_jsonc(text: &str) -> String {
+pub(crate) fn strip_jsonc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let b: Vec<char> = text.chars().collect();
     let mut i = 0;

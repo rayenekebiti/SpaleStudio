@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { describeTool, EARLIER_ID, injectedOnly, modelInUse, modelLabel, tileChatItems, type HistoryMessage } from '../src/renderer/components/terminal/tile-chat-items';
+import { describeTool, EARLIER_ID, injectedOnly, modelInUse, modelLabel, modelNamed, tileChatItems, type HistoryMessage } from '../src/renderer/components/terminal/tile-chat-items';
+import { followsSettingKeys, settingKeys, SETTING_KEYS_WINDOW_MS } from '../src/renderer/lib/setting-keys';
 import { handoffBlock, MESSAGE_BYTES, parseHandoff, withHandoff, withoutHandoff, type HandoffRecord } from '../src/renderer/components/terminal/tile-handoff-format';
 import { handoffTranscript, markTileHandoffSent, startTileHandoff, tileHandoff, tileHandoffBlock, tileHandoffWire, tileTranscript } from '../src/renderer/components/terminal/tile-handoff';
 import { observeTileConversationHook, observeTileTurnHook, settingPrompt, tileTurnRunning, TURN_QUIET_MS } from '../src/renderer/lib/tile-conversation';
@@ -159,6 +160,50 @@ const groups: string[] = [];
   assert.equal(settingPrompt({ prompt: '/models are great' }), false);
   assert.equal(settingPrompt({ prompt: 'use /model later' }), false);
   groups.push('A model or effort change shows once, as a divider before the turn that used it; /model and /effort sent from the chat are not turns');
+}
+
+{
+  // Claude Code answers a /model or /effort typed in its terminal at once, with no turn: its reply is a row with no text.
+  const set = (id: string, what: NonNullable<HistoryMessage['set']>): HistoryMessage => ({ id, role: 'system', text: '', set: what });
+  const answered = [say('1:0', 'user', 'Plan'), say('2:0', 'assistant', 'Planned.', { model: 'claude-opus-5-5', effort: 'high' })];
+  assert.deepEqual(modelInUse([...answered, set('3:0', { effort: 'max' })]), { model: 'claude-opus-5-5', effort: 'high', at: '3:0', setEffort: 'max' },
+    'the level typed in the terminal is told at once, and `at` moves so a change waiting here is known to be answered');
+  assert.deepEqual(modelInUse([...answered, set('3:0', { effort: 'max' }), set('4:0', { model: 'Fable 5.2', saved: true })]),
+    { model: 'claude-opus-5-5', effort: 'high', at: '4:0', setModel: 'Fable 5.2' }, 'an effort set before the model was changed was the earlier model\'s');
+  assert.deepEqual(modelInUse([...answered, set('3:0', { model: 'Fable 5.2' }), set('4:0', { effort: 'low' }), set('5:0', { effort: 'xhigh' })]),
+    { model: 'claude-opus-5-5', effort: 'high', at: '5:0', setModel: 'Fable 5.2', setEffort: 'xhigh' }, 'the newest of each counts');
+  assert.deepEqual(modelInUse([...answered, set('3:0', { effort: 'max' }), say('4:0', 'user', 'Go'), say('5:0', 'assistant', 'Done.', { model: 'claude-opus-5-5', effort: 'max' })]),
+    { model: 'claude-opus-5-5', effort: 'max', at: '5:0' }, 'a newer answer says it all again');
+  assert.deepEqual(modelInUse([say('1:0', 'user', '/effort low'), set('2:0', { effort: 'low' })]), { model: '', at: '2:0', setEffort: 'low' }, 'before any answer the typed level is still known');
+  assert.equal(modelInUse([say('1:0', 'user', 'hi'), set('2:0', {})]), null);
+  assert.deepEqual(tileChatItems([...answered, set('3:0', { effort: 'max' })]).map(item => item.kind), ['user', 'assistant'], 'the reply itself is not a row of the chat');
+
+  const models = [{ id: 'default', label: 'Default' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'sonnet', label: 'Claude Sonnet' }, { id: 'claude-fable-5-2', label: 'Fable (newest)' }];
+  assert.equal(modelNamed(models, 'Opus 5.5'), 'claude-opus-5-5');
+  assert.equal(modelNamed(models, ' sonnet '), 'sonnet', 'an alias is its own id');
+  assert.equal(modelNamed(models, 'Fable 5.2'), 'claude-fable-5-2', 'the name of a family and version is the id it is made from');
+  assert.equal(modelNamed(models, 'Haiku 5.5'), 'Haiku 5.5', 'a model the list does not hold keeps the name the CLI gave it');
+
+  // Keys in an agent's terminal: only a command, a chord of the CLI or the answering of its list may change a setting.
+  const t = 1_000_000;
+  assert.equal(settingKeys('k1', 'fix the bug', t), false);
+  assert.equal(settingKeys('k1', '\r', t + 10), false, 'a message sent to the agent changes no setting');
+  assert.equal(followsSettingKeys('k1', t + 500), false, 'so what another agent\'s CLI saves meanwhile is not this one\'s');
+  for (const key of '/model') assert.equal(settingKeys('k1', key, t + 20), false);
+  assert.equal(settingKeys('k1', '\r', t + 30), true, 'a / command is one');
+  assert.equal(settingKeys('k1', '\u001b[B', t + 2_000), true, 'and so are the keys that answer the list it opened');
+  assert.equal(settingKeys('k1', '\r', t + 3_000), true);
+  assert.equal(followsSettingKeys('k1', t + 4_000), true);
+  assert.equal(followsSettingKeys('k1', t + 2_999), false, 'a change seen before the keys is not theirs');
+  assert.equal(followsSettingKeys('k1', t + 3_000 + SETTING_KEYS_WINDOW_MS + 1), false, 'nor one long after them');
+  assert.equal(settingKeys('k1', 'x', t + 3_000 + SETTING_KEYS_WINDOW_MS + 5), false, 'the window closes when the keys stop');
+  assert.equal(settingKeys('k2', '/effort high\r', t), true, 'a command sent whole from the chat counts the same');
+  assert.equal(settingKeys('k3', 'x/\u007f\u007f/mod\r', t), true, 'what was rubbed out is not on the line');
+  assert.equal(settingKeys('k4', 'see /model\r', t), false, 'a / inside a sentence is not a command');
+  assert.equal(settingKeys('k5', '\u0014', t), true, 'a chord of the CLI itself may switch its variant');
+  assert.equal(settingKeys('k6', '\t', t), false);
+  assert.equal(followsSettingKeys('never', t), false);
+  groups.push('A model or effort typed in the agent\'s own terminal is told without waiting for its next answer, and only that agent\'s keys count');
 }
 
 {

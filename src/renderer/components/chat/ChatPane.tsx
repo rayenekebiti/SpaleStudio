@@ -2,7 +2,8 @@ import { beginChatPreferenceChange, chatConfigForProvider, rememberChatPreferenc
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bot, CircleAlert, FolderOpen, Hammer, ListChecks, Paperclip, PencilRuler, Shield, X } from 'lucide-react';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
-import { CHAT_EFFORT_LABEL, CHAT_MODE_LABEL, type ChatPermissionMode, type ChatThreadConfig } from '../../../shared/chat-types';
+import { CHAT_EFFORT_LABEL, CHAT_MODE_LABEL, type ChatModelChoice, type ChatPermissionMode, type ChatThreadConfig } from '../../../shared/chat-types';
+import { modelLabel as modelName } from '../terminal/tile-chat-items';
 import { ChatComposer, ChipSelect, type ChipRow } from '../terminal/chat-composer';
 import { EffortChip } from '../terminal/effort-dial';
 import { sameModel, savedEffort, useCliDefaults } from '../../lib/cli-defaults';
@@ -33,6 +34,9 @@ import { tr } from '../../lib/i18n-runtime';
 
 const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The CLIs whose own saved model and effort are read, so a conversation with nothing chosen names what it runs on. */
+const SAVES_DEFAULTS = new Set(['claude', 'codex', 'opencode']);
 
 let freshDraft = '';
 const dismissedErrors = new Map<string, string>();
@@ -100,8 +104,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
   const providerLabel = provider?.label ?? chatProviderLabel(providers, config.provider);
   const models = provider?.models ?? [];
   // With nothing chosen the CLI runs on what it has saved itself, so that is what the chips name: never the first row of a list.
-  const saved = useCliDefaults(config.provider === 'claude' || config.provider === 'codex' ? config.provider : '', config.cwd ?? '');
-  const defaultModel = (saved?.model ? models.find(m => m.id === saved.model) ?? models.find(m => sameModel(m.id, saved.model ?? '')) : undefined) ?? models.find(m => m.isDefault);
+  // A conversation on an account of its own has that account's saved defaults: its scope is the one it is started in.
+  const saved = useCliDefaults(SAVES_DEFAULTS.has(config.provider) ? config.provider : '', config.cwd ?? '', false, { scope: threadId ? `chat:${threadId}` : undefined });
+  const savedModel = saved?.model ? models.find(m => m.id === saved.model) ?? models.find(m => sameModel(m.id, saved.model ?? '')) : undefined;
+  // A saved model the list does not hold is still the one the CLI starts on: it is named as it is, not replaced by the list's own default.
+  const defaultModel: ChatModelChoice | undefined = savedModel
+    ?? (saved?.model ? { id: saved.model, label: modelName(saved.model), efforts: [] } : models.find(m => m.isDefault));
   const resolvedModel = (config.model ? models.find(m => m.id === config.model) : undefined) ?? defaultModel;
   const efforts = resolvedModel?.efforts ?? [];
   const savedLevel = savedEffort(saved, resolvedModel?.id ?? saved?.model ?? '');

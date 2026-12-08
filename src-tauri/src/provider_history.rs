@@ -29,7 +29,7 @@ pub mod resume;
 pub mod automation;
 #[path = "provider_history_transcript.rs"]
 mod transcript;
-use transcript::{call_id, claude_not_said, failed_output, item, said, said_items};
+use transcript::{call_id, claude_not_said, claude_setting, failed_output, item, said, said_items};
 #[derive(Clone)]
 struct Homes {
     claude: PathBuf,
@@ -672,6 +672,15 @@ fn messages(value: &Value, provider: &str, position: u64) -> Vec<Value> {
             if let Some(effort) = &effort {
                 item["effort"] = json!(effort);
             }
+        }
+    }
+    // A model or effort set by a command typed to Claude Code is said by no answer until the next one: its
+    // reply to the command stands in the conversation as a row with no text, as a Codex turn's does.
+    if provider == "claude" {
+        if let Some(set) = claude_setting(value) {
+            let mut row = message("system", "", position, out.len());
+            row["set"] = set;
+            out.push(row);
         }
     }
     out
@@ -1491,6 +1500,7 @@ mod tests {
         let page = read_with(&s.homes, &json!({"provider":"claude","id":A})).unwrap();
         assert_eq!(visible(&page), vec![
             ("user".into(), "/model".into()),
+            ("system".into(), "".into()),
             ("user".into(), "Build the GUI".into()),
             ("assistant".into(), "Checking the tree.".into()),
             ("tool".into(), "Tool: Bash\n{\"command\":\"git status --short\",\"description\":\"Show status\"}".into()),
@@ -1501,7 +1511,9 @@ mod tests {
             ("user".into(), "Why does <system-reminder> show in the chat?".into()),
         ]);
         let m = page["messages"].as_array().unwrap();
-        assert_eq!((m[3]["callId"].as_str(), m[4]["callId"].as_str(), m[4]["failed"].as_bool()), (Some("toolu_01"), Some("toolu_01"), Some(true)));
+        assert_eq!(m[1]["set"], json!({"model":"Opus 5.5","saved":false}), "what the typed command set is kept, without the words around it");
+        assert!(m.iter().filter(|row| row.get("set").is_some()).count() == 1 && m[1].get("model").is_none());
+        assert_eq!((m[4]["callId"].as_str(), m[5]["callId"].as_str(), m[5]["failed"].as_bool()), (Some("toolu_01"), Some("toolu_01"), Some(true)));
         let encoded = page.to_string();
         for injected in ["todo list is empty", "Set model to", "task-notification", "Another Claude session", "Explore the repo", "being continued", "Caveat:", "local-command"] {
             assert!(!encoded.contains(injected), "{injected} leaked: {encoded}");

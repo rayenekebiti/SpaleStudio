@@ -2,7 +2,12 @@ import type { ChatItem } from '../../../shared/chat-types';
 import { parseHandoff } from './tile-handoff-format';
 
 
-export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string };
+/**
+ * `set` is on a row with no text: what a `/model` or `/effort` typed to the CLI set, in the CLI's own reply to it.
+ * The effort is a level's id; the model is the name the CLI gave it, which is not always an id.
+ */
+export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string;
+  set?: { model?: string; effort?: string; saved?: boolean } };
 
 const INJECTED = new Set([
   'environment_context', 'user_instructions', 'INSTRUCTIONS', 'permissions instructions', 'permissions_instructions',
@@ -98,8 +103,12 @@ export function describeTool(name: string, body: string, cwd: string | undefined
   return { kind: 'tool', title: name, detail: input ? '' : firstLine(body.trim()) };
 }
 
-/** What the agent last answered with. `at` is the id of that answer, so a newer one can be told from it. */
-export interface ModelInUse { model: string; effort?: string; at?: string }
+/**
+ * What the agent last answered with, and what a command typed to it has set since: `setModel` by the name the
+ * CLI gave the model, `setEffort` by the level's id. `at` is the id of the newest row that says any of it, so a
+ * newer one can be told from it. With no answer yet `model` is empty.
+ */
+export interface ModelInUse { model: string; effort?: string; at?: string; setModel?: string; setEffort?: string }
 
 const SETTING_COMMAND = /^\/(?:model|effort)\s+\S/;
 const FAMILY = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/i;
@@ -115,12 +124,34 @@ export function modelLabel(id: string): string {
   return model;
 }
 
+const lower = (text: string): string => text.trim().toLowerCase();
+/** The id of the model a CLI named in its own words, or that name when the list holds no such model. */
+export function modelNamed(models: readonly { id: string; label: string }[], name: string): string {
+  const wanted = lower(name);
+  const found = models.find(choice => lower(choice.id) === wanted)
+    ?? models.find(choice => lower(choice.label) === wanted)
+    ?? models.find(choice => lower(modelLabel(choice.id)) === wanted);
+  return found?.id ?? name.trim();
+}
+
 export function modelInUse(messages: readonly HistoryMessage[]): ModelInUse | null {
+  let setModel: string | undefined;
+  let setEffort: string | undefined;
+  let newest: string | undefined;
+  const since = (): Pick<ModelInUse, 'setModel' | 'setEffort'> => ({ ...(setModel ? { setModel } : {}), ...(setEffort ? { setEffort } : {}) });
   for (let index = messages.length - 1; index >= 0; index--) {
-    const { model, effort, id } = messages[index];
-    if (model) return effort ? { model, effort, at: id } : { model, at: id };
+    const { model, effort, id, set } = messages[index];
+    if (set && !model) {
+      if (!set.model && !set.effort) continue;
+      newest ??= id;
+      // An effort set before the model was changed was the effort of the model before it.
+      if (set.effort && setEffort === undefined && setModel === undefined) setEffort = set.effort;
+      if (set.model && setModel === undefined) setModel = set.model;
+      continue;
+    }
+    if (model) return { model, ...(effort ? { effort } : {}), at: newest ?? id, ...since() };
   }
-  return null;
+  return newest ? { model: '', at: newest, ...since() } : null;
 }
 
 function switchLabel(from: ModelInUse, to: ModelInUse): string | null {

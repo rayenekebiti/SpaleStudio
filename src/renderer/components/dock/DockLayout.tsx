@@ -834,7 +834,7 @@ export const DockLayout: React.FC<DockLayoutProps> = ({ onRequestNewTerminal, on
   }, [sessions, model, onEditAgent, closeDirtyEditorTab, closeMemoryTab, undockMemoryTab]);
 
   return (
-    <div className="dock-layout-container" ref={dockHostRef}>
+    <div className="dock-layout-container" ref={dockHostRef} data-space-stage>
       {externalDrop && createPortal(
         <div className="fv-drop-outline" style={externalDrop} aria-hidden="true" />,
         document.body,

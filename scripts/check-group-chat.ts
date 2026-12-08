@@ -125,7 +125,7 @@ assert.match(read_('src/renderer/components/terminal/TerminalPanel.tsx'), /regis
 const deck = read_('src/renderer/components/terminal/ChatDeck.tsx');
 assert.match(deck, /const hasRoom = members\.length > 1;/, 'it takes two agents among the tabs to have a room');
 assert.match(deck, /\{roomSeen && <React\.Suspense fallback=\{null\}><GroupChat members=\{members\} visible=\{inRoom\} onShowMember=\{show\} \/><\/React\.Suspense>\}/, 'the room is drawn in the tabs\' block, loaded when first opened');
-assert.match(read_('src/renderer/lib/chat-deck.ts'), /export function openGroupRoom\(\): boolean \{\s*if \(deckCandidates\(sessions\(\)\)\.length < 2\) return false;\s*if \(memberIds\(\)\.length < 2\) showAllAsChatTabs/, 'opening the room gathers the agents first');
+assert.match(read_('src/renderer/lib/chat-deck.ts'), /export function openGroupRoom\(\): boolean \{\s*settleStageMotion\(\);\s*if \(deckCandidates\(sessions\(\)\)\.length < 2\) return false;\s*const show = [^\n]+\n\s*if \(memberIds\(\)\.length < 2\) return showAllAsChatTabs\(useTerminalStore\.getState\(\)\.activeId, show\);/, 'opening the room gathers the agents first, and shows the room once they are gathered');
 assert.match(read_('src/renderer/App.tsx'), /id: 'group-chat', label: 'Space: Group chat/, 'the palette opens it');
 
 console.log('PASS group chat: names, everyone, tags, names simply written, a tag being typed, what an agent is told, what the room said since, an answer found in its history, a saved thread, and where the room stands in the app');

@@ -157,6 +157,23 @@ fn env_with(h: &Homes, cli: &str, scope: Option<&str>, key_of: &dyn Fn(&str) -> 
     account_env(h, cli, &account, key_of)
 }
 
+fn folder_with(h: &Homes, cli: &str, scope: Option<&str>) -> Option<PathBuf> {
+    if cli != "claude" && cli != "codex" { return None; }
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let store = load(h);
+    let chosen = scope.and_then(|s| store["scopes"][s].as_str());
+    if chosen == Some(OWN) { return None; }
+    let account = chosen.and_then(|id| find(&store, id)).filter(|a| a["cli"] == cli).or_else(|| active(&store, cli))?;
+    let dir = h.folder(account["id"].as_str()?);
+    dir.is_dir().then_some(dir)
+}
+
+/// The settings folder of the account a CLI started in `scope` runs on, chosen as `env_for` chooses it; None is
+/// the CLI's own folder. Only looks: no profile is made and no key is read.
+pub fn folder_for(cli: &str, scope: Option<&str>) -> Option<PathBuf> {
+    folder_with(&Homes::real(), cli, scope)
+}
+
 pub fn is_swarm_scope(raw: &str) -> bool {
     raw.len() <= 128 && raw.strip_prefix("swarm:").is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
 }
@@ -353,6 +370,22 @@ mod tests {
         let f = Fixture::new();
         assert_eq!(f.env("claude").unwrap(), vec![]);
         assert_eq!(f.env("opencode").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn the_folder_an_agent_keeps_its_settings_in_is_its_accounts_and_looking_makes_nothing() {
+        let f = Fixture::new();
+        assert_eq!(folder_with(&f.h, "claude", None), None, "with no account the CLI is on its own folder");
+        let id = f.add("claude", "login");
+        assert_eq!(folder_with(&f.h, "claude", None), None, "an account whose folder was never made has nothing to read yet");
+        assert!(!f.h.folder(&id).exists(), "looking made no folder");
+        f.env("claude").unwrap();
+        assert_eq!(folder_with(&f.h, "claude", None), Some(f.h.folder(&id)), "the active account");
+        assert_eq!(folder_with(&f.h, "claude", Some("tile-1")), Some(f.h.folder(&id)), "a scope with no choice follows the active account");
+        assign(&f.h, "tile-1", Some(OWN)).unwrap();
+        assert_eq!(folder_with(&f.h, "claude", Some("tile-1")), None, "a scope set to the CLI's own login");
+        assert_eq!(folder_with(&f.h, "codex", Some("tile-2")), None, "an account of one CLI is not another's");
+        assert_eq!(folder_with(&f.h, "opencode", None), None);
     }
 
     #[test]

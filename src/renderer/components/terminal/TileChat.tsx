@@ -13,6 +13,8 @@ import { ChatComposer } from './chat-composer';
 import { AgentChip, type AgentChoice } from './agent-menu';
 import { AgentSpeed } from '../chat/AgentSpeed';
 import { AccountChip } from '../chat/AccountChip';
+import { useSwarmStore } from '../../stores/swarm-store';
+import { onTerminalInput } from '../../lib/swarm/terminal-feed';
 import { UsageLimitsChip } from '../chat/UsageLimits';
 import { HeldMessages } from '../chat/HeldMessages';
 import { TileAsk } from './TileAsk';
@@ -195,6 +197,18 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
     if (reading.current) return;
     if (synced.current) void refresh(); else startFirstSync();
   }, [visible, refresh, startFirstSync, stopFirstSync]);
+  // A line finished in the agent's own terminal may be a command it answers at once, with no turn and no hook
+  // (a model or effort change): the conversation is read again once it has had time to write its reply.
+  useEffect(() => {
+    if (!visible) return undefined;
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const off = onTerminalInput((id, data) => {
+      if (id !== session.id || !(data.includes('\r') || data.includes('\n'))) return;
+      for (const timer of timers) clearTimeout(timer);
+      timers = [700, 2_500].map(wait => setTimeout(() => { if (synced.current) void latest.current(); }, wait));
+    });
+    return () => { off(); for (const timer of timers) clearTimeout(timer); };
+  }, [visible, session.id]);
 
   const handoff = useTileHandoff(session.id);
   const said = useMemo<HistoryMessage[]>(() => {
@@ -217,7 +231,16 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
 
   const [sending, setSending] = useState(false);
   const inUse = useMemo(() => (reported ? null : modelInUse(messages)), [reported, messages]);
-  const tileModel = useTileModel({ cli: provider, archive, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli, inUse,
+  // The account an agent runs on is chosen by the scope it was started in: a Swarm agent's is its own, a tile's is its archive.
+  const swarmAgent = useSwarmStore(state => {
+    for (const swarm of Object.values(state.swarms)) {
+      const agent = swarm.agents?.find(candidate => candidate.sessionId === session.id);
+      if (agent) return agent.id;
+    }
+    return '';
+  });
+  const tileModel = useTileModel({ cli: provider, archive, sessionId: session.id, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli,
+    scope: swarmAgent ? `swarm:${swarmAgent}` : archive ?? undefined, computer: session.ssh?.computer, inUse,
     idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError, showTerminal: onShowTerminal });
   const slashAgent = useMemo<SlashAgent>(() => ({ cli: provider, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli }), [provider, session.cwd, remoteEntry, remoteCli]);
   const slashAgents = useMemo(() => [slashAgent], [slashAgent]);

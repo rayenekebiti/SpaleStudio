@@ -351,7 +351,11 @@ export interface CliOptionCapability {
 export interface FoundSlashCommand { name: string; detail: string; hint: string; source: 'cli' | 'project' | 'user' | 'skill' }
 export interface CliSlashCommandsAnswer { cli: string; cwd: string; commands: FoundSlashCommand[]; pending: boolean }
 /** What a CLI uses when nothing was chosen for it: the model and the effort saved in its own settings. `efforts` is the effort saved for one model, by that model's id. */
-export interface CliDefaults { cli: string; cwd: string; model: string | null; effort: string | null; efforts: Record<string, string> }
+/**
+ * `model` is what a new conversation of the CLI starts on. `picked` is the model last picked in the CLI's own
+ * list, where the CLI keeps that apart (OpenCode): a conversation just switched there is on that one.
+ */
+export interface CliDefaults { cli: string; cwd: string; model: string | null; picked?: string | null; effort: string | null; efforts: Record<string, string> }
 
 export interface AgentCliCapabilities {
   serviceTiers?: Record<string, Array<{ id: string; name: string }>>;
@@ -1485,6 +1489,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   sshForwardStop?: (localPort: number) => Promise<boolean>;
   sshForwardList?: () => Promise<Array<{ localPort: number; remotePort: number; computer: string }>>;
   sshAgentClis?: (computer: SshReach, bins: string[]) => Promise<string[]>;
+  sshCliDefaults?: (computer: SshReach, cliId: string) => Promise<CliDefaults>;
   sshFilesList?: (computer: SshReach, path: string) => Promise<{ path: string; entries: Array<{ name: string; dir: boolean; size: number; modified: string }> }>;
   sshFilesFetch?: (computer: SshReach, name: string, remotePath: string) => Promise<{ localPath: string }>;
   sshFilesSendBack?: (computer: SshReach, localPath: string, remotePath: string) => Promise<boolean>;
@@ -2084,7 +2089,8 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   clineHubEnsure?: (root: string) => Promise<{ running: boolean; started: boolean; pid?: number | null; error?: string }>;
   onCliCapabilities?: (cb: (caps: AgentCliCapabilities) => void) => () => void;
   cliSlashCommands?: (cliId: string, bin: string, cwd: string) => Promise<CliSlashCommandsAnswer>;
-  cliDefaults?: (cliId: string, cwd: string) => Promise<CliDefaults>;
+  /** `scope` is the account scope the agent was started in: on an account of its own it has settings of its own. */
+  cliDefaults?: (cliId: string, cwd: string, scope?: string) => Promise<CliDefaults>;
   onCliSlashCommands?: (cb: (answer: CliSlashCommandsAnswer) => void) => () => void;
   chatThreads: (op: ChatOp, input: Record<string, unknown>) => Promise<Record<string, unknown> & { ok?: boolean; error?: string }>;
   onChatEvent: (callback: (event: ChatEvent) => void) => () => void;

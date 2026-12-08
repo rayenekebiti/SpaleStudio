@@ -218,9 +218,8 @@ export const ChatDeck: React.FC<{ onRequestNewTerminal: () => void }> = ({ onReq
       window.setTimeout(() => { carried.current = false; }, 0);
       try { c.tab.releasePointerCapture(c.pointer); } catch { }
       if (c.out) {
-        const box = (c.copy ?? c.tab).getBoundingClientRect();
         clear(c);
-        pullOutOfChatTabs(c.id, 'terminal', { left: box.left, top: box.top, width: box.width, height: box.height });
+        pullOutOfChatTabs(c.id, 'terminal');
         return;
       }
       if (c.to === c.from || still) { clear(c); if (c.to !== c.from) moveChatTab(c.id, c.to); return; }

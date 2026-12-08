@@ -1,7 +1,7 @@
 import { useSettingsStore } from './settings-store';
 import { computerId, parseDestination, sshCommand, type Destination, type SshComputer } from '../lib/ssh-computers';
 import type { SecureKeyName } from '../../shared/secure-keys';
-import type { SshKeyMade } from '../../shared/types';
+import type { SshKeyMade, SshReach } from '../../shared/types';
 
 const NONE: SshComputer[] = [];
 
@@ -15,6 +15,13 @@ export function sshComputers(): SshComputer[] {
 
 export function sshComputer(id: string | undefined): SshComputer | undefined {
   return id ? sshComputers().find((computer) => computer.id === id) : undefined;
+}
+
+/** What the app's own ssh calls need to reach a saved computer. */
+export function sshReach(id: string | undefined): SshReach | null {
+  const computer = sshComputer(id);
+  if (!computer) return null;
+  return { id: computer.id, host: computer.host, user: computer.user, port: computer.port ?? 0, keyFile: useSettingsStore.getState().settings.sshKeyFile ?? '' };
 }
 
 export type SaveSshComputerResult = { computer: SshComputer } | { error: string };

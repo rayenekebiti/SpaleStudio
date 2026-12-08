@@ -404,6 +404,26 @@ async function main() {
     await client.evaluate('[...document.querySelectorAll(".asg-menu-row")].find(r=>r.querySelector(".asg-menu-row-title").textContent==="Codex").click();true');
     await delay(60);
     await check('picking Codex resets model and hides the Plan toggle', 'document.querySelector(' + sel('Provider', ' .asg-chip-label') + ').textContent==="Codex"&&!document.querySelector("#pane .asg-chip-toggle")&&document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent==="Automatic \u00b7 GPT-6-Astra"');
+    // With nothing chosen the chips name what the CLI itself has saved, read through the bridge: for a model its list
+    // does not hold, and for OpenCode as for the others.
+    await client.evaluate('(()=>{__fixture.savedAsked=[];__fixture.saved={codex:{model:"gpt-7-nova",effort:"low",efforts:{}},opencode:{model:"kimi/k3",picked:"openai/gpt-6.2",effort:null,efforts:{"kimi/k3":"max"}}};window.spalestudio.cliDefaults=async(cli,cwd,scope)=>{__fixture.savedAsked.push([cli,scope??""]);return{cli,cwd,model:null,effort:null,efforts:{},...(__fixture.saved[cli]||{})};};window.dispatchEvent(new Event("focus"));return true})()');
+    await until('document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent==="Automatic · GPT-7 Nova"', 'the saved Codex model shows');
+    await check('a saved model the list does not hold is named as it is, never replaced by the default of the list', 'document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent==="Automatic · GPT-7 Nova"&&__fixture.savedAsked.some(a=>a[0]==="codex"&&a[1]==="")');
+    await client.evaluate('(async()=>{__fixture.thirdProvider=__fixture.providers[2];__fixture.providers[2]={provider:"opencode",label:"OpenCode",installed:true,modelsSource:"catalogue",models:[{id:"openai/gpt-6.2",label:"GPT-6.2",isDefault:true,efforts:[]},{id:"kimi/k3",label:"Kimi K3",efforts:[{id:"low",label:"Low"},{id:"high",label:"High",isDefault:true},{id:"max",label:"Max"}]}],modes:["ask","fullAccess"],supportsPlan:true,supportsResume:true,checkedAt:1};await __fixture.store.getState().loadProviders(true);return true})()');
+    await click(chip('Provider'));
+    await delay(60);
+    await client.evaluate('[...document.querySelectorAll(".asg-menu-row")].find(r=>r.querySelector(".asg-menu-row-title").textContent==="OpenCode").click();true');
+    await until('document.querySelector(' + sel('Provider', ' .asg-chip-label') + ').textContent==="OpenCode"&&document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent!=="Automatic · GPT-6.2"', 'OpenCode is picked and its saved model read');
+    await check('OpenCode in SpaleChat names the model a new conversation of it starts on, with the variant saved for that model', 'document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent==="Automatic · Kimi K3"&&document.querySelector(' + sel('Reasoning effort', ' .asg-chip-label') + ').textContent==="Max"&&__fixture.savedAsked.some(a=>a[0]==="opencode")');
+    await click(chip('Provider'));
+    await delay(60);
+    await client.evaluate('[...document.querySelectorAll(".asg-menu-row")].find(r=>r.querySelector(".asg-menu-row-title").textContent==="Codex").click();true');
+    await delay(60);
+    // The fixture goes back to what the steps after this one were written for: nothing saved, and the third provider as it was.
+    await client.evaluate('(async()=>{__fixture.saved={};__fixture.providers[2]=__fixture.thirdProvider;await __fixture.store.getState().loadProviders(true);return true})()');
+    await delay(4200);
+    await client.evaluate('window.dispatchEvent(new Event("focus"));true');
+    await until('document.querySelector(' + sel('Provider', ' .asg-chip-label') + ').textContent==="Codex"&&document.querySelector(' + sel('Model', ' .asg-chip-label') + ').textContent==="Automatic · GPT-6-Astra"', 'the fixture is back on Codex with nothing saved');
     await click(chip('Provider'));
     await delay(60);
     await client.evaluate('[...document.querySelectorAll(".asg-menu-row")].find(r=>r.querySelector(".asg-menu-row-title").textContent==="Kimi").click();true');

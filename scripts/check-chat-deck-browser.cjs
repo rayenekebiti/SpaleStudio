@@ -46,10 +46,12 @@ const fixtureHtml = String.raw`<!doctype html><html data-theme="graphite"><head>
 <body><main id="root"></main><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';
 import '/styles/tokens.css';import '/styles/themes.css';import '/styles/global.css';import '/styles/components.css';import '/styles/terminal.css';
-const f=window.__fixture={mounts:{},dock:new Map(),added:[],removed:[],unexpected:[],ghosts:0,bump:()=>{}};
+const f=window.__fixture={mounts:{},dock:new Map(),added:[],removed:[],unexpected:[],moves:[],bump:()=>{}};
 // Anything the tabs reach for in the shell is recorded: they must start, stop and write nothing.
 window.spalestudio=new Proxy({},{get(_,key){if(typeof key!=='string'||key==='then'||key==='toJSON')return undefined;return(...args)=>{f.unexpected.push(key);return key.startsWith('on')?()=>{}:Promise.resolve(null);};}});
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1&&n.classList.contains('cdk-ghost'))f.ghosts++;}).observe(document.body,{childList:true});
+// Each blended move of the Space is recorded: which way it went and what was pictured on its own.
+{const start=Document.prototype.startViewTransition;document.startViewTransition=update=>{const transition=start.call(document,update);const move={kind:document.documentElement.dataset.stageMotion,names:null};f.moves.push(move);
+ transition.ready.then(()=>{move.names=[...new Set(document.getAnimations().map(a=>a.effect?.pseudoElement||'').filter(p=>p.startsWith('::view-transition-group(')).map(p=>p.slice(24,-1)))].sort().join(',');},()=>{move.names='skipped';});return transition;};}
 const {useTerminalStore}=await import('/stores/terminal-store.ts');f.store=useTerminalStore;
 f.notes=(await import('/stores/notification-store.ts')).useNotificationStore;
 f.turns=await import('/lib/tile-conversation.ts');
@@ -69,7 +71,7 @@ function Tile({session}){const chat=session.type==='agent';
 function Space(){const sessions=useTerminalStore(s=>s.sessions);const [,bump]=React.useState(0);f.bump=()=>bump(n=>n+1);
  const tiles=sessions.filter(s=>!s.background&&s.chatDeck===undefined);const deck=f.dock.has('dock_chat_deck');const blocks=tiles.length+(deck?1:0);
  const cols=blocks<=1?1:blocks<=4?2:3;
- return e('div',{id:'space',style:{gridTemplateColumns:deck&&tiles.length?'minmax(0,1.7fr) '+('minmax(0,1fr) '.repeat(Math.max(1,Math.ceil(tiles.length/2)))):'repeat('+cols+',minmax(0,1fr))',gridAutoRows:'minmax(0,1fr)'}},
+ return e('div',{id:'space','data-space-stage':'',style:{gridTemplateColumns:deck&&tiles.length?'minmax(0,1.7fr) '+('minmax(0,1fr) '.repeat(Math.max(1,Math.ceil(tiles.length/2)))):'repeat('+cols+',minmax(0,1fr))',gridAutoRows:'minmax(0,1fr)'}},
   deck&&e('div',{className:'fx-cell',key:'deck',style:{gridRow:tiles.length>1?'span 2':undefined}},e(ChatDeck,{onRequestNewTerminal:()=>{}})),
   tiles.map(s=>e('div',{className:'fx-cell',key:s.id},e(Tile,{session:s}))));}
 createRoot(document.getElementById('root')).render(e(Space));
@@ -165,10 +167,10 @@ async function main() {
   await check('the tile whose button was pressed is the tab on show', '__fixture.shown()==="b"&&__fixture.store.getState().activeId==="b"');
   await check('every tile is drawn once: by the tabs if it stands among them, by the grid if not', '__fixture.once()&&Object.values(__fixture.mounts).every(n=>n===1)');
   await check('the tabs\' block joined the grid first, as its first block, before any tile left for it', '(()=>{const t=__fixture.dock.get("dock_chat_deck");return (__fixture.added.join()==="dock_chat_deck"&&t.component==="chat-deck"&&t.config.placement.mode==="cell"&&t.config.placement.index===0)||t})()');
-  await until('__fixture.ghosts===4', 'four tiles seen to travel');
-  await check('each tile is seen to travel to its tab', '__fixture.ghosts===4');
+  await until('__fixture.moves.length===1&&__fixture.moves[0].names!==null', 'the gathering pictured');
+  await check('the gathering is one blended move: the Space, the pressed tile growing into the chat, and the shell sliding to its new place', '(__fixture.moves[0].kind==="gather"&&__fixture.moves[0].names==="space-hero,space-stage,space-tile-0")||__fixture.moves[0]');
   await delay(520);
-  await check('the travellers are gone once they arrive', 'document.querySelectorAll(".cdk-ghost").length===0');
+  await check('nothing of the move is left once it is over', '!document.documentElement.hasAttribute("data-stage-motion")&&!document.querySelector("[style*=view-transition-name]")');
   await check('the tab on show stands on one piece of ground lying under it', '(()=>{const g=document.querySelector(".cdk-glider"),t=document.querySelector(".cdk-tab.is-shown");return (g.dataset.on==="true"&&g.style.transform==="translateX("+t.offsetLeft+"px)"&&g.style.width===t.offsetWidth+"px")||[g.style.transform,t.offsetLeft]})()');
   await check('the tiles not on show stay mounted at the block\'s size, only hidden, and are told they are not visible', '(()=>{const slots=[...document.querySelectorAll(".cdk-slot:not(.cdk-room)")],w=slots.map(s=>s.clientWidth),v=slots.map(s=>getComputedStyle(s).visibility),p=slots.map(s=>s.querySelector(".terminal-panel").dataset.visible);return (new Set(w).size===1&&w[0]>300&&v.join()==="hidden,visible,hidden,hidden"&&p.join()==="false,true,false,false"&&slots.filter(s=>s.hasAttribute("inert")).length===3)||[w,v,p]})()');
   await screenshot('tabs');
@@ -224,12 +226,12 @@ async function main() {
   await check('a tab carried along the row lands where it was let go, and the places are written whole', '__fixture.places()==="b0 c1 a2 d3"&&!document.querySelector(".cdk-tab.is-carried")&&[...document.querySelectorAll(".cdk-tab[data-deck-tab]")].every(t=>!t.style.transform)');
   await check('the click that ends a carry is not a pick', '__fixture.shown()==="b"');
 
-  const ghostsBefore = await client.evaluate('__fixture.ghosts');
+  const movesBefore = await client.evaluate('__fixture.moves.length');
   await click('.cdk-tab[data-deck-tab="c"] .cdk-tab-out');
   await until('__fixture.tiles()==="cs"&&__fixture.tabs()==="bad"', 'c pulled out');
   await check('one tab goes back to a tile of its own as its terminal; the others stay tabs and close ranks', '(()=>{const r=[__fixture.places(),__fixture.faces(),__fixture.once()];return (r[0]==="b0 a1 d2"&&r[1]==="ac bc ct dc st"&&r[2]===true&&__fixture.store.getState().activeId==="c")||r})()');
-  await until('__fixture.ghosts===' + (ghostsBefore + 1), 'the tab seen to travel to its tile');
-  await check('it is seen to travel from its tab to its tile', 'true');
+  await until('__fixture.moves.length===' + (movesBefore + 1) + '&&__fixture.moves.at(-1).names!==null', 'the pulling out pictured');
+  await check('it is seen to shrink out of the chat into its tile', '(__fixture.moves.at(-1).kind==="spread"&&__fixture.moves.at(-1).names==="space-hero,space-stage,space-tile-0")||__fixture.moves.at(-1)');
   await delay(520);
   await screenshot('one-out');
 
@@ -263,11 +265,11 @@ async function main() {
   await until('!document.querySelector(".cdk")', 'toggle sends back');
   await check('the shortcut gathers the agents, and pressed again sends them back', '__fixture.places()===""');
   await delay(700);
-  const ghostsStill = await client.evaluate('document.documentElement.setAttribute("data-low-cpu","true");__fixture.ghosts');
+  const movesStill = await client.evaluate('document.documentElement.setAttribute("data-low-cpu","true");__fixture.moves.length');
   await client.evaluate('__fixture.lib.showAllAsChatTabs("a")');
   await until('__fixture.tabs().length===4', 'gathered on a still machine');
   await delay(200);
-  await check('on a weak CPU nothing flies: the tabs are simply there', '__fixture.ghosts===' + ghostsStill);
+  await check('on a weak CPU nothing moves: the tabs are simply there', '__fixture.moves.length===' + movesStill);
 
   const twice = label => client.evaluate('document.querySelector(\'.cdk-tools .terminal-view-switch button[aria-label="' + label + '"]\').dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));true');
   await client.evaluate('__fixture.store.getState().setGuiMode("b",false);__fixture.store.getState().setGuiMode("c",false);true');

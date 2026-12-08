@@ -26,7 +26,8 @@ fn sql_snapshot(homes:&Homes,id:&str)->Result<Value>{
 }
 fn sql_snapshot_from(tx:&rusqlite::Connection,id:&str)->Result<Value>{
     use rusqlite::types::ValueRef;
-    let (cwd,title):(String,String)=tx.query_row("SELECT substr(directory,1,32769),substr(title,1,481) FROM session WHERE id=?1 AND parent_id IS NULL",[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|"OpenCode conversation unavailable")?;
+    let sessions=sql_sessions(tx).map_err(|_|"OpenCode conversation unavailable")?;
+    let (cwd,title):(String,String)=tx.query_row(&format!("SELECT substr(directory,1,32769),substr(COALESCE(title,''),1,481) FROM {sessions} WHERE id=?1 AND parent_id IS NULL"),[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|"OpenCode conversation unavailable")?;
     if cwd.is_empty()||cwd.len()>32768||cwd.chars().any(char::is_control){return Err("OpenCode working folder is invalid.".into());}
     let newer=sql_new_layout(&tx,id)?;
     let mut hash=Sha256::new();let mut total=0u64;let mut total_rows=0i64;

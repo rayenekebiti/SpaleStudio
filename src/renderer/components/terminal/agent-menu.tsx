@@ -112,7 +112,7 @@ const AgentMenu: React.FC<{ anchor: React.RefObject<HTMLButtonElement | null>; p
   const groups = clis.map(cli => ({ cli, shown: cli === provider || !hidden.includes(cli), shortcuts: shortcuts.filter(s => s.cli === cli) }))
     .filter(group => group.shown || group.shortcuts.length);
   const choose = (choice: AgentChoice, current: boolean) => { onClose(); if (!current) onSwitch(choice); };
-  return <Popover anchorRef={anchor} gap={6} className="asg-menu agent-menu" role="dialog" aria-label={where ? `Agents on ${where}` : 'Agent in this tile'} onClose={onClose}>
+  return <Popover anchorRef={anchor} gap={6} className="asg-menu agent-menu" role="dialog" arrowItems=".asg-menu-row" aria-label={where ? `Agents on ${where}` : 'Agent in this tile'} onClose={onClose}>
     <div className="asg-menu-head">
       <span className="asg-menu-title">{where ? `Agents on ${where}` : 'Agent in this tile'}</span>
       <span className="asg-menu-detail">{where ? `The choice carries on with this conversation on ${where}, in this tile.` : 'The choice carries on with this conversation, here in the same folder.'}</span>

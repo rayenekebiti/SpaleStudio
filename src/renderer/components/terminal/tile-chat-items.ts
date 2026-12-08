@@ -98,7 +98,8 @@ export function describeTool(name: string, body: string, cwd: string | undefined
   return { kind: 'tool', title: name, detail: input ? '' : firstLine(body.trim()) };
 }
 
-export interface ModelInUse { model: string; effort?: string }
+/** What the agent last answered with. `at` is the id of that answer, so a newer one can be told from it. */
+export interface ModelInUse { model: string; effort?: string; at?: string }
 
 const SETTING_COMMAND = /^\/(?:model|effort)\s+\S/;
 const FAMILY = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/i;
@@ -116,8 +117,8 @@ export function modelLabel(id: string): string {
 
 export function modelInUse(messages: readonly HistoryMessage[]): ModelInUse | null {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const { model, effort } = messages[index];
-    if (model) return effort ? { model, effort } : { model };
+    const { model, effort, id } = messages[index];
+    if (model) return effort ? { model, effort, at: id } : { model, at: id };
   }
   return null;
 }

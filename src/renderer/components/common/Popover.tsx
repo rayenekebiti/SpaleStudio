@@ -10,6 +10,12 @@ export interface PopoverProps {
   'aria-label'?: string;
   onClose: () => void;
   matchWidth?: boolean;
+  /**
+   * For a list that is not a menu: the rows the Up and Down arrows walk, as a selector. They work from the
+   * button that opened the list and from inside it; a text field keeps its own arrows, and only a filter box
+   * lets Down leave it for the first row.
+   */
+  arrowItems?: string;
   children: React.ReactNode;
 }
 
@@ -19,7 +25,7 @@ const usableItems = (menu: HTMLElement): HTMLElement[] =>
   Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled):not([aria-disabled="true"])'));
 
 export const Popover: React.FC<PopoverProps> = ({
-  anchorRef, align = 'left', gap = 8, className, role = 'menu', onClose, matchWidth = false, children, ...rest
+  anchorRef, align = 'left', gap = 8, className, role = 'menu', onClose, matchWidth = false, arrowItems, children, ...rest
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number; maxHeight?: number } | null>(null);
@@ -93,10 +99,26 @@ export const Popover: React.FC<PopoverProps> = ({
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      const menu = menuRef.current;
+      if (!arrowItems || !menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey) return;
+      const focused = ownerDocument.activeElement as HTMLElement | null;
+      const inside = !!focused && menu.contains(focused);
+      if (!inside && focused !== anchorRef.current && focused !== ownerDocument.body) return;
+      if (inside && focused!.matches('input, textarea, select, [contenteditable="true"], [role="slider"], [role="radio"]')
+        && !(e.key === 'ArrowDown' && focused!.matches('.asg-menu-filter'))) return;
+      const items = Array.from(menu.querySelectorAll<HTMLElement>(arrowItems)).filter(item => !item.matches(':disabled, [aria-disabled="true"]'));
+      if (!items.length) return;
+      const at = inside ? items.indexOf(focused!) : -1;
+      const next = e.key === 'ArrowDown' ? items[(at + 1) % items.length] : items[at <= 0 ? items.length - 1 : at - 1];
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      next.focus();
     };
     const onScroll = () => place();
     ownerDocument.addEventListener('mousedown', onDown);
@@ -109,7 +131,7 @@ export const Popover: React.FC<PopoverProps> = ({
       view.removeEventListener('resize', onScroll);
       view.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchorRef, onClose, place, ownerDocument, view]);
+  }, [anchorRef, onClose, place, ownerDocument, view, arrowItems]);
 
   return ReactDOM.createPortal(
     <div

@@ -16,7 +16,7 @@ import { SourceMark } from '../common/NotifyMarks';
 import { useSettingsStore } from '../../stores/settings-store';
 import { SurfaceSwitch } from './SurfaceSwitch';
 import { SpaceEditButton } from './SpaceEditButton';
-import { SpaceGuiButton } from './SpaceGuiButton';
+import { SpaceChatButton } from './SpaceChatButton';
 import { SpaleAppIcon } from '../common/SpaleLogo';
 import { useRightPanelStore } from '../right-panel/right-panel-store';
 import { useRightPanelShortcutKeys } from '../right-panel/RightPanel';
@@ -279,7 +279,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleSidebar, sidebarCollapse
 
       <div className="topbar-actions">
 
-        <SpaceGuiButton />
+        <SpaceChatButton />
         <SpaceEditButton />
 
         <button

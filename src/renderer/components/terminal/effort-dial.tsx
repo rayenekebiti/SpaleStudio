@@ -126,15 +126,17 @@ export const EffortGlyph: React.FC<{ level: string; steps: string[]; size?: numb
 const EffortPanel: React.FC<{ levels: EffortLevel[]; value: string; onPick: (id: string) => void; onDone: () => void }> = ({ levels, value, onPick, onDone }) => {
   const steps = levels.map(level => level.id);
   const last = Math.max(1, steps.length - 1);
-  const start = Math.max(0, steps.indexOf(value));
+  // -1 while no level is known: nothing is lit and no level is named, so the dial never claims one the agent is not on.
+  const start = steps.indexOf(value);
   const [shown, setShown] = useState(start);
   const [drag, setDrag] = useState<number | null>(null);
   const committed = useRef(start);
   const track = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => { track.current?.focus({ preventScroll: true }); return () => clearTimeout(closeTimer.current); }, []);
-  const id = steps[shown] ?? value;
-  const level = levels[shown];
+  const none = shown < 0;
+  const id = none ? '' : steps[shown] ?? value;
+  const level = none ? undefined : levels[shown];
   const [c0, c1, c2] = effortFlow(id);
 
   const geometry = () => {
@@ -178,24 +180,27 @@ const EffortPanel: React.FC<{ levels: EffortLevel[]; value: string; onPick: (id:
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const next = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? shown + 1
-      : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? shown - 1
+      : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? (none ? steps.length - 1 : shown - 1)
         : e.key === 'Home' ? 0 : e.key === 'End' ? steps.length - 1 : null;
     if (next === null) { if (e.key === 'Enter') { e.preventDefault(); onDone(); } return; }
     e.preventDefault();
     settle(Math.min(steps.length - 1, Math.max(0, next)));
   };
   const at = (i: number) => `calc(var(--effort-d) / 2 + (100% - var(--effort-d)) * ${i / last})`;
-  const thumb = drag !== null ? `${drag}px` : at(shown);
+  const thumb = drag !== null ? `${drag}px` : at(Math.max(0, shown));
+  const empty = none && drag === null;
   const style = { '--effort-c0': c0, '--effort-c1': c1, '--effort-c2': c2, '--effort-flow': `${flowSeconds(id)}s` } as React.CSSProperties;
   return <div className="effort-panel" style={style} onPointerEnter={() => clearTimeout(closeTimer.current)}>
-    <div className="effort-word"><span key={id} className="effort-word-level" style={{ color: effortTint(id) }}>{effortTitle(level, id)}</span> effort</div>
-    <p className="effort-hint" key={`hint-${id}`}>{HINT[id] ?? level?.detail ?? CHAT_EFFORT_LABEL[id]?.detail ?? ''}</p>
+    {none
+      ? <div className="effort-word">Effort</div>
+      : <div className="effort-word"><span key={id} className="effort-word-level" style={{ color: effortTint(id) }}>{effortTitle(level, id)}</span> effort</div>}
+    <p className="effort-hint" key={`hint-${id}`}>{none ? 'Not set from here yet. The agent is on its own default until you pick a level.' : HINT[id] ?? level?.detail ?? CHAT_EFFORT_LABEL[id]?.detail ?? ''}</p>
     <div ref={track} className={`effort-track${drag !== null ? ' effort-track--drag' : ''}`} role="slider" tabIndex={0}
-      aria-label="Reasoning effort" aria-valuemin={0} aria-valuemax={steps.length - 1} aria-valuenow={shown} aria-valuetext={effortTitle(level, id)}
+      aria-label="Reasoning effort" aria-valuemin={0} aria-valuemax={steps.length - 1} aria-valuenow={Math.max(0, shown)} aria-valuetext={none ? 'Not set' : effortTitle(level, id)}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown}>
-      <div className="effort-fill" style={{ width: `calc(${thumb} + var(--effort-d) / 2)` }} />
+      {!empty && <div className="effort-fill" style={{ width: `calc(${thumb} + var(--effort-d) / 2)` }} />}
       {steps.map((step, i) => <span key={step} className={`effort-dot${i <= shown ? ' effort-dot--lit' : ''}`} style={{ left: at(i) }} />)}
-      <span className="effort-thumb" style={{ left: thumb }} />
+      {!empty && <span className="effort-thumb" style={{ left: thumb }} />}
     </div>
     <div className="effort-scale" aria-hidden="true">
       {levels.map((step, i) => <button type="button" tabIndex={-1} key={step.id} className={i === shown ? 'effort-scale--on' : ''} style={{ left: at(i) }}

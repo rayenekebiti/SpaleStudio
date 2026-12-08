@@ -5,6 +5,7 @@ import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { CHAT_EFFORT_LABEL, CHAT_MODE_LABEL, type ChatPermissionMode, type ChatThreadConfig } from '../../../shared/chat-types';
 import { ChatComposer, ChipSelect, type ChipRow } from '../terminal/chat-composer';
 import { EffortChip } from '../terminal/effort-dial';
+import { sameModel, savedEffort, useCliDefaults } from '../../lib/cli-defaults';
 import { draftByteLength, isAgentDraftCloseLocked, MAX_AGENT_DRAFT_BYTES, subscribeAgentDraftCloseLock } from '../terminal/agent-session-gui-drafts';
 import { chatCapable, chatDefaultConfig, chatProviderLabel, sortedChatThreads, useChatStore } from '../../stores/chat-store';
 import { useFileExplorerStore } from '../../stores/file-explorer-store';
@@ -98,10 +99,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({ threadId, onCreated, hero })
   const provider = providers.find(p => p.provider === config.provider);
   const providerLabel = provider?.label ?? chatProviderLabel(providers, config.provider);
   const models = provider?.models ?? [];
-  const defaultModel = models.find(m => m.isDefault);
+  // With nothing chosen the CLI runs on what it has saved itself, so that is what the chips name: never the first row of a list.
+  const saved = useCliDefaults(config.provider === 'claude' || config.provider === 'codex' ? config.provider : '', config.cwd ?? '');
+  const defaultModel = (saved?.model ? models.find(m => m.id === saved.model) ?? models.find(m => sameModel(m.id, saved.model ?? '')) : undefined) ?? models.find(m => m.isDefault);
   const resolvedModel = (config.model ? models.find(m => m.id === config.model) : undefined) ?? defaultModel;
   const efforts = resolvedModel?.efforts ?? [];
-  const defaultEffort = efforts.find(e => e.isDefault) ?? efforts[0];
+  const savedLevel = savedEffort(saved, resolvedModel?.id ?? saved?.model ?? '');
+  const defaultEffort = efforts.find(e => e.id === savedLevel) ?? efforts.find(e => e.isDefault);
   const modes = provider?.modes ?? [];
   const running = !!thread && (thread.status === 'running' || thread.status === 'waiting');
   const loading = (!threadId && pendingCreation!==null) || (!!threadId && (!thread || !items));

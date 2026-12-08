@@ -350,6 +350,8 @@ export interface CliOptionCapability {
 /** A slash command found on this computer: reported by the CLI itself, or read from its command and skill folders. */
 export interface FoundSlashCommand { name: string; detail: string; hint: string; source: 'cli' | 'project' | 'user' | 'skill' }
 export interface CliSlashCommandsAnswer { cli: string; cwd: string; commands: FoundSlashCommand[]; pending: boolean }
+/** What a CLI uses when nothing was chosen for it: the model and the effort saved in its own settings. `efforts` is the effort saved for one model, by that model's id. */
+export interface CliDefaults { cli: string; cwd: string; model: string | null; effort: string | null; efforts: Record<string, string> }
 
 export interface AgentCliCapabilities {
   serviceTiers?: Record<string, Array<{ id: string; name: string }>>;
@@ -2082,6 +2084,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   clineHubEnsure?: (root: string) => Promise<{ running: boolean; started: boolean; pid?: number | null; error?: string }>;
   onCliCapabilities?: (cb: (caps: AgentCliCapabilities) => void) => () => void;
   cliSlashCommands?: (cliId: string, bin: string, cwd: string) => Promise<CliSlashCommandsAnswer>;
+  cliDefaults?: (cliId: string, cwd: string) => Promise<CliDefaults>;
   onCliSlashCommands?: (cb: (answer: CliSlashCommandsAnswer) => void) => () => void;
   chatThreads: (op: ChatOp, input: Record<string, unknown>) => Promise<Record<string, unknown> & { ok?: boolean; error?: string }>;
   onChatEvent: (callback: (event: ChatEvent) => void) => () => void;

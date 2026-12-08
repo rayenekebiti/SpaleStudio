@@ -217,7 +217,8 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
 
   const [sending, setSending] = useState(false);
   const inUse = useMemo(() => (reported ? null : modelInUse(messages)), [reported, messages]);
-  const tileModel = useTileModel({ cli: provider, archive, inUse, idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError });
+  const tileModel = useTileModel({ cli: provider, archive, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli, inUse,
+    idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError, showTerminal: onShowTerminal });
   const slashAgent = useMemo<SlashAgent>(() => ({ cli: provider, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli }), [provider, session.cwd, remoteEntry, remoteCli]);
   const slashAgents = useMemo(() => [slashAgent], [slashAgent]);
   const cliRows = useSlashRows(slashAgents, draft.startsWith('/'));

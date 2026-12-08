@@ -113,7 +113,8 @@ fn discover_opencode(homes: &Homes, cwd: &str, launches: &[Launch], competitors:
     let last = launches.iter().map(|l| l.created).max().unwrap_or(first).saturating_add(LAUNCH_WINDOW_MS);
     let folder = norm_cwd(cwd);
     if folder.is_empty() { return Resolution::status("missing"); }
-    let Ok(mut stmt) = db.prepare("SELECT substr(id,1,129),substr(directory,1,32768),time_created FROM session WHERE parent_id IS NULL AND time_created BETWEEN ?1 AND ?2 AND lower(rtrim(replace(directory,char(92),'/'),'/'))=?3 LIMIT ?4") else { return Resolution::status("missing") };
+    let Ok(sessions) = sql_sessions(&db) else { return Resolution::status("missing") };
+    let Ok(mut stmt) = db.prepare(&format!("SELECT substr(id,1,129),substr(directory,1,32768),time_created FROM {sessions} WHERE parent_id IS NULL AND time_created BETWEEN ?1 AND ?2 AND lower(rtrim(replace(directory,char(92),'/'),'/'))=?3 LIMIT ?4")) else { return Resolution::status("missing") };
     let Ok(mut rows) = stmt.query(rusqlite::params![first,last,folder,(MAX_RESUME_HEADERS + 1) as i64]) else { return Resolution::status("missing") };
     let mut scanned = 0;
     let mut found = None;
@@ -149,7 +150,8 @@ fn resolve_with(homes: &Homes, provider: &str, native: Option<&str>, cwd: &str,
         if !valid_id(provider, id) { return Resolution::status("missing"); }
         if provider == "opencode" {
             let Ok((db, _guard)) = sql_open(homes) else { return Resolution::status("missing") };
-            let folder = db.query_row("SELECT substr(directory,1,32768) FROM session WHERE id=?1 AND parent_id IS NULL", [id], |r| r.get::<_, String>(0));
+            let Ok(sessions) = sql_sessions(&db) else { return Resolution::status("missing") };
+            let folder = db.query_row(&format!("SELECT substr(directory,1,32768) FROM {sessions} WHERE id=?1 AND parent_id IS NULL"), [id], |r| r.get::<_, String>(0));
             return match folder { Ok(folder) if !folder.is_empty() => Resolution::verified(id, &folder), _ => Resolution::status("missing") };
         }
         let root_path = homes.root(provider);

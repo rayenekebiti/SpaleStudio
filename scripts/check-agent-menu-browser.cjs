@@ -142,6 +142,7 @@ async function main() {
   await click('.agent-menu-remove[aria-label="Remove Claude · Sonnet 4.5"]');
   await check('the × on a shortcut removes it', rows(['Claude', 'Codex', '  GPT-5.1 Codex Mini', 'Gemini']));
   await check('the menu stays inside the window', `(()=>{const r=document.querySelector('.agent-menu').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`);
+  await check('the arrow keys walk the list, round at both ends', `(()=>{const key=k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));const list=[...document.querySelectorAll('.agent-menu .asg-menu-row')].filter(e=>!e.disabled);key('ArrowDown');const a=document.activeElement;key('ArrowDown');const b=document.activeElement;key('ArrowUp');const c=document.activeElement;key('ArrowUp');const d=document.activeElement;const r=[list.length>=3,a===list[0],b===list[1],c===list[0],d===list[list.length-1]];return r.every(Boolean)||JSON.stringify(r)})()`);
   await shot('3-list');
   await click('.agent-menu-item--model .asg-menu-row', 'GPT-5.1 Codex Mini');
   await check('a shortcut starts its agent on its model and closes the menu', `!document.querySelector('.agent-menu') && __fixture.picked.length===1 && __fixture.picked[0].cli==='codex' && __fixture.picked[0].model==='gpt-5.1-codex-mini' && __fixture.picked[0].label==='Codex · GPT-5.1 Codex Mini' && !!__fixture.picked[0].shortcutId`);

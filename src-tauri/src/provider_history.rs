@@ -657,7 +657,7 @@ fn answered_by(value: &Value, provider: &str) -> Option<(String, Option<String>)
             let p = &value["payload"];
             Some((named(&p["model"])?, named(&p["effort"])))
         }
-        "claude" if value["type"] == "assistant" => Some((named(&value["message"]["model"])?, None)),
+        "claude" if value["type"] == "assistant" => Some((named(&value["message"]["model"])?, named(&value["effort"]))),
         _ => None,
     }
 }
@@ -1003,6 +1003,16 @@ fn sql_table(conn: &rusqlite::Connection, table: &str) -> Result<bool> {
     if rows.len()!=1||rows[0].0!="table"||rows[0].1<=0{return Err("OpenCode history requires ordinary storage tables, not views or virtual tables.".into())}
     Ok(true)
 }
+/// The table that lists OpenCode's sessions: `session`, or `session_v2` since OpenCode 2.x renamed it.
+fn sql_sessions(conn: &rusqlite::Connection) -> Result<&'static str> {
+    if sql_table(conn, "session")? {
+        return Ok("session");
+    }
+    if sql_table(conn, "session_v2")? {
+        return Ok("session_v2");
+    }
+    Err("This OpenCode history schema is not supported.".into())
+}
 fn sql_new_layout(conn: &rusqlite::Connection, id: &str) -> Result<bool> {
     if !sql_table(conn,"session_message")?{return Ok(false)}
     let mut stmt=conn.prepare("SELECT substr(name,1,129),pk FROM pragma_table_info('session_message') LIMIT 65").map_err(|_|"Unsupported OpenCode session_message schema.")?;
@@ -1029,7 +1039,7 @@ fn sql_open(homes: &Homes) -> Result<(rusqlite::Connection, File)> {
     conn.busy_timeout(std::time::Duration::from_millis(150))
         .map_err(|_| "OpenCode history is busy.")?;
     conn.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA cache_size=-1024; PRAGMA mmap_size=0; PRAGMA temp_store=FILE;").map_err(|_|"OpenCode history could not be read safely.")?;
-    let session=sql_table(&conn,"session")?;let messages=sql_table(&conn,"message")?;let parts=sql_table(&conn,"part")?;let newer=sql_table(&conn,"session_message")?;
+    let session=sql_table(&conn,"session")?||sql_table(&conn,"session_v2")?;let messages=sql_table(&conn,"message")?;let parts=sql_table(&conn,"part")?;let newer=sql_table(&conn,"session_message")?;
     if !session||messages!=parts||(!messages&&!newer){return Err("This OpenCode history schema is not supported.".into());}
     let after = opened_path(&file, &path)?;
     if after != dunce::canonicalize(&path).map_err(|_| "OpenCode file identity changed.")? {
@@ -1042,7 +1052,8 @@ fn sql_list(homes: &Homes, offset: usize, limit: usize, cwd: &str) -> Result<Val
         return Ok(json!({"entries":[],"more":false,"nextOffset":offset}));
     }
     let (conn, _file_guard) = sql_open(homes)?;
-    let mut stmt=conn.prepare("SELECT substr(id,1,129),substr(title,1,480),substr(directory,1,4096),time_created,time_updated FROM session WHERE parent_id IS NULL AND (?1='' OR lower(rtrim(replace(directory,char(92),'/'),'/'))=?1) ORDER BY time_updated DESC,id LIMIT ?2 OFFSET ?3").map_err(|_|"This OpenCode history schema is not supported.")?;
+    let sessions=sql_sessions(&conn)?;
+    let mut stmt=conn.prepare(&format!("SELECT substr(id,1,129),substr(title,1,480),substr(directory,1,4096),time_created,time_updated FROM {sessions} WHERE parent_id IS NULL AND (?1='' OR lower(rtrim(replace(directory,char(92),'/'),'/'))=?1) ORDER BY time_updated DESC,id LIMIT ?2 OFFSET ?3")).map_err(|_|"This OpenCode history schema is not supported.")?;
     let mut rows = stmt
         .query(rusqlite::params![
             norm_cwd(cwd),
@@ -1086,6 +1097,32 @@ fn sql_list(homes: &Homes, offset: usize, limit: usize, cwd: &str) -> Result<Val
         json!({"entries":entries,"more":more&&offset+scanned<MAX_SQL_OFFSET as usize,"nextOffset":offset+scanned,"truncated":more&&offset+scanned>=MAX_SQL_OFFSET as usize}),
     )
 }
+/// The model an OpenCode answer came from, as `provider/model`, and the variant (its reasoning effort) when one was set.
+fn sql_answered_by(model:&Value)->Option<(String,Option<String>)>{
+    let named=|v:&Value|v.as_str().map(|s|clean(s.trim(),128,false)).filter(|s|!s.is_empty()&&!s.starts_with('<'));
+    let id=named(&model["id"]).or_else(||named(&model["modelID"]))?;
+    let full=match named(&model["providerID"]){Some(provider)=>format!("{provider}/{id}"),None=>id};
+    Some((full,named(&model["variant"])))
+}
+/// OpenCode 2.4 keeps an answer's parts in `session_part` and leaves the message's own `content` empty.
+/// This puts them back where the reader looks: the message as it was, with its parts as its content.
+fn sql_with_parts(conn:&rusqlite::Connection,session:&str,message:&str,raw:Vec<u8>)->Vec<u8>{
+    if raw.len()>MAX_RECORD_BYTES{return raw}
+    let Ok(mut data)=serde_json::from_slice::<Value>(&raw)else{return raw};
+    if !data.is_object()||!data["content"].as_array().is_some_and(|parts|parts.is_empty()){return raw}
+    let Ok(mut stmt)=conn.prepare_cached("SELECT substr(CAST(data AS BLOB),1,65537) FROM session_part WHERE session_id=?1 AND message_id=?2 ORDER BY ordinal LIMIT 1025")else{return raw};
+    let Ok(rows)=stmt.query_map([session,message],|r|r.get::<_,Vec<u8>>(0))else{return raw};
+    let mut parts=Vec::new();let mut used=raw.len();
+    for part in rows{
+        let Ok(part)=part else{return raw};
+        if part.len()>65536||used+part.len()>MAX_RECORD_BYTES-1024{parts.push(json!({"type":"text","text":LARGE_RECORD}));if used+part.len()>MAX_RECORD_BYTES-1024{break}continue}
+        used+=part.len();
+        if let Ok(value)=serde_json::from_slice::<Value>(&part){parts.push(value);}
+    }
+    if parts.is_empty(){return raw}
+    data["content"]=Value::Array(parts);
+    serde_json::to_vec(&data).unwrap_or(raw)
+}
 fn sql_new_items(kind:&str,raw:&[u8],id:&str)->Vec<Value>{
     let item=|part:usize,role:&str,text:String|json!({"id":format!("{id}:{part}"),"role":role,"text":text});
     if raw.len()>MAX_RECORD_BYTES{return vec![item(0,"system",LARGE_RECORD.into())]}
@@ -1115,6 +1152,9 @@ fn sql_new_items(kind:&str,raw:&[u8],id:&str)->Vec<Value>{
                 }
             }
             if parts.len()>1024{out.push(item(1024,"system","[Additional message parts omitted from this preview.]".into()));}
+            if let Some((model,effort))=sql_answered_by(&data["model"]){
+                for row in &mut out{row["model"]=json!(model);if let Some(effort)=&effort{row["effort"]=json!(effort);}}
+            }
         },
         "shell"=>out.push(item(0,"tool",format!("Recorded shell command (not executed):\n{}\n{}",data["command"].as_str().map(text_preview).unwrap_or_default(),data["output"].as_str().map(text_preview).unwrap_or_default()))),
         "compaction"=>out.push(item(0,"system",format!("Conversation summary:\n{}",data["summary"].as_str().map(text_preview).unwrap_or_default()))),
@@ -1131,6 +1171,7 @@ fn sql_read_new(conn:&rusqlite::Connection,input:&Value,id:&str,meta:&(String,St
     let mut stmt=conn.prepare("SELECT seq,substr(id,1,129),substr(type,1,65),substr(CAST(data AS BLOB),1,262145) FROM session_message WHERE session_id=?1 AND ((seq,id)>(?2,?3) OR (?4>0 AND (seq,id)=(?2,?3))) ORDER BY seq,id LIMIT 129").map_err(|_|"Unsupported OpenCode session_message schema.")?;
     let mut rows=stmt.query(rusqlite::params![id,seq,mid,if witness.is_empty(){0}else{1}]).map_err(|_|"OpenCode history is unavailable.")?;
     let(mut out,mut used,mut scanned,mut read_bytes,mut more)=(Vec::new(),0,0,0,false);
+    let parted=sql_table(conn,"session_part")?;
     while let Some(row)=rows.next().map_err(|_|"OpenCode history could not be read.")?{
         if scanned>=128||out.len()>=MAX_MESSAGES{more=true;break}
         let row_seq:i64=row.get(0).map_err(|_|"Invalid OpenCode message sequence.")?;let row_id:String=row.get(1).map_err(|_|"Invalid OpenCode message identity.")?;let kind:String=row.get(2).map_err(|_|"Invalid OpenCode message type.")?;let raw:Vec<u8>=row.get(3).map_err(|_|"Invalid OpenCode message data.")?;
@@ -1138,6 +1179,7 @@ fn sql_read_new(conn:&rusqlite::Connection,input:&Value,id:&str,meta:&(String,St
         if scanned>0&&read_bytes+raw.len()>READ_BYTES{more=true;break}read_bytes+=raw.len();scanned+=1;
         let mut hash=Sha256::new();hash.update(kind.as_bytes());hash.update(&raw);let revision:String=hash.finalize().iter().map(|b|format!("{b:02x}")).collect();
         if !witness.is_empty()&&(row_seq!=seq||row_id!=mid||revision!=witness){return Err("OpenCode message changed between preview pages; reopen the conversation.".into())}
+        let raw=if parted&&kind=="assistant"{sql_with_parts(conn,id,&row_id,raw)}else{raw};
         let items=sql_new_items(&kind,&raw,&row_id);if part>items.len(){return Err("Invalid OpenCode message-part cursor.".into())}
         let mut next=part;
         for item in items.into_iter().skip(part){let cost=serde_json::to_vec(&item).map_err(|_|"History could not be encoded.")?.len()+1;if out.len()>=MAX_MESSAGES||used+cost>PAGE_CONTENT_BYTES{more=true;break}used+=cost;out.push(item);next+=1;}
@@ -1154,7 +1196,8 @@ fn sql_read(homes: &Homes, input: &Value, id: &str) -> Result<Value> {
     sql_read_from(&conn,input,id)
 }
 fn sql_read_from(conn:&rusqlite::Connection,input:&Value,id:&str)->Result<Value>{
-    let meta:(String,String)=conn.query_row("SELECT substr(title,1,480),substr(directory,1,4096) FROM session WHERE id=?1 AND parent_id IS NULL",[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|"Selected OpenCode session was not found.")?;
+    let sessions=sql_sessions(conn)?;
+    let meta:(String,String)=conn.query_row(&format!("SELECT substr(COALESCE(title,''),1,480),substr(COALESCE(directory,''),1,4096) FROM {sessions} WHERE id=?1 AND parent_id IS NULL"),[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|"Selected OpenCode session was not found.")?;
     if sql_new_layout(&conn,id)?{return sql_read_new(&conn,input,id,&meta)}
     let bind = binding("opencode", id, None);
     let cursor = decode_cursor(input, &bind, "sql")?;
@@ -1534,6 +1577,8 @@ mod tests {
         let said = messages(&reply, "claude", 4);
         assert_eq!(said.len(), 2);
         assert!(said.iter().all(|m| m["model"] == "claude-sonnet-5-5" && m.get("effort").is_none()));
+        let effortful = json!({"type":"assistant","sessionId":A,"effort":"xhigh","perTurnEffort":"xhigh","message":{"role":"assistant","model":"claude-fable-5-2","content":[{"type":"text","text":"Done"}]}});
+        assert_eq!(messages(&effortful, "claude", 9), vec![json!({"id":"9:0","role":"assistant","text":"Done","model":"claude-fable-5-2","effort":"xhigh"})], "Claude Code writes the effort of each answer beside it");
         let synthetic = json!({"type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"API Error"}});
         assert!(messages(&synthetic, "claude", 5)[0].get("model").is_none());
         let typed = json!({"type":"user","message":{"role":"user","model":"claude-sonnet-5-5","content":"hi"}});
@@ -1795,6 +1840,48 @@ mod tests {
     }
     fn new_sql(s:&Scratch)->rusqlite::Connection{
         let c=s.sql();c.execute_batch(OPENCODE_NEW_FIXTURE_SQL).unwrap();c.execute_batch("INSERT INTO session VALUES('ses_one',NULL,'New title','D:/fixture',1,2);INSERT INTO session VALUES('ses_other',NULL,'Other','D:/other',1,2)").unwrap();c
+    }
+    #[test]
+    fn opencode_2_keeps_its_sessions_in_session_v2_and_each_answer_names_its_model_and_variant(){
+        let s=Scratch::new();let c=s.sql();
+        c.execute_batch("ALTER TABLE session RENAME TO session_v2;DROP TABLE message;DROP TABLE part;").unwrap();
+        c.execute_batch(OPENCODE_NEW_FIXTURE_SQL).unwrap();
+        c.execute_batch("INSERT INTO session_v2 VALUES('ses_one',NULL,NULL,'D:/fixture',1,2)").unwrap();
+        new_message(&c,"msg_user",0,"user",json!({"text":"Question"}));
+        new_message(&c,"msg_assistant",1,"assistant",json!({"model":{"id":"gpt-6.2","providerID":"openai","variant":"high"},"content":[{"type":"text","text":"Answer"},{"type":"tool","name":"read","state":{"content":[{"type":"text","text":"Result"}]}}]}));
+        new_message(&c,"msg_plain",2,"assistant",json!({"model":{"id":"k3.1-pro","providerID":"kimi"},"content":[{"type":"text","text":"Second"}]}));
+        c.execute_batch("CREATE TABLE session_part(message_id TEXT NOT NULL,session_id TEXT NOT NULL,ordinal INTEGER NOT NULL,type TEXT NOT NULL,call_id TEXT,time_created INTEGER,time_updated INTEGER,data TEXT NOT NULL)").unwrap();
+        new_message(&c,"msg_parted",3,"assistant",json!({"model":{"id":"gpt-6.2","providerID":"openai","variant":"low"},"content":[]}));
+        for (ordinal,part) in [json!({"type":"reasoning","text":"private"}),json!({"type":"text","text":"Kept apart"}),json!({"type":"tool","name":"grep","state":{"content":[{"type":"text","text":"Found"}]}})].iter().enumerate(){
+            c.execute("INSERT INTO session_part VALUES('msg_parted','ses_one',?1,?2,NULL,1,2,?3)",rusqlite::params![ordinal as i64,part["type"].as_str().unwrap(),part.to_string()]).unwrap();
+        }
+        c.execute("INSERT INTO session_part VALUES('msg_parted','ses_other',0,'text',NULL,1,2,?1)",[json!({"type":"text","text":"another session"}).to_string()]).unwrap();
+        drop(c);
+        let listed=list_with(&s.homes,&json!({"provider":"opencode","cwd":"d:/fixture"})).unwrap();
+        assert_eq!(listed["entries"].as_array().unwrap().iter().map(|e|e["id"].as_str().unwrap()).collect::<Vec<_>>(),["ses_one"]);
+        let p=read_with(&s.homes,&json!({"provider":"opencode","id":"ses_one"})).unwrap();
+        let rows:Vec<(&str,Option<&str>,Option<&str>)>=p["messages"].as_array().unwrap().iter().map(|m|(m["role"].as_str().unwrap(),m["model"].as_str(),m["effort"].as_str())).collect();
+        assert_eq!(rows,[("user",None,None),("assistant",Some("openai/gpt-6.2"),Some("high")),("tool",Some("openai/gpt-6.2"),Some("high")),("assistant",Some("kimi/k3.1-pro"),None),
+            ("assistant",Some("openai/gpt-6.2"),Some("low")),("tool",Some("openai/gpt-6.2"),Some("low"))]);
+        let said:Vec<&str>=p["messages"].as_array().unwrap().iter().map(|m|m["text"].as_str().unwrap()).collect();
+        assert_eq!(said[4],"Kept apart");assert!(said[5].contains("Found"));assert!(!p.to_string().contains("private")&&!p.to_string().contains("another session"));
+        assert_eq!(p["title"],"");
+    }
+    #[test]
+    #[ignore = "reads the OpenCode history saved on this computer; nothing is written"]
+    fn the_opencode_installed_here_can_be_listed_and_read(){
+        let homes=Homes::real().unwrap();
+        let listed=list_with(&homes,&json!({"provider":"opencode","cwd":""})).unwrap();
+        let entries=listed["entries"].as_array().unwrap();
+        assert!(!entries.is_empty(),"no OpenCode session on this computer");
+        let mut answered=0;
+        for entry in entries.iter().take(6){
+            let page=read_with(&homes,&json!({"provider":"opencode","id":entry["id"]})).unwrap();
+            for m in page["messages"].as_array().unwrap(){
+                if m["role"]=="assistant"&&m["model"].as_str().is_some_and(|id|id.contains('/')){answered+=1;}
+            }
+        }
+        assert!(answered>0,"no answer named its model");
     }
     fn new_message(c:&rusqlite::Connection,id:&str,seq:i64,kind:&str,data:Value){c.execute("INSERT INTO session_message VALUES(?1,'ses_one',?2,?3,1,2,?4)",rusqlite::params![id,kind,seq,data.to_string()]).unwrap();}
     #[test]

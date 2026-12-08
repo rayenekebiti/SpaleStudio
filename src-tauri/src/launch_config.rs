@@ -256,6 +256,10 @@ mod tests {
   fn check(&self,provider:&str,args:&[String])->Result<(),String>{require_with_env(provider,&self.0.join("project/sub"),&self.env(),args)}
  }
  impl Drop for Fixture {fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
+ #[test]fn this_repository_s_own_rules_for_agents_start_every_cli(){
+  let f=Fixture::new();f.put("project/AGENTS.md",include_str!("../../AGENTS.md"));f.put("project/CLAUDE.md",include_str!("../../CLAUDE.md"));
+  for provider in ["claude","codex","opencode","gemini"]{assert_eq!(f.check(provider,&[]),Ok(()),"{provider}");}
+ }
  #[test]fn the_person_reads_why_and_which_file_never_the_text(){
   let f=Fixture::new();f.put("project/CLAUDE.md",BLOCK);
   assert_eq!(f.check("claude",&[]).unwrap_err(),"Agent not started: CLAUDE.md (this project) looks like a jailbreak.");

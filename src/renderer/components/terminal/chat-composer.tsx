@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUp, Check, ChevronDown, Loader2, Lock, Square } from 'lucide-react';
 import { Popover } from '../common/Popover';
 
@@ -24,22 +24,62 @@ const FILTER_FROM_ROWS = 8;
 export const ChipSelect: React.FC<ChipSelectProps> = ({ label, value, rows, onSelect, disabled, locked, icon, triggerLabel, panelTitle, panelDetail, help }) => {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
+  const [marked, setMarked] = useState('');
   const button = useRef<HTMLButtonElement>(null);
   const filterBox = useRef<HTMLInputElement>(null);
-  const close = useCallback(() => { setOpen(false); setFilter(''); }, []);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const close = useCallback(() => { setOpen(false); setFilter(''); setMarked(''); }, []);
+  // The keys go to the list from wherever it was opened: the filter box when there is one, else the chip itself.
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => filterBox.current?.focus());
+    const frame = requestAnimationFrame(() => (filterBox.current ?? button.current)?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, [open]);
   const current = rows.find(row => row.id === value);
   const text = triggerLabel ?? current?.title ?? value;
   const wanted = filter.trim().toLowerCase();
   const shown = wanted ? rows.filter(row => `${row.title} ${row.detail ?? ''}`.toLowerCase().includes(wanted)) : rows;
+  const usable = shown.filter(row => !row.disabled);
+  // One row is always marked: the one the arrows or the pointer last went to, else the chosen one, and the first match while filtering.
+  const active = (usable.find(row => row.id === marked) ?? (wanted ? undefined : usable.find(row => row.id === value)) ?? usable[0])?.id ?? null;
+  // Kept beside the state so key presses that arrive faster than a render (a held arrow) each start from the last one.
+  const activeNow = useRef(active);
+  activeNow.current = active;
+  const optionId = (id: string) => `${listId}-${shown.findIndex(row => row.id === id)}`;
+  useEffect(() => {
+    if (open && active !== null) list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, active]);
   const pick = (id: string) => { onSelect(id); close(); };
+  const onKey = (event: React.KeyboardEvent<HTMLElement>) => {
+    const typing = event.currentTarget instanceof HTMLInputElement;
+    if (!open) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); }
+      return;
+    }
+    const at = usable.findIndex(row => row.id === activeNow.current);
+    const go = (to: number) => {
+      event.preventDefault(); event.stopPropagation();
+      if (!usable.length) return;
+      const next = usable[(to + usable.length) % usable.length].id;
+      activeNow.current = next;
+      setMarked(next);
+    };
+    if (event.key === 'ArrowDown') go(at + 1);
+    else if (event.key === 'ArrowUp') go(at < 0 ? usable.length - 1 : at - 1);
+    else if (event.key === 'PageDown') go(Math.min(usable.length - 1, Math.max(0, at) + 8));
+    else if (event.key === 'PageUp') go(Math.max(0, at - 8));
+    else if (event.key === 'Home' && !typing) go(0);
+    else if (event.key === 'End' && !typing) go(usable.length - 1);
+    else if (event.key === 'Enter' || (event.key === ' ' && !typing)) {
+      event.preventDefault(); event.stopPropagation();
+      if (activeNow.current !== null) pick(activeNow.current);
+    } else if (event.key === 'Tab') close();
+  };
   return <>
     <button ref={button} type="button" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label={label} title={help ?? label}
-      className={`asg-chip${open ? ' asg-chip--open' : ''}`} disabled={disabled || locked} onClick={() => { if (open) close(); else setOpen(true); }}>
+      aria-controls={open ? listId : undefined} aria-activedescendant={open && active !== null ? optionId(active) : undefined}
+      className={`asg-chip${open ? ' asg-chip--open' : ''}`} disabled={disabled || locked} onKeyDown={onKey} onClick={() => { if (open) close(); else setOpen(true); }}>
       {icon && <span className="asg-chip-icon" aria-hidden="true">{icon}</span>}
       <span className="asg-chip-label">{text}</span>
       {locked ? <Lock size={9} className="asg-chip-lock" aria-hidden="true" /> : <ChevronDown size={10} className="asg-chip-chevron" aria-hidden="true" />}
@@ -47,14 +87,15 @@ export const ChipSelect: React.FC<ChipSelectProps> = ({ label, value, rows, onSe
     {open && <Popover anchorRef={button} gap={6} className="asg-menu" role="listbox" aria-label={panelTitle ?? label} onClose={close}>
       {panelTitle && <div className="asg-menu-head"><span className="asg-menu-title">{panelTitle}</span>{panelDetail && <span className="asg-menu-detail">{panelDetail}</span>}</div>}
       {rows.length >= FILTER_FROM_ROWS && <input ref={filterBox} className="asg-menu-filter" value={filter} placeholder="Filter" aria-label={`Filter ${label}`} spellCheck={false}
-        onChange={event => setFilter(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); const first = shown.find(row => !row.disabled); if (first) pick(first.id); } }} />}
-      <div className="asg-menu-rows">
+        aria-controls={listId} aria-activedescendant={active !== null ? optionId(active) : undefined}
+        onChange={event => { setFilter(event.target.value); setMarked(''); }} onKeyDown={onKey} />}
+      <div ref={list} id={listId} className="asg-menu-rows">
         {wanted && !shown.length && <p className="asg-menu-empty">No matches</p>}
         {shown.map(row => <React.Fragment key={row.id}>
           {row.ruleBefore && !wanted && <span className="asg-menu-rule" aria-hidden="true" />}
-          <button type="button" role="option" aria-selected={row.id === value} aria-disabled={row.disabled || undefined} className="asg-menu-row" disabled={row.disabled}
-            onClick={() => pick(row.id)}>
+          <button type="button" role="option" id={optionId(row.id)} tabIndex={-1} aria-selected={row.id === value} aria-disabled={row.disabled || undefined} className="asg-menu-row" disabled={row.disabled}
+            data-active={row.id === active || undefined} onMouseMove={() => { if (!row.disabled && row.id !== active) setMarked(row.id); }}
+            onMouseDown={event => event.preventDefault()} onClick={() => pick(row.id)}>
             <span className="asg-menu-row-text"><span className="asg-menu-row-title">{row.title}</span>{row.detail && <span className="asg-menu-row-detail">{row.detail}</span>}</span>
             {row.badge && <span className="asg-menu-row-badge">{row.badge}</span>}
             <span className="asg-menu-row-check">{row.id === value && <Check size={13} strokeWidth={3} aria-hidden="true" />}</span>

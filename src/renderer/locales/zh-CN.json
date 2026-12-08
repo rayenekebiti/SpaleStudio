@@ -9008,11 +9008,12 @@
   "A command goes to an agent, not to a sub-agent. Choose an agent and try again.": "命令只能发给智能体，不能发给子智能体。请选择一个智能体后重试。",
   "ran it in its own tab": "已在其自己的标签页中运行",
   "Switch the model for this agent": "切换此智能体使用的模型",
-  "All in GUI": "全部显示为 GUI",
-  "All in terminals": "全部显示为终端",
-  "Every agent in this SpaleSpace back to its terminal": "此 SpaleSpace 中的每个智能体都回到各自的终端",
-  "Every agent in this SpaleSpace as a GUI, with one click": "一键让此 SpaleSpace 中的每个智能体都显示为 GUI",
   "Space: All in GUI (every agent shows its GUI where it stands)": "空间：全部显示为 GUI（每个智能体在原位显示其 GUI）",
-  "Space: All in terminals (every agent shows its terminal where it stands)": "空间：全部显示为终端（每个智能体在原位显示其终端）"
+  "Space: All in terminals (every agent shows its terminal where it stands)": "空间：全部显示为终端（每个智能体在原位显示其终端）",
+  "All in chat": "全部进入聊天",
+  "All in chat: every agent of this SpaleSpace in one chat that fills it, a tab each (Ctrl+Alt+C)": "全部进入聊天：此 SpaleSpace 的每个智能体合并到一个占满空间的聊天中，各占一个标签页（Ctrl+Alt+C）",
+  "Not set from here yet. The agent is on its own default until you pick a level.": "尚未在此处设置。在你选择级别之前，智能体使用它自己的默认值。",
+  "Model: {0}. Opens {1}'s own list in its terminal.": "模型：{0}。在其终端中打开 {1} 自己的列表。",
+  "Reasoning effort: {0}. Opens {1}'s own list in its terminal.": "推理强度：{0}。在其终端中打开 {1} 自己的列表。"
  }
 }

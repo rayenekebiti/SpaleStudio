@@ -132,7 +132,8 @@ const groups: string[] = [];
     ['user', null, 'And test it'],
     ['assistant', null, 'Tested.'],
   ]);
-  assert.deepEqual(modelInUse(claude), { model: 'claude-sonnet-5-5' });
+  // `at` names the answer the model was read from, so a change made in the tile can tell when a newer answer has come.
+  assert.deepEqual(modelInUse(claude), { model: 'claude-sonnet-5-5', at: '7:0' });
   const codex = tileChatItems([
     say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh' }),
     say('2:0', 'user', 'First'),

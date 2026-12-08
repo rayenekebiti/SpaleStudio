@@ -103,7 +103,7 @@ export const AccountChip: React.FC<AccountChipProps> = ({ cli, scope, where, ico
       {!iconOnly && <span className="asg-chip-label">{nameOf(chosen)}</span>}
       {!iconOnly && <ChevronDown size={10} className="asg-chip-chevron" aria-hidden="true" />}
     </button>
-    {open && <Popover anchorRef={button} align="right" gap={6} className="asg-menu acct-menu" role="listbox" aria-label={`${cliName} accounts`} onClose={close}>
+    {open && <Popover anchorRef={button} align="right" gap={6} className="asg-menu acct-menu" role="listbox" arrowItems='[role="option"]' aria-label={`${cliName} accounts`} onClose={close}>
       <div className="acct-head">{heading}</div>
       <div className="acct-cards">
         {card(OWN, nameOf(OWN), 'Signed in on this computer', false, false)}

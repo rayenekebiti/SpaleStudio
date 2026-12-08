@@ -85,6 +85,7 @@ mod gamemode;
 mod hooks;
 mod clicaps;
 mod slashcmds;
+mod clidefaults;
 mod cli_update;
 mod clinehub;
 mod terminal_output;
@@ -926,6 +927,7 @@ fn bridge_sync(
             }
             cached.unwrap_or_else(|| serde_json::json!({ "cli": cli, "pending": true }))
         }
+        "cliDefaults" => clidefaults::answer(S(0), S(1)),
         "cliSlashCommands" => {
             let (cli, bin, cwd) = (S(0).to_string(), S(1).to_string(), S(2).to_string());
             let found = slashcmds::scan(&cli, &cwd);

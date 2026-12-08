@@ -328,26 +328,46 @@ workflows [runId] :: Inspect workflow runs
 `);
 
 const OPENCODE = table(`
-agents :: Choose an agent
-btw <question> :: Ask a quick question that stays out of the conversation
+agents :: Switch agent
+btw <question> :: Ask a side question that stays out of the conversation
+cd <folder> :: Change working directory :: args
+clear :: Clear session :: stays
 compact :: Summarize the session to free up context :: stays
-connect :: Add a provider and its API key
-details :: Show or hide tool execution details
+connect,login,auth :: Connect a provider or an integration
+copy :: Copy last assistant message
+debug :: View debug info
+diff :: Open diff viewer
 editor :: Write the prompt in your external editor
-exit :: Exit OpenCode
-export :: Export the conversation to Markdown
+exit,quit,q :: Exit OpenCode
+export :: Export session transcript
+fork :: Fork session
 help :: Show the help dialog
 highlights :: Show what is new in this release
 init :: Create or update AGENTS.md :: stays
-models :: Choose a model
+mcps :: Manage MCP servers
+models :: Switch model
 new :: Start a new session :: stays
+open,projects,project :: Open session or project
+pair,web :: Pair device
+plugins :: Manage plugins
 redo :: Restore the work an undo reverted :: stays
-sessions :: Switch to another session
-share :: Share the current session
-themes :: Choose a theme
-thinking :: Show or hide the model's reasoning
+reload :: Reload configuration
+rename <name> :: Rename session :: args
+restart :: Restart service
+sessions,resume,continue :: Switch to another session
+settings :: Open settings
+skills :: Browse and run skills
+speed,fast :: Switch model speed
+stats :: Usage statistics
+status :: View status
+terminal :: New terminal
+themes :: Switch theme
+timeline :: Jump to message
 undo :: Revert the last message and the work that followed :: stays
-unshare :: Stop sharing the current session
+update :: Update OpenCode
+usage :: View usage
+variants,thinking,effort :: Switch model variant: its reasoning effort
+worktrees :: Manage workspaces
 `);
 
 const KIMI = table(`

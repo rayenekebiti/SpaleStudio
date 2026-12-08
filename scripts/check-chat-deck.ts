@@ -84,7 +84,7 @@ const panel = read('src/renderer/components/terminal/TerminalPanel.tsx');
 assert.match(panel, /if \(amongChatTabs && !props\.deck && !props\.embedded && !props\.isFloating\) return null;/, 'only the tabs\' block draws a tile that stands among them');
 assert.match(read('src/renderer/components/terminal/ChatDeck.tsx'), /<TerminalPanel session=\{member\} embedded deck visible=\{on\}/, 'the block draws each tab\'s own tile, the one on show visible');
 assert.match(read('src/renderer/stores/project-store.ts'), /chatDeck: s\.chatDeck,/, 'a tab\'s place is saved with the project');
-assert.match(read('src/renderer/stores/enhanced-workspace-store.ts'), /chatDeck: s\.chatDeck \}/, 'and with the workspace');
+assert.match(read('src/renderer/stores/enhanced-workspace-store.ts'), /chatDeck: s\.chatDeck[,} ]/, 'and with the workspace');
 assert.match(read('src/renderer/lib/saved-terminal-continuation.ts'), /Number\.isInteger\(config\.chatDeck\) && config\.chatDeck >= 0\) session\.chatDeck = config\.chatDeck;/, 'and restored only as a whole number');
 
 const dock = read('src/renderer/stores/dock-store.ts');

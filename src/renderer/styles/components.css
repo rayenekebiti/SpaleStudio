@@ -1621,9 +1621,9 @@ body[data-sidebar-resizing] {
 .topbar-space-btn:focus-visible { box-shadow: var(--ring); }
 .topbar-space-btn.is-compact { width: 30px; padding: 0; justify-content: center; }
 
-/* The one switch for every agent of the Space. Filled, so it is the first thing seen in the bar; once every agent
-   shows its GUI it is the way back and steps down to the outline of the button beside it. */
-.topbar-gui-btn {
+/* The one switch for every agent of the Space: all of them into one chat. Filled, so it is the first thing seen
+   in the bar; while the chat is up it is the way back and steps down to the outline of the button beside it. */
+.topbar-chat-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1647,14 +1647,14 @@ body[data-sidebar-resizing] {
     color var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
-.topbar-gui-btn svg { flex-shrink: 0; }
-.topbar-gui-btn:hover { background: var(--accent-hover, var(--accent)); }
-.topbar-gui-btn:active { transform: scale(0.96); transition-duration: var(--dur-instant); }
-.topbar-gui-btn:focus-visible { box-shadow: var(--ring); }
-.topbar-gui-btn[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), 0.38); background: rgba(var(--accent-rgb), 0.1); color: var(--text-accent); }
-.topbar-gui-btn[aria-pressed="true"] svg { color: var(--accent); }
-.topbar-gui-btn[aria-pressed="true"]:hover { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); }
-.topbar-gui-btn.is-compact { width: 30px; padding: 0; justify-content: center; }
+.topbar-chat-btn svg { flex-shrink: 0; }
+.topbar-chat-btn:hover { background: var(--accent-hover, var(--accent)); }
+.topbar-chat-btn:active { transform: scale(0.96); transition-duration: var(--dur-instant); }
+.topbar-chat-btn:focus-visible { box-shadow: var(--ring); }
+.topbar-chat-btn[aria-pressed="true"] { border-color: rgba(var(--accent-rgb), 0.38); background: rgba(var(--accent-rgb), 0.1); color: var(--text-accent); }
+.topbar-chat-btn[aria-pressed="true"] svg { color: var(--accent); }
+.topbar-chat-btn[aria-pressed="true"]:hover { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); }
+.topbar-chat-btn.is-compact { width: 30px; padding: 0; justify-content: center; }
 
 .topbar-notif-btn {
   position: relative;

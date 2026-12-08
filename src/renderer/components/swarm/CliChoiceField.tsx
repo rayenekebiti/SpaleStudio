@@ -108,7 +108,11 @@ const ChoiceMenu: React.FC<{
 }> = ({ anchorRef, cliId, label, options, current, matchWidth, onPick, onClose }) => {
   const [q, setQ] = useState('');
   const search = useRef<HTMLInputElement>(null);
-  useEffect(() => { search.current?.focus(); }, []);
+  // The list is hidden until it has been placed, and a hidden box cannot take the focus: ask a frame later.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const needle = q.trim().toLowerCase();
   const list = needle ? options.filter((o) => o.toLowerCase().includes(needle)) : options;
   const typedIsNew = needle !== '' && !options.some((o) => o.toLowerCase() === needle);

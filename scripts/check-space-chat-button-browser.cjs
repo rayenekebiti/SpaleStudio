@@ -33,6 +33,7 @@ const {useSshLaunchStore}=await import('/lib/ssh-launch.ts');f.remote=useSshLaun
 const {SpaceChatButton}=await import('/components/layout/SpaceChatButton.tsx');
 const {ChipSelect}=await import('/components/terminal/chat-composer.tsx');
 const {EffortChip}=await import('/components/terminal/effort-dial.tsx');
+const {Popover}=await import('/components/common/Popover.tsx');
 const {SpaceEditButton}=await import('/components/layout/SpaceEditButton.tsx');
 const tile=(id,over)=>({id,type:'agent',name:id,cliId:'claude',cwd:'D:/fixture',shell:'pwsh.exe',createdAt:1,isActive:true,...over});
 f.tile=tile;
@@ -45,7 +46,14 @@ const Chips=()=>{const [model,setModel]=React.useState('m0');const [effort,setEf
  return React.createElement('div',{id:'chips'},
   React.createElement(ChipSelect,{label:'Model',value:model,rows:MODELS,panelTitle:'Claude models',onSelect:id=>{f.picked.push(id);setModel(id);}}),
   React.createElement(ChipSelect,{label:'Few',value:'a',rows:[{id:'a',title:'Alpha'},{id:'b',title:'Beta'},{id:'c',title:'Gamma'}],onSelect:id=>{f.picked.push(id);}}),
-  React.createElement(EffortChip,{value:effort,levels:LEVELS,onSelect:id=>{f.efforts.push(id);setEffort(id);}}));};
+  React.createElement(EffortChip,{value:effort,levels:LEVELS,onSelect:id=>{f.efforts.push(id);setEffort(id);}}),
+  React.createElement(TeamList));};
+const TeamList=()=>{const [open,setOpen]=React.useState(false);const anchor=React.useRef(null);const box=React.useRef(null);React.useEffect(()=>{if(!open)return;const frame=requestAnimationFrame(()=>box.current?.focus());return()=>cancelAnimationFrame(frame);},[open]);
+ return React.createElement(React.Fragment,null,React.createElement('button',{ref:anchor,id:'team-list',type:'button',onClick:()=>setOpen(o=>!o)},'Team model'),
+  open&&React.createElement(Popover,{anchorRef:anchor,role:'listbox','aria-label':'Choose model',className:'ssw-menu fx-list',onClose:()=>setOpen(false)},
+   React.createElement('input',{ref:box,'aria-label':'Search models'}),
+   ['Default','gpt-a','gpt-b','gpt-c'].map((o,i)=>React.createElement('button',{key:o,type:'button',role:'option',className:'ssw-menu-row',disabled:i===2,onClick:()=>{f.picked.push(o);setOpen(false);}},o))));};
+f.focused=()=>document.activeElement?.tagName==='INPUT'?'search':document.activeElement?.textContent;
 f.chip=name=>document.querySelector('#chips [aria-label="'+name+'"]');
 f.marked=()=>document.querySelector('.asg-menu-row[data-active="true"] .asg-menu-row-title')?.textContent??null;
 f.key=(key,target)=>{(target||document.activeElement).dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));};
@@ -168,6 +176,23 @@ async function main() {
   await run('__fixture.key("ArrowDown");__fixture.key("ArrowDown");__fixture.key("Enter")');
   await until('!document.querySelector(".asg-menu")', 'a short list closes on Enter');
   await check('a short list without a filter takes the arrows and Enter too', '__fixture.picked.join()==="m5,c"||__fixture.picked.join()');
+
+  // A list with a search box and option rows, as the Swarm setup lists are built: the popover itself walks it.
+  await run('document.getElementById("team-list").click()');
+  await until('__fixture.focused()==="search"', 'a list with its search box in focus');
+  await run('__fixture.key("ArrowDown")');
+  await check('Down leaves the search box for the first row', '__fixture.focused()==="Default"||__fixture.focused()');
+  await run('__fixture.key("ArrowDown");__fixture.key("ArrowDown")');
+  await check('the arrows walk the rows and step over one that cannot be chosen', '__fixture.focused()==="gpt-c"||__fixture.focused()');
+  await run('__fixture.key("ArrowDown")');
+  await check('Down from the last row goes round to the first', '__fixture.focused()==="Default"||__fixture.focused()');
+  await run('__fixture.key("ArrowUp")');
+  await check('Up on the first row steps back into the search box', '__fixture.focused()==="search"||__fixture.focused()');
+  await run('__fixture.key("ArrowUp")');
+  await check('and Up from the search box goes to the last row', '__fixture.focused()==="gpt-c"||__fixture.focused()');
+  await run('document.activeElement.click()');
+  await until('!document.querySelector(".fx-list")', 'a pick closes the list');
+  await check('the row the arrows stopped on is the one picked', '__fixture.picked.join()==="m5,c,gpt-c"||__fixture.picked.join()');
 
   // The effort dial: a level is named only when one is known.
   await check('with no level known the chip names none', '__fixture.chip("Reasoning effort").textContent==="Effort"||__fixture.chip("Reasoning effort").textContent');

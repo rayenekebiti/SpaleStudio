@@ -84,7 +84,7 @@ export const ChipSelect: React.FC<ChipSelectProps> = ({ label, value, rows, onSe
       <span className="asg-chip-label">{text}</span>
       {locked ? <Lock size={9} className="asg-chip-lock" aria-hidden="true" /> : <ChevronDown size={10} className="asg-chip-chevron" aria-hidden="true" />}
     </button>
-    {open && <Popover anchorRef={button} gap={6} className="asg-menu" role="listbox" aria-label={panelTitle ?? label} onClose={close}>
+    {open && <Popover anchorRef={button} gap={6} className="asg-menu" role="listbox" arrowItems={false} aria-label={panelTitle ?? label} onClose={close}>
       {panelTitle && <div className="asg-menu-head"><span className="asg-menu-title">{panelTitle}</span>{panelDetail && <span className="asg-menu-detail">{panelDetail}</span>}</div>}
       {rows.length >= FILTER_FROM_ROWS && <input ref={filterBox} className="asg-menu-filter" value={filter} placeholder="Filter" aria-label={`Filter ${label}`} spellCheck={false}
         aria-controls={listId} aria-activedescendant={active !== null ? optionId(active) : undefined}

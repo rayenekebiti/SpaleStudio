@@ -925,6 +925,8 @@ button.ssc-task:hover, button.ssc-task:focus-visible { text-decoration-color: cu
 .ssw-menu-row-wrap { position: relative; }
 .ssw-menu-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: none; border-radius: var(--radius-sm, 6px); background: transparent; font: inherit; text-align: left; cursor: pointer; color: var(--text-secondary); }
 .ssw-menu-row:hover { background: var(--bg-hover); color: var(--text-primary); }
+/* The row the arrow keys are on: marked inside the row, since the list clips an outline drawn around it. */
+.ssw-menu-row:focus-visible { outline: 0; background: var(--bg-hover); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-focus); }
 .ssw-menu-row.is-on { background: var(--bg-press); color: var(--text-primary); }
 .ssw-menu-row-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm, 6px); border: 1px solid var(--border-primary); background: var(--bg-tertiary); color: var(--text-accent); font-size: 12px; font-weight: 800; flex-shrink: 0; }
 .ssw-menu-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }

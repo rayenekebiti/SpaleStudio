@@ -107,12 +107,22 @@ fn toml_string(text: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Codex: `model` and `model_reasoning_effort` at the top of `config.toml`. With a profile named there as the
-/// one in use (`profile = "work"`), that profile's own two come first: it is where Codex's own model picker
-/// saves while the profile is on, and what a new conversation then starts with.
-fn codex_config(text: &str) -> Defaults {
+/// The name of a Codex profile, which is also the name of its file: one plain word, so it cannot name a file
+/// outside Codex's own folder.
+pub fn profile_name(text: &str) -> Option<String> {
+    let s = text.trim();
+    let ok = !s.is_empty() && s.len() <= 64 && !s.starts_with(['.', '-']) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    ok.then(|| s.to_string())
+}
+
+/// Codex: `model` and `model_reasoning_effort` at the top of `config.toml`, with a profile's own two laid over
+/// them. The profile is the one the agent was started on (`named`, from its command line: `codex -p work`), or
+/// else the one `config.toml` names as in use (`profile = "work"`). A profile started by name is a file of its
+/// own beside `config.toml`, `work.config.toml` (`layer`); older versions keep it as the `[profiles.work]` table
+/// of `config.toml`. It is where Codex's own model picker saves while the profile is on.
+fn codex_config(text: &str, named: Option<&str>, layer: Option<&str>) -> Defaults {
     let (mut model, mut effort) = (toml_string(text, "model"), toml_string(text, "model_reasoning_effort"));
-    if let Some(name) = toml_string(text, "profile") {
+    if let Some(name) = named.map(str::to_string).or_else(|| toml_string(text, "profile")) {
         if let Ok(doc) = text.parse::<toml_edit::DocumentMut>() {
             let own = |key: &str| doc.get("profiles").and_then(|all| all.get(&name)).and_then(|profile| profile.get(key))
                 .and_then(|value| value.as_str()).and_then(word);
@@ -120,11 +130,20 @@ fn codex_config(text: &str) -> Defaults {
             effort = own("model_reasoning_effort").or(effort);
         }
     }
+    if let Some(layer) = layer.filter(|_| named.is_some()) {
+        model = toml_string(layer, "model").or(model);
+        effort = toml_string(layer, "model_reasoning_effort").or(effort);
+    }
     Defaults { model, picked: None, effort, efforts: Map::new() }
 }
 
-fn codex(codex_home: &Path) -> Defaults {
-    read(&codex_home.join("config.toml")).map(|text| codex_config(&text)).unwrap_or_default()
+fn codex(codex_home: &Path, profile: Option<&str>) -> Defaults {
+    let text = read(&codex_home.join("config.toml"));
+    let layer = profile.and_then(|name| read(&codex_home.join(format!("{name}.config.toml"))));
+    if text.is_none() && layer.is_none() {
+        return Defaults::default();
+    }
+    codex_config(text.as_deref().unwrap_or(""), profile, layer.as_deref())
 }
 
 /// A config file as OpenCode writes one: JSON that may carry comments, trailing commas and a byte order mark.
@@ -238,7 +257,7 @@ fn opencode_state(saved: &Value) -> Defaults {
 fn defaults_at(cli: &str, claude_config: &Path, codex_home: &Path, state: &Path, opencode_config: &Path, project: Option<&Path>) -> Defaults {
     match cli {
         "claude" => claude(claude_config, project),
-        "codex" => codex(codex_home),
+        "codex" => codex(codex_home, None),
         "opencode" => opencode(state, opencode_config, project),
         _ => Defaults::default(),
     }
@@ -249,8 +268,9 @@ fn said(cli: &str, cwd: &str, found: Defaults) -> Value {
 }
 
 /// `scope` is the account scope the agent was started in (a tile's, or a chat's): an agent on an account of its
-/// own keeps its settings in that account's folder, and that is the folder read.
-pub fn answer(cli: &str, cwd: &str, scope: &str) -> Value {
+/// own keeps its settings in that account's folder, and that is the folder read. `profile` is the Codex profile
+/// that agent was started on, when its command line named one.
+pub fn answer(cli: &str, cwd: &str, scope: &str, profile: &str) -> Value {
     let home = home();
     let account = crate::accounts::folder_for(cli, Some(scope.trim()).filter(|s| !s.is_empty()));
     let own = |cli_is: &str, env: &str, fallback: PathBuf| match &account {
@@ -262,6 +282,9 @@ pub fn answer(cli: &str, cwd: &str, scope: &str) -> Value {
     let state = env_dir("XDG_STATE_HOME").unwrap_or_else(|| home.join(".local").join("state"));
     let opencode_config = env_dir("OPENCODE_CONFIG_DIR")
         .unwrap_or_else(|| env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")).join("opencode"));
+    if let Some(profile) = profile_name(profile).filter(|_| cli == "codex") {
+        return said(cli, cwd, codex(&codex_home, Some(&profile)));
+    }
     said(cli, cwd, defaults_at(cli, &claude_config, &codex_home, &state, &opencode_config, project_dir(cwd).as_deref()))
 }
 
@@ -290,14 +313,22 @@ pub fn agent_files_there(cli: &str, texts: &[Option<String>]) -> Vec<String> {
     OPENCODE_AGENTS.iter().map(|sub| format!(".config/opencode/{sub}/{agent}.md")).collect()
 }
 
+/// The file of the Codex profile an agent was started on there, read right after `files_there`.
+pub fn profile_file_there(cli: &str, profile: &str) -> Option<String> {
+    profile_name(profile).filter(|_| cli == "codex").map(|name| format!(".codex/{name}.config.toml"))
+}
+
 /// The defaults in the texts of `files_there`, in that order, read on another computer; `agent` is the text of
 /// the agent's own file when there is one. A file that is not there is a CLI that has saved nothing in it yet.
-pub fn answer_from(cli: &str, texts: &[Option<String>], agent: Option<&str>) -> Value {
+/// With a Codex `profile` the text after those is that of `profile_file_there`.
+pub fn answer_from(cli: &str, texts: &[Option<String>], agent: Option<&str>, profile: &str) -> Value {
     let first = texts.first().and_then(|text| text.as_deref());
     let json = || first.and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok());
+    let named = profile_file_there(cli, profile).and_then(|_| profile_name(profile));
+    let layer = named.as_ref().and_then(|_| texts.get(files_there(cli).len())).and_then(|text| text.as_deref());
     let found = match cli {
         "claude" => json().map(|settings| { let mut found = Defaults::default(); claude_settings(&mut found, &settings); found }).unwrap_or_default(),
-        "codex" => first.map(codex_config).unwrap_or_default(),
+        "codex" if first.is_some() || layer.is_some() => codex_config(first.unwrap_or(""), named.as_deref(), layer),
         "opencode" => opencode_defaults(json().as_ref(), &opencode_configs_there(texts), &|_| agent.map(str::to_string)),
         _ => Defaults::default(),
     };
@@ -353,7 +384,7 @@ mod tests {
         assert_eq!(claude(&s.0.join("config"), None), Defaults::default());
         s.write("config/settings.json", r#"{"model":"a model with spaces","effortLevel":42}"#);
         assert_eq!(claude(&s.0.join("config"), None), Defaults::default(), "a value that is not one plain word is not passed on");
-        assert_eq!(codex(&s.0.join("nowhere")), Defaults::default());
+        assert_eq!(codex(&s.0.join("nowhere"), None), Defaults::default());
         assert_eq!(opencode(&s.0.join("nowhere"), &s.0.join("nowhere"), None), Defaults::default());
     }
 
@@ -361,7 +392,7 @@ mod tests {
     fn codex_reads_the_top_of_its_config_only() {
         let s = Scratch::new("codex");
         s.write("config.toml", "# codex\nmodel = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\" # mine\n\n[profiles.fast]\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"low\"\n");
-        let found = codex(&s.0);
+        let found = codex(&s.0, None);
         assert_eq!((found.model.as_deref(), found.effort.as_deref()), (Some("gpt-6-astra"), Some("medium")));
     }
 
@@ -369,7 +400,7 @@ mod tests {
     fn codex_on_a_profile_reads_what_that_profile_has_saved() {
         let top = "model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\"\n";
         let profiles = "\n[profiles.fast]\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"low\"\n\n[profiles.deep]\nmodel_reasoning_effort = \"xhigh\"\n";
-        let on = |name: &str| codex_config(&format!("profile = \"{name}\"\n{top}{profiles}"));
+        let on = |name: &str| codex_config(&format!("profile = \"{name}\"\n{top}{profiles}"), None, None);
         let both = |found: Defaults| (found.model, found.effort);
         assert_eq!(both(on("fast")), (Some("gpt-5.5".into()), Some("low".into())));
         // A profile that sets only one of the two leaves the other to the top of the file.
@@ -377,9 +408,50 @@ mod tests {
         // One that is named and not there, and a file that does not parse, fall back to the top.
         assert_eq!(both(on("missing")), (Some("gpt-6-astra".into()), Some("medium".into())));
         let broken = format!("profile = \"fast\"\n{top}[profiles.fast\nmodel = 3\n");
-        assert_eq!(both(codex_config(&broken)), (Some("gpt-6-astra".into()), Some("medium".into())));
+        assert_eq!(both(codex_config(&broken, None, None)), (Some("gpt-6-astra".into()), Some("medium".into())));
         // With no profile in use the profiles are not read at all.
-        assert_eq!(both(codex_config(&format!("{top}{profiles}"))), (Some("gpt-6-astra".into()), Some("medium".into())));
+        assert_eq!(both(codex_config(&format!("{top}{profiles}"), None, None)), (Some("gpt-6-astra".into()), Some("medium".into())));
+    }
+
+    #[test]
+    fn codex_started_on_a_profile_reads_that_profiles_own_file() {
+        let s = Scratch::new("codex-started");
+        s.write("config.toml", "profile = \"fast\"\nmodel = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\"\n\n[profiles.fast]\nmodel = \"gpt-5.5\"\n\n[profiles.old]\nmodel = \"gpt-5\"\nmodel_reasoning_effort = \"low\"\n");
+        s.write("work.config.toml", "# work\nmodel = \"gpt-6.2-codex\"\nmodel_reasoning_effort = \"xhigh\"\n");
+        s.write("half.config.toml", "model_reasoning_effort = \"high\"\n\n[features]\nmodel = \"not-this-one\"\n");
+        let both = |found: Defaults| (found.model, found.effort);
+        // The profile named on the command line is the one read, not the one config.toml names as in use.
+        assert_eq!(both(codex(&s.0, Some("work"))), (Some("gpt-6.2-codex".into()), Some("xhigh".into())));
+        // What its file does not say stays as the top of config.toml has it.
+        assert_eq!(both(codex(&s.0, Some("half"))), (Some("gpt-6-astra".into()), Some("high".into())));
+        // An older Codex keeps a profile as a table of config.toml.
+        assert_eq!(both(codex(&s.0, Some("old"))), (Some("gpt-5".into()), Some("low".into())));
+        // A profile with nothing saved anywhere leaves the top of the file.
+        assert_eq!(both(codex(&s.0, Some("nothing"))), (Some("gpt-6-astra".into()), Some("medium".into())));
+        // Started with no profile named, it is on the one config.toml names.
+        assert_eq!(both(codex(&s.0, None)), (Some("gpt-5.5".into()), Some("medium".into())));
+
+        // A profile's file alone is enough.
+        let alone = Scratch::new("codex-profile-alone");
+        alone.write("work.config.toml", "model = \"gpt-6.2-codex\"\n");
+        assert_eq!(codex(&alone.0, Some("work")).model.as_deref(), Some("gpt-6.2-codex"));
+
+        // A name is one plain word: it is never a way out of Codex's folder.
+        for bad in ["", "..", "../other", "a/b", "a\\b", ".hidden", "-p", "two words", &"x".repeat(65)] {
+            assert_eq!(profile_name(bad), None, "{bad}");
+            assert_eq!(profile_file_there("codex", bad), None, "{bad}");
+        }
+        assert_eq!(profile_file_there("codex", "work").as_deref(), Some(".codex/work.config.toml"));
+        assert_eq!(profile_file_there("claude", "work"), None);
+
+        // The same on another computer: its file's text comes right after config.toml's.
+        let top = "model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\"\n";
+        let there = vec![Some(top.to_string()), Some("model = \"gpt-6.2-codex\"\n".to_string())];
+        let read = answer_from("codex", &there, None, "work");
+        assert_eq!((read["model"].as_str(), read["effort"].as_str()), (Some("gpt-6.2-codex"), Some("medium")));
+        assert_eq!(answer_from("codex", &there, None, "")["model"], "gpt-6-astra", "with no profile named that text is not read");
+        assert_eq!(answer_from("codex", &[None, Some("model = \"gpt-6.2-codex\"\n".to_string())], None, "work")["model"], "gpt-6.2-codex");
+        assert_eq!(answer_from("codex", &[Some(top.to_string()), None], None, "work")["model"], "gpt-6-astra");
     }
 
     #[test]
@@ -443,26 +515,26 @@ mod tests {
     #[test]
     fn the_same_files_read_on_another_computer_say_the_same() {
         let one = |text: &str| vec![Some(text.to_string())];
-        let claude = answer_from("claude", &one(r#"{"model":"opus","modelSettings":{"claude-opus-5-5":{"effortLevel":"high"}}}"#), None);
+        let claude = answer_from("claude", &one(r#"{"model":"opus","modelSettings":{"claude-opus-5-5":{"effortLevel":"high"}}}"#), None, "");
         assert_eq!((claude["model"].as_str(), claude["efforts"]["claude-opus-5-5"].as_str()), (Some("opus"), Some("high")));
-        let codex = answer_from("codex", &one("model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"low\"\n"), None);
+        let codex = answer_from("codex", &one("model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"low\"\n"), None, "");
         assert_eq!((codex["model"].as_str(), codex["effort"].as_str()), (Some("gpt-6-astra"), Some("low")));
         let state = r#"{"recent":[{"providerID":"openai","modelID":"gpt-6.2"}],"variant":{"openai/gpt-6.2":"max"}}"#;
-        let opencode = answer_from("opencode", &one(state), None);
+        let opencode = answer_from("opencode", &one(state), None, "");
         assert_eq!((opencode["model"].as_str(), opencode["efforts"]["openai/gpt-6.2"].as_str()), (Some("openai/gpt-6.2"), Some("max")));
 
         let texts = vec![Some(state.to_string()), None, Some(r#"{"model":"kimi/k3","default_agent":"operator"}"#.to_string())];
-        assert_eq!(answer_from("opencode", &texts, None)["model"], "kimi/k3", "its config there comes before the model last picked");
+        assert_eq!(answer_from("opencode", &texts, None, "")["model"], "kimi/k3", "its config there comes before the model last picked");
         assert_eq!(agent_files_there("opencode", &texts), vec![".config/opencode/agents/operator.md", ".config/opencode/agent/operator.md"]);
-        assert_eq!(answer_from("opencode", &texts, Some("---\nmodel: openai/gpt-6.2\n---\n"))["model"], "openai/gpt-6.2", "and its agent's own file before both");
+        assert_eq!(answer_from("opencode", &texts, Some("---\nmodel: openai/gpt-6.2\n---\n"), "")["model"], "openai/gpt-6.2", "and its agent's own file before both");
         assert!(agent_files_there("opencode", &one(state)).is_empty() && agent_files_there("claude", &texts).is_empty());
         let named_oddly = vec![None, Some(r#"{"default_agent":"../../.ssh/id_ed25519"}"#.to_string())];
         assert!(agent_files_there("opencode", &named_oddly).is_empty(), "a name that is not an agent's is not turned into a path");
 
         for cli in ["claude", "codex", "opencode"] {
             assert!(!files_there(cli).is_empty() && files_there(cli).iter().all(|file| !file.starts_with('/') && !file.contains('\\') && !file.contains("..")), "{cli}: from the home folder");
-            assert_eq!(answer_from(cli, &[None, None, None], None)["model"], Value::Null, "{cli}: nothing saved yet");
-            assert_eq!(answer_from(cli, &one("not a settings file"), None)["effort"], Value::Null, "{cli}: a file that cannot be read");
+            assert_eq!(answer_from(cli, &[None, None, None], None, "")["model"], Value::Null, "{cli}: nothing saved yet");
+            assert_eq!(answer_from(cli, &one("not a settings file"), None, "")["effort"], Value::Null, "{cli}: a file that cannot be read");
         }
         assert!(files_there("gemini").is_empty());
     }

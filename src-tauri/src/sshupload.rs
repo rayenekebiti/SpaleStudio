@@ -6,15 +6,73 @@ use std::time::{Duration, Instant};
 
 pub const ASKPASS_FLAG: &str = "SPALE_SSH_ASKPASS";
 pub(crate) const ASKPASS_SECRET: &str = "SPALE_SSH_ASKPASS_SECRET";
+/// What a person typed to their own ssh's questions (`sshtyped`), for a computer with no saved password.
+pub(crate) const ASKPASS_ANSWERS: &str = "SPALE_SSH_ASKPASS_ANSWERS";
 const MAX_FILES: usize = 20;
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(90);
 const FOLDER: &str = ".spale-uploads";
 
+/// Said on the way out when the other computer asked something nobody had typed an answer to.
+pub(crate) const NOBODY_ANSWERED: &str = "SpaleStudio: nobody answered this question";
+
+/// Ends the ssh that asked. Left alone it would send an empty answer, which the other computer counts as a
+/// failed sign-in; ended here it leaves before it has tried anything.
+#[cfg(windows)]
+fn end_the_ssh_that_asked() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    let mut processes: std::collections::HashMap<u32, (u32, String)> = Default::default();
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
+                processes.insert(entry.th32ProcessID, (entry.th32ParentProcessID, String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase()));
+                if Process32NextW(snapshot, &mut entry).is_err() { break; }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+        // ssh starts this program itself, or through one shell.
+        let mut at = std::process::id();
+        for _ in 0..2 {
+            let Some((parent, _)) = processes.get(&at) else { return };
+            at = *parent;
+            match processes.get(&at) {
+                Some((_, name)) if name == "ssh.exe" => {
+                    if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, at) { let _ = TerminateProcess(handle, 1); let _ = CloseHandle(handle); }
+                    return;
+                }
+                Some((_, name)) if name == "cmd.exe" => {}
+                _ => return,
+            }
+        }
+    }
+}
+#[cfg(not(windows))]
+fn end_the_ssh_that_asked() {}
+
 pub fn answer_askpass() -> i32 {
-    let question = std::env::args().nth(1).unwrap_or_default().to_ascii_lowercase();
-    let secret = std::env::var(ASKPASS_SECRET).unwrap_or_default();
-    if secret.is_empty() || !(question.contains("password") || question.contains("passphrase")) { return 1; }
+    let asked = std::env::args().nth(1).unwrap_or_default();
+    let question = asked.to_ascii_lowercase();
+    let secret = match std::env::var(ASKPASS_ANSWERS) {
+        // An answer a person typed goes only to the question it was typed to, spelled the same.
+        Ok(typed) => match crate::sshtyped::answer_to(&typed, &asked) {
+            Some(answer) => answer,
+            // A passphrase nobody typed only leaves that key unused. Anything else is the other computer asking.
+            None if question.trim_start().starts_with("enter passphrase for ") => String::new(),
+            None => {
+                eprintln!("{NOBODY_ANSWERED}");
+                end_the_ssh_that_asked();
+                String::new()
+            }
+        },
+        Err(_) if question.contains("password") || question.contains("passphrase") => std::env::var(ASKPASS_SECRET).unwrap_or_default(),
+        Err(_) => String::new(),
+    };
+    if secret.is_empty() { return 1; }
     let mut out = std::io::stdout();
     if writeln!(out, "{secret}").and_then(|()| out.flush()).is_err() { return 1; }
     0

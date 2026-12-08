@@ -28,13 +28,14 @@ const base={
  cliCapabilities:async cli=>caps[cli]??{cli,installed:false},
  onCliCapabilities:()=>()=>{},
  // What each CLI has saved, by the account scope the agent was started in ('' is the CLI's own settings).
- cliDefaults:async(cli,cwd,scope)=>{f.calls.push({op:'defaults',cli,cwd,scope:scope??''});
-  return{...(f.defaults[cli+'|'+(scope??'')]??f.defaults[cli+'|']??none(cli)),cli,cwd};},
- sshCliDefaults:async(reach,cli)=>{f.calls.push({op:'there',cli,computer:reach?.id,host:reach?.host});
-  const saved=f.there[reach?.id+'|'+cli];if(saved==='down')throw Error('That computer did not answer.');return{...(saved??none(cli)),cli,cwd:''};},
+ // A Codex profile's own saved model and effort are kept under '#' and its name, laid over the shared ones.
+ cliDefaults:async(cli,cwd,scope,profile)=>{f.calls.push({op:'defaults',cli,cwd,scope:scope??'',profile:profile??''});
+  return{...((profile?f.defaults[cli+'|'+(scope??'')+'#'+profile]:null)??f.defaults[cli+'|'+(scope??'')]??f.defaults[cli+'|']??none(cli)),cli,cwd};},
+ sshCliDefaults:async(reach,cli,profile,terminal)=>{f.calls.push({op:'there',cli,computer:reach?.id,host:reach?.host,profile:profile??'',terminal:terminal??''});
+  const saved=(profile?f.there[reach?.id+'|'+cli+'#'+profile]:null)??f.there[reach?.id+'|'+cli];if(saved==='down')throw Error('That computer did not answer.');return{...(saved??none(cli)),cli,cwd:''};},
  // A computer that is not saved is visited through the ssh of the terminal that is on it.
- terminalSshCliDefaults:async(session,cli)=>{f.calls.push({op:'typed',cli,session});
-  const saved=f.typed[session+'|'+cli];if(!saved)throw Error('This terminal is not inside an ssh.');return{...saved,cli,cwd:''};},
+ terminalSshCliDefaults:async(session,cli,keyFile,profile)=>{f.calls.push({op:'typed',cli,session,profile:profile??''});
+  const saved=(profile?f.typed[session+'|'+cli+'#'+profile]:null)??f.typed[session+'|'+cli];if(!saved)throw Error('This terminal is not inside an ssh.');return{...saved,cli,cwd:''};},
 };
 window.spalestudio=new Proxy(base,{get(target,key){if(key in target)return target[key];if(typeof key!=='string'||key==='then'||key==='toJSON')return undefined;
  return(...args)=>{f.unexpected.push(key);return key.startsWith('on')?()=>{}:Promise.resolve(null);};}});
@@ -46,6 +47,10 @@ const {useSshLaunchStore}=await import('/lib/ssh-launch.ts');
 f.remote=(session,cli)=>{useSshLaunchStore.setState(s=>({cliBySession:{...s.cliBySession,[session]:cli}}));return true;};
 const {useTerminalRemoteStore}=await import('/stores/terminal-remote-store.ts');
 f.sshTyped=(session,remote)=>{useTerminalRemoteStore.setState(s=>({byId:{...s.byId,[session]:{remote:{kind:'ssh',processId:'ssh-'+session,...remote},seen:{}}}}));return true;};
+// What an agent was started with: read from its process on this computer, from the command typed over ssh elsewhere.
+const {useAgentLaunchStore,noteRemoteLaunch}=await import('/lib/agent-launch.ts');
+f.launch=(session,launch)=>{useAgentLaunchStore.setState(s=>({here:{...s.here,[session]:launch}}));return true;};
+f.typedCommand=(session,cli,command)=>{noteRemoteLaunch(session,cli,command);return true;};
 const {emitTerminalInput}=await import('/lib/swarm/terminal-feed.ts');
 f.keys=(session,data)=>{emitTerminalInput(session,data);return true;};
 const tracker=await import('/lib/tile-conversation.ts');tracker.watchTileConversations();
@@ -253,6 +258,50 @@ async function main() {
   await saved('opencode|', { model: 'kimi/k3', picked: 'openai/gpt-6.2', effort: null, efforts: { 'kimi/k3': 'max', 'openai/gpt-6.2': 'low' } });
   await settle(chips('o2', 'GPT-6.2', 'Low'), 6000);
   await check('A function key of OpenCode\'s own counts as keys that change its model: what it saved next shows on that tile', chips('o2', 'GPT-6.2', 'Low'));
+
+  // Codex started on a profile named on its command line (codex -p work): that profile's own saved two.
+  await saved('codex|arch-p1', { model: 'gpt-6.1-sol', effort: 'low', efforts: {} });
+  await saved('codex|arch-p1#work', { model: 'gpt-6.2-astra', effort: 'high', efforts: {} });
+  await client.evaluate(`__fixture.launch('p1',{profile:'work'})`);
+  await bind('arch-p1', 'p1', 'codex');
+  await mount('p1', 'codex', 'arch-p1');
+  await settle(chips('p1', 'GPT-6.2 Astra', 'High'));
+  await check('A Codex tile started on a profile names what that profile has saved, not what every Codex shares',
+    `${chips('p1', 'GPT-6.2 Astra', 'High')}&&__fixture.asked('defaults',{cli:'codex',scope:'arch-p1',profile:'work'})>0&&__fixture.asked('defaults',{cli:'codex',scope:'arch-p1',profile:''})===0`);
+  await saved('codex|arch-p1#work', { model: 'gpt-6.1-sol', effort: 'medium', efforts: {} });
+  await keys('p1', '/model\r');
+  await settle(chips('p1', 'GPT-6.1 Sol', 'Medium'), 4000);
+  await check('A model picked in its terminal is read from that profile again', chips('p1', 'GPT-6.1 Sol', 'Medium'));
+
+  // A model and effort given on the command line are what a run starts on, until the agent answers.
+  await saved('codex|arch-p2', { model: 'gpt-6.2-astra', effort: 'medium', efforts: {} });
+  await client.evaluate(`__fixture.launch('p2',{model:'gpt-6.1-sol',effort:'high'})`);
+  await bind('arch-p2', 'p2', 'codex', 'conv-p2');
+  await converse('conv-p2', []);
+  await mount('p2', 'codex', 'arch-p2');
+  await settle(chips('p2', 'GPT-6.1 Sol', 'High'));
+  await check('A tile whose agent was given a model and effort on its command line names those before it has answered', chips('p2', 'GPT-6.1 Sol', 'High'));
+  await converse('conv-p2', [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'low' }), say('2:0', 'user', 'Go'), say('3:0', 'assistant', 'Done.')]);
+  await client.evaluate(`__fixture.hook('p2',{hook_event_name:'Stop',session_id:'conv-p2',cli:'codex',agent:'codex',spale_archive_id:'arch-p2'})`);
+  await settle(chips('p2', 'GPT-6.2 Astra', 'Low'), 4000);
+  await check('Once it has answered, its own answer is what shows', chips('p2', 'GPT-6.2 Astra', 'Low'));
+
+  // The same over an ssh typed by hand: the profile is in the command typed there.
+  await client.evaluate(`(__fixture.typed['u2|codex']={model:'gpt-6.2-astra',effort:'medium',efforts:{}},__fixture.typed['u2|codex#deep']={model:'gpt-6.1-sol',effort:'high',efforts:{}},__fixture.sshTyped('u2',{host:'lab-pc',user:'dev',port:2200}),__fixture.remote('u2','codex'),__fixture.typedCommand('u2','codex','codex --profile deep'))`);
+  await bind('arch-u2', 'u2', 'codex');
+  await mount('u2', 'codex', 'arch-u2');
+  await settle(chips('u2', 'GPT-6.1 Sol', 'High'));
+  await check('A Codex started on a profile over an ssh typed by hand is read with that profile there',
+    `${chips('u2', 'GPT-6.1 Sol', 'High')}&&__fixture.asked('typed',{cli:'codex',session:'u2',profile:'deep'})>0`);
+  await check('The tile beside it on the same computer, started with no profile, keeps what every Codex there shares', chips('u1', 'GPT-6.2 Astra', 'High'));
+
+  // A saved computer whose password is typed by hand: the visit is told which terminal's ssh is on it.
+  await client.evaluate(`(__fixture.there['box|claude']={model:'claude-opus-5-5',effort:'high',efforts:{}},__fixture.sshTyped('r2',{host:'box.example',user:'me'}),__fixture.remote('r2','claude'))`);
+  await bind('arch-r2', 'r2', 'claude');
+  await mount('r2', 'claude', 'arch-r2', { ssh: { computer: 'box' } });
+  await settle(chips('r2', 'Opus 5.5', 'High'));
+  await check('A visit to a saved computer names the terminal whose own ssh is on it, for a password typed there by hand',
+    `${chips('r2', 'Opus 5.5', 'High')}&&__fixture.asked('there',{cli:'claude',computer:'box',terminal:'r2'})>0`);
 
   await check('No chat face started, resumed or wrote anything', `!__fixture.unexpected.some(name=>/create|start|resume|spawn|launch|restore|continu|recover|write|send/i.test(name))&&__fixture.sends.length===0`);
   results.unexpected = await client.evaluate('__fixture.unexpected');

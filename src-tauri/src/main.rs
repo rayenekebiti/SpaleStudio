@@ -151,6 +151,7 @@ mod terminal_host;
 mod phone_trust;
 mod desk;
 mod sshremote;
+mod sshtyped;
 mod remote_link;
 mod agent_secrets;
 mod settings_storage;
@@ -927,7 +928,7 @@ fn bridge_sync(
             }
             cached.unwrap_or_else(|| serde_json::json!({ "cli": cli, "pending": true }))
         }
-        "cliDefaults" => clidefaults::answer(S(0), S(1), S(2)),
+        "cliDefaults" => clidefaults::answer(S(0), S(1), S(2), S(3)),
         "cliSlashCommands" => {
             let (cli, bin, cwd) = (S(0).to_string(), S(1).to_string(), S(2).to_string());
             let found = slashcmds::scan(&cli, &cwd);
@@ -2242,6 +2243,7 @@ fn bridge_sync(
             serde_json::json!(true)
         }
         "terminalSshPassword" => terms.answer_ssh_password(S(0), S(1))?,
+        "terminalSshAsked" => terms.ssh_asked(S(0), S(1), S(2)),
         "terminalSshDisconnect" => terms.disconnect_ssh(S(0))?,
         "terminalHostStart" => {
             let ev = events.clone();
@@ -2277,8 +2279,8 @@ fn bridge_sync(
         "sshForwardList" => sshremote::forward_list(),
         "sshFilesList" => sshremote::list(A(0), S(1))?,
         "sshAgentClis" => sshremote::agent_clis(A(0), A(1))?,
-        "sshCliDefaults" => sshremote::cli_defaults(A(0), S(1))?,
-        "terminalSshCliDefaults" => terms.ssh_cli_defaults(S(0), S(1), S(2))?,
+        "sshCliDefaults" => terms.saved_ssh_cli_defaults(A(0), S(1), S(2), S(3))?,
+        "terminalSshCliDefaults" => terms.ssh_cli_defaults(S(0), S(1), S(2), S(3))?,
         "sshFilesFetch" => sshremote::fetch(A(0), S(1), S(2))?,
         "sshFilesSendBack" => sshremote::send_back(A(0), S(1), S(2))?,
         "sshFilesUpload" => sshremote::upload(A(0), A(1), S(2))?,

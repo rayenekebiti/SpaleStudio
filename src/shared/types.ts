@@ -184,7 +184,15 @@ export interface TerminalRuntimeSnapshot {
   cliId?: string;
   processId?: string;
   remote?: TerminalRemote | null;
+  /** What the agent running in it was started with on its command line; only while one runs there. */
+  launch?: AgentLaunch;
 }
+
+/**
+ * What an agent's command line named for its run, of the things a chat face shows: the Codex profile it was
+ * started on (`codex -p work`), and a model or effort given to it there.
+ */
+export interface AgentLaunch { profile?: string; model?: string; effort?: string }
 
 export interface TerminalSession {
   launchState?: 'starting' | 'queued' | 'failed';
@@ -1466,6 +1474,11 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   terminalGetCwd: (id: string, force: boolean) => Promise<string | null>;
   terminalSetCwdHint: (id: string, cwd: string) => Promise<boolean>;
   terminalSshPassword?: (id: string, computerId: string) => Promise<boolean>;
+  /**
+   * The terminal's own ssh (`processId`) is showing `line`, a question for a password or a passphrase. What is
+   * typed to it is kept on the native side for that ssh alone, so the app's own visit there gets in the same way.
+   */
+  terminalSshAsked?: (id: string, processId: string, line: string) => Promise<boolean>;
   terminalSshDisconnect?: (id: string) => Promise<boolean>;
   onRemoteRequest?: (cb: (message: { conn: number; request: { id: unknown; method: string; params?: Record<string, unknown> } }) => void) => () => void;
   remoteControlReply?: (conn: number, message: Record<string, unknown>) => Promise<boolean>;
@@ -1489,9 +1502,10 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   sshForwardStop?: (localPort: number) => Promise<boolean>;
   sshForwardList?: () => Promise<Array<{ localPort: number; remotePort: number; computer: string }>>;
   sshAgentClis?: (computer: SshReach, bins: string[]) => Promise<string[]>;
-  sshCliDefaults?: (computer: SshReach, cliId: string) => Promise<CliDefaults>;
+  /** `terminalId` is a terminal whose own ssh is connected to that computer, when the asker has one. */
+  sshCliDefaults?: (computer: SshReach, cliId: string, profile?: string, terminalId?: string) => Promise<CliDefaults>;
   /** The same, for the computer a terminal's own ssh is on when that computer is not saved here. */
-  terminalSshCliDefaults?: (sessionId: string, cliId: string, keyFile: string) => Promise<CliDefaults>;
+  terminalSshCliDefaults?: (sessionId: string, cliId: string, keyFile: string, profile?: string) => Promise<CliDefaults>;
   sshFilesList?: (computer: SshReach, path: string) => Promise<{ path: string; entries: Array<{ name: string; dir: boolean; size: number; modified: string }> }>;
   sshFilesFetch?: (computer: SshReach, name: string, remotePath: string) => Promise<{ localPath: string }>;
   sshFilesSendBack?: (computer: SshReach, localPath: string, remotePath: string) => Promise<boolean>;
@@ -2092,7 +2106,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   onCliCapabilities?: (cb: (caps: AgentCliCapabilities) => void) => () => void;
   cliSlashCommands?: (cliId: string, bin: string, cwd: string) => Promise<CliSlashCommandsAnswer>;
   /** `scope` is the account scope the agent was started in: on an account of its own it has settings of its own. */
-  cliDefaults?: (cliId: string, cwd: string, scope?: string) => Promise<CliDefaults>;
+  cliDefaults?: (cliId: string, cwd: string, scope?: string, profile?: string) => Promise<CliDefaults>;
   onCliSlashCommands?: (cb: (answer: CliSlashCommandsAnswer) => void) => () => void;
   chatThreads: (op: ChatOp, input: Record<string, unknown>) => Promise<Record<string, unknown> & { ok?: boolean; error?: string }>;
   onChatEvent: (callback: (event: ChatEvent) => void) => () => void;

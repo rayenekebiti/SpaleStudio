@@ -9,6 +9,7 @@ import { isPasswordQuestion, isQuestion, remoteCommandLine } from './ssh-compute
 import { remoteFromPrompt } from './terminal-remote';
 import { writeTerminal } from './terminal-input';
 import { cliReportCode } from './cli-report-code';
+import { forgetRemoteLaunch, noteRemoteLaunch } from './agent-launch';
 
 export interface SshLaunch {
   computerId: string;
@@ -122,6 +123,7 @@ export function sshLaunchLostSight(id: string): void {
 }
 
 export function remoteAgentEnded(id: string): void {
+  forgetRemoteLaunch(id);
   const ssh = useTerminalStore.getState().sessions.find((s) => s.id === id)?.ssh;
   if (ssh?.cli) setTileSsh(id, { computer: ssh.computer });
   if (!(id in useSshLaunchStore.getState().cliBySession)) return;
@@ -197,7 +199,7 @@ async function run(id: string, launch: Pending, prompt: string): Promise<void> {
     if (pending.get(id) !== launch) return;
     pending.delete(id);
     writeTerminal(id, `${remoteCommandLine(launch.command, launch.env, prompt, launch.fallback)}\r`);
-    if (launch.cliId) noteRemoteAgent(id, launch.cliId);
+    if (launch.cliId) { noteRemoteAgent(id, launch.cliId); noteRemoteLaunch(id, launch.cliId, launch.command); }
   } finally { running.delete(id); }
 }
 

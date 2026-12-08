@@ -171,6 +171,8 @@ pub struct Session {
     retired: Arc<AtomicBool>,
     exit_complete: Arc<AtomicBool>,
     runtime: crate::terminal_runtime::Tracker,
+    /// What was typed since the last Enter, for the answer to an ssh question (`sshtyped`).
+    typed: crate::sshtyped::Line,
     archive: Option<Arc<crate::terminal_archive::Archive>>,
     history_key: String,
     history_archive_id: Option<String>,
@@ -731,6 +733,7 @@ impl Terminals {
             history_archive_ids: Vec::new(),
             reset_modes: false,
             runtime_boundary_saved: false,
+            typed: Default::default(),
             gui_requests: Default::default(),
             execution_witness: Default::default(),
             manual_conversation: None,
@@ -867,6 +870,8 @@ impl Terminals {
         let unavailable = crate::terminal_runtime::Processes::default();
         let mut boundaries=Vec::new();
         let mut bus_tiles=Vec::new();
+        // The ssh processes typed in the terminals, when every terminal's could be told.
+        let mut typed_sshs=Some(Vec::new());
         let rows: Vec<_> = map.values_mut().map(|s| {
             let ended = s.ended || s.live.as_ref().is_some_and(|l| !l.alive.load(Ordering::SeqCst));
             let expected = s.cli_id.as_deref().or(s.resource_provider.as_deref());
@@ -887,9 +892,17 @@ impl Terminals {
             let mut row = serde_json::json!({"id":s.id,"archiveId":s.archive.as_ref().map(|a|a.id()),
                 "state":state.state,"cliId":state.cli_id,"processId":state.process_id});
             if let Some(remote) = &state.remote { row["remote"] = serde_json::json!(remote); }
+            if let Some(launch) = &state.launch { row["launch"] = serde_json::json!(launch); }
+            match &state.remote {
+                None => typed_sshs=None,
+                Some(Some(remote)) => if let Some(known)=typed_sshs.as_mut() { known.push(remote.process_id.clone()); },
+                Some(None) => {}
+            }
             row
         }).collect();
         drop(map);
+        // What was typed to an ssh that has ended goes with it.
+        if let Some(alive)=typed_sshs { crate::sshtyped::typed().keep_only(&alive); }
         for (id,running) in bus_tiles { crate::agentbus::observe(&id,running); }
         for (id,archive) in boundaries {
             if crate::terminal_continuity::disable_resume(&archive).is_ok() {
@@ -914,6 +927,8 @@ impl Terminals {
             if answered.len() >= 256 { answered.clear(); }
             if !answered.insert(format!("{id}#{}", remote.process_id)) { return Err("This ssh was already given its password once.".into()); }
         }
+        // The app answers this one itself: its saved password is not something typed.
+        if let Some(session) = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) { session.typed.unask(); }
         self.write(id, &format!("{password}\r"));
         Ok(serde_json::json!(true))
     }
@@ -929,16 +944,55 @@ impl Terminals {
         crate::sshupload::upload(&host, remote.user.as_deref(), remote.port, key_file, secret, &paths)
     }
 
+    /// The terminal's own ssh is showing `line`, one of ssh's questions for a password or a passphrase: the line
+    /// typed to it is kept for that ssh process (`sshtyped`), so the app's own visit there gets in the same way.
+    /// `process` is the ssh the interface saw the question under.
+    pub fn ssh_asked(&self, id: &str, process: &str, line: &str) -> serde_json::Value {
+        let Some(question) = crate::sshtyped::question(line) else { return serde_json::json!(false) };
+        let shown = |terminals: &Self| terminals.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
+            .and_then(|s| s.runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten())
+            .is_some_and(|remote| remote.process_id == process);
+        if process.is_empty() || !(shown(self) || { self.runtime_states_with(true); shown(self) }) { return serde_json::json!(false); }
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(session) = map.get_mut(id) else { return serde_json::json!(false) };
+        session.typed.ask(process.to_string(), question);
+        serde_json::json!(true)
+    }
+
+    /// The model and effort a CLI has saved on a saved computer. When no password is saved with it, ssh's
+    /// questions are answered with what the person typed to them in `id`, a terminal whose own ssh is connected
+    /// to that computer; an answer it refuses is dropped.
+    pub fn saved_ssh_cli_defaults(&self, computer: &serde_json::Value, cli: &str, profile: &str, id: &str) -> Result<serde_json::Value, String> {
+        let remote = if id.is_empty() { None } else {
+            self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
+                .and_then(|s| s.runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten())
+        };
+        let same_computer = |remote: &crate::terminal_runtime::Remote| remote.host.as_deref()
+            .zip(computer["host"].as_str()).is_some_and(|(typed, saved)| typed.eq_ignore_ascii_case(saved.trim()));
+        let typed = remote.filter(same_computer)
+            .map(|remote| (crate::sshtyped::typed().answers(&remote.process_id), remote.process_id))
+            .filter(|(answers, _)| !answers.is_empty());
+        let Some((answers, process)) = typed else { return crate::sshremote::cli_defaults(computer, cli, profile) };
+        let read = crate::sshremote::cli_defaults_as_typed(computer, cli, profile, answers);
+        if read.as_ref().is_err_and(|error| crate::sshremote::refused(error)) { crate::sshtyped::typed().forget(&process); }
+        read
+    }
+
     /// The model and effort a CLI has saved on the computer this terminal's own ssh is connected to. It is for
     /// a computer that is not saved here: the visit is made the way that ssh got there (its address, user, port,
-    /// key, jump host and config file), and only where ssh gets in without asking anything.
-    pub fn ssh_cli_defaults(&self, id: &str, cli: &str, key_file: &str) -> Result<serde_json::Value, String> {
+    /// key, jump host and config file), and ssh's questions are answered with what the person typed to them in
+    /// this terminal. An answer the other computer refuses is dropped, so it is never tried a second time.
+    pub fn ssh_cli_defaults(&self, id: &str, cli: &str, key_file: &str, profile: &str) -> Result<serde_json::Value, String> {
         self.runtime_states_with(true);
         let remote = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
             .ok_or("This terminal no longer exists.")?
             .runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten()
             .ok_or("This terminal is not inside an ssh.")?;
-        crate::sshremote::cli_defaults(&ssh_reach(&remote, key_file)?, cli)
+        let typed = crate::sshtyped::typed().answers(&remote.process_id);
+        if typed.is_empty() { return crate::sshremote::cli_defaults(&ssh_reach(&remote, key_file)?, cli, profile); }
+        let read = crate::sshremote::cli_defaults_as_typed(&ssh_reach(&remote, key_file)?, cli, profile, typed);
+        if read.as_ref().is_err_and(|error| crate::sshremote::refused(error)) { crate::sshtyped::typed().forget(&remote.process_id); }
+        read
     }
 
     pub fn disconnect_ssh(&self, id: &str) -> Result<serde_json::Value, String> {
@@ -1469,6 +1523,7 @@ impl Terminals {
         let _guard=lock.lock().unwrap_or_else(|e|e.into_inner());
         if let Some(session)=self.inner.lock().unwrap_or_else(|e|e.into_inner()).get_mut(id){
             let edits_input = !data.is_empty() && !terminal_protocol_response(data);
+            if let Some(answer) = session.typed.feed(data) { crate::sshtyped::typed().remember(answer); }
             if edits_input && !session.queued_command_sent { session.queued_shell_command = None; }
             if edits_input {
                 if let Some(lease) = session.live.as_ref().and_then(|l| l.resource_lease.clone()) {
@@ -2921,6 +2976,95 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
         quit();
         wait("the tracker to see the shell", &|| terminals.runtime_states()[0]["state"] == "shell");
         assert!(!codex());
+        terminals.close_and_flush(&id).unwrap();
+    }
+
+    #[test]
+    fn a_real_terminal_tells_what_its_agent_was_started_with_and_keeps_what_was_typed_to_its_ssh() {
+        let _project = crate::lifetime::project_test_lock::exclusive();
+        use std::os::windows::process::CommandExt;
+        const PROFILE: &str = "SPALE_LAUNCH_AND_SSH_TYPED_TEST_PROFILE";
+        const TEST: &str = "term::conpty_tests::a_real_terminal_tells_what_its_agent_was_started_with_and_keeps_what_was_typed_to_its_ssh";
+        if std::env::var_os(PROFILE).is_none() {
+            let scratch = std::env::temp_dir().join(format!("spale-launch-ssh-typed-{}", crate::core::new_uuid()));
+            std::fs::create_dir_all(scratch.join("profile")).unwrap();
+            std::fs::create_dir_all(scratch.join("work")).unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture", "--test-threads=1"])
+                .env("APPDATA", scratch.join("profile")).env("LOCALAPPDATA", scratch.join("local"))
+                .env(PROFILE, &scratch).creation_flags(0x08000000).output().unwrap();
+            let said = String::from_utf8_lossy(&child.stdout).into_owned();
+            assert!(child.status.success(), "isolated launch and ssh fixture failed:\n{said}\n{}", String::from_utf8_lossy(&child.stderr));
+            // Which half ran is said out loud: a computer with no OpenSSH client runs the first one only.
+            let halves: Vec<&str> = said.lines().filter(|line| line.starts_with("launch and ssh fixture:")).collect();
+            assert!(!halves.is_empty(), "the fixture said nothing of what it ran:\n{said}");
+            for line in halves { println!("{line}"); }
+            return;
+        }
+        let scratch = std::path::PathBuf::from(std::env::var_os(PROFILE).unwrap());
+        let cwd = scratch.join("work");
+        crate::schema::ensure_app_database().unwrap();
+        let entry = cwd.join("node_modules").join("@openai").join("codex").join("bin");
+        std::fs::create_dir_all(&entry).unwrap();
+        std::fs::write(entry.join("codex.js"), CODEX_COMPOSER_FIXTURE).unwrap();
+        let terminals = Arc::new(Terminals::for_component_test());
+        let created = terminals.create(&serde_json::json!({"cwd":cwd,"background":true,"shellArgs":["/D","/Q"]})).unwrap();
+        let id = created["id"].as_str().unwrap().to_string();
+        let _cleanup = Cleanup(terminals.clone(), vec![id.clone()]);
+        terminals.start(&id, 120, 30).unwrap();
+        let wait = |what: &str, ready: &dyn Fn() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while !ready() {
+                assert!(Instant::now() < deadline, "{what} timed out: {}", terminals.runtime_states());
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let row = || terminals.runtime_states()[0].clone();
+
+        // An agent started by hand with a profile, a model and an effort on its command line.
+        terminals.write(&id, "node node_modules\\@openai\\codex\\bin\\codex.js -p work -m gpt-5.2 -c model_reasoning_effort=high\r");
+        wait("the fixture's start", &|| cwd.join("ready").is_file());
+        wait("the tracker to see Codex", &|| row()["state"] == "agent");
+        assert_eq!(row()["launch"], serde_json::json!({"profile":"work","model":"gpt-5.2","effort":"high"}), "{}", row());
+        terminals.write(&id, "\x03");
+        wait("the fixture's exit", &|| cwd.join("exited").is_file());
+        wait("the tracker to see the shell", &|| row()["state"] == "shell");
+        assert!(row().get("launch").is_none(), "a shell was started with nothing: {}", row());
+
+        // An ssh typed by hand that stays at its door: it never gets an answer from the program standing in for
+        // the other computer, so nothing leaves this one.
+        let ssh = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("OpenSSH").join("ssh.exe");
+        if !ssh.is_file() { println!("launch and ssh fixture: no OpenSSH client here, the ssh half was not run"); return; }
+        terminals.write(&id, &format!("\"{}\" -o \"ProxyCommand=ping -n 60 127.0.0.1\" -p 2222 me@lab-pc\r", ssh.display()));
+        wait("the tracker to see the ssh", &|| row()["remote"]["host"] == "lab-pc");
+        let process = row()["remote"]["processId"].as_str().unwrap().to_string();
+        let kept = || crate::sshtyped::typed().answers(&process);
+
+        // A line typed while nothing was asked is nobody's.
+        terminals.write(&id, "not an answer\r");
+        assert!(kept().is_empty());
+        // Only ssh's own question counts, and only for the ssh that is in this terminal now.
+        assert_eq!(terminals.ssh_asked(&id, &process, "Password: "), false);
+        assert_eq!(terminals.ssh_asked(&id, "1:1", "me@lab-pc's password: "), false);
+        assert_eq!(terminals.ssh_asked("no such terminal", &process, "me@lab-pc's password: "), false);
+        terminals.write(&id, "still not an answer\r");
+        assert!(kept().is_empty());
+
+        assert_eq!(terminals.ssh_asked(&id, &process, "me@lab-pc's password: "), true);
+        terminals.write(&id, "hun");
+        terminals.write(&id, "\x1b[I");
+        terminals.write(&id, "terr\x7f2\r");
+        assert_eq!(kept(), vec![("me@lab-pc's password:".to_string(), "hunter2".to_string())]);
+        terminals.write(&id, "a later line\r");
+        assert_eq!(kept().len(), 1, "one question, one answer");
+        let states = terminals.runtime_states().to_string();
+        assert!(!states.contains("hunter2") && !states.contains("password"), "nothing of it reaches the interface: {states}");
+
+        // The ssh ends: what was typed to it goes with it.
+        terminals.disconnect_ssh(&id).unwrap();
+        wait("the tracker to see the ssh gone", &|| row()["remote"].is_null());
+        assert!(kept().is_empty(), "kept after its ssh ended");
+        println!("launch and ssh fixture: both halves ran, with a real ssh process");
         terminals.close_and_flush(&id).unwrap();
     }
 

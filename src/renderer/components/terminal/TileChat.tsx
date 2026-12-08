@@ -27,6 +27,7 @@ import { noteSaid, reportedMessages, subscribeTileReports } from '../../lib/tile
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { useTerminalRemoteStore } from '../../stores/terminal-remote-store';
 import { sshAddress } from '../../lib/cli-defaults';
+import { useAgentLaunch } from '../../lib/agent-launch';
 import { slashCommandName } from '../../../shared/cli-slash-commands';
 import { slashShowsTerminal, useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
 import { useSlashMenu } from '../chat/slash-menu';
@@ -240,8 +241,9 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
     }
     return '';
   });
+  const launch = useAgentLaunch(session.id, !!remoteEntry || !!remoteCli);
   const tileModel = useTileModel({ cli: provider, archive, sessionId: session.id, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli,
-    scope: swarmAgent ? `swarm:${swarmAgent}` : archive ?? undefined, computer: session.ssh?.computer, address: sshAddress(remoteEntry?.remote), inUse,
+    scope: swarmAgent ? `swarm:${swarmAgent}` : archive ?? undefined, computer: session.ssh?.computer, address: sshAddress(remoteEntry?.remote), launch, inUse,
     idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError, showTerminal: onShowTerminal });
   const slashAgent = useMemo<SlashAgent>(() => ({ cli: provider, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli }), [provider, session.cwd, remoteEntry, remoteCli]);
   const slashAgents = useMemo(() => [slashAgent], [slashAgent]);

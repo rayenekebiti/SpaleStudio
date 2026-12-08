@@ -11,6 +11,8 @@ pub struct Destination {
     pub slug: String, pub host: String, pub user: String, pub port: Option<u16>, pub key_file: String,
     /// For a computer that is not saved here, reached the way a terminal's own ssh reached it.
     jump: String, config_file: String,
+    /// What the person typed to that ssh's own questions, each with the question it answered (`sshtyped`).
+    typed: Vec<(String, String)>,
     direct: Option<PathBuf>,
 }
 
@@ -30,7 +32,7 @@ impl Destination {
             || !plain(&jump, 255) || jump.starts_with('-') { return Err("That computer's address cannot be used.".into()); }
         let asked = (cfg!(test) && value["direct"] == true) || (cfg!(debug_assertions) && std::env::var_os("SPALE_SFTP_DIRECT").is_some());
         let direct = if asked { local_sftp_server() } else { None };
-        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), jump, config_file: text("configFile"), direct })
+        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), jump, config_file: text("configFile"), typed: Vec::new(), direct })
     }
     fn target(&self) -> String { if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) } }
     fn secret(&self) -> Option<String> {
@@ -46,9 +48,14 @@ impl Destination {
         if !self.jump.is_empty() { command.arg("-J").arg(&self.jump); }
         match self.secret() {
             Some(secret) => {
-                let me = std::env::current_exe().map_err(|_| "SpaleStudio could not find itself to answer ssh.".to_string())?;
+                let me = askpass_helper()?;
                 command.arg("-oBatchMode=no").env("SSH_ASKPASS", me).env("SSH_ASKPASS_REQUIRE", "force").env("DISPLAY", ":0")
                     .env(crate::sshupload::ASKPASS_FLAG, "1").env(crate::sshupload::ASKPASS_SECRET, secret);
+            }
+            None if !self.typed.is_empty() => {
+                let me = askpass_helper()?;
+                command.arg("-oBatchMode=no").env("SSH_ASKPASS", me).env("SSH_ASKPASS_REQUIRE", "force").env("DISPLAY", ":0")
+                    .env(crate::sshupload::ASKPASS_FLAG, "1").env(crate::sshupload::ASKPASS_ANSWERS, crate::sshtyped::handed(&self.typed));
             }
             None => { command.arg("-oBatchMode=yes"); }
         }
@@ -56,9 +63,28 @@ impl Destination {
     }
 }
 
+/// The program ssh runs to get an answer: this app itself (`sshupload::answer_askpass`).
+fn askpass_helper() -> Result<PathBuf, String> {
+    // A test's own program is the test harness, which answers nothing: a try against a real server names a built app.
+    #[cfg(test)]
+    if let Some(built) = std::env::var_os("SPALE_TEST_ASKPASS_HELPER") { return Ok(built.into()); }
+    std::env::current_exe().map_err(|_| "SpaleStudio could not find itself to answer ssh.".to_string())
+}
+
+const REFUSED: &str = "That computer did not let SpaleStudio in";
+/// Whether an error from here says the other computer turned the app away at its door.
+pub fn refused(error: &str) -> bool { error.starts_with(REFUSED) }
+
 fn last_said(stderr: &str) -> String {
+    // sftp ends on "Connection closed" whatever turned it away: the reason is on a line before that one. A
+    // sign-in that was refused names the ways it tried ("Permission denied (publickey,password)."); a file that
+    // may not be read says "Permission denied" with nothing after it, and is not this.
+    if stderr.contains(crate::sshupload::NOBODY_ANSWERED) { return format!("{REFUSED}: it asked something that was not answered when its ssh was."); }
+    if stderr.lines().any(|line| line.contains("Permission denied (")) {
+        return format!("{REFUSED}: save its password or passphrase with it, or add the key to ssh-agent.");
+    }
     let said = stderr.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("**") && !l.starts_with("Attached to ")).last().unwrap_or("").to_string();
-    if said.contains("Permission denied") { "That computer did not let SpaleStudio in: save its password or passphrase with it, or add the key to ssh-agent.".into() }
+    if said.contains("Permission denied") { format!("{REFUSED}: save its password or passphrase with it, or add the key to ssh-agent.") }
     else if said.contains("Host key verification failed") { "That computer's host key is not known yet. Connect to it once with ssh in a terminal.".into() }
     else { said }
 }
@@ -211,8 +237,7 @@ pub fn read_small_text(computer: &Value, remote: &str) -> Result<String, String>
 
 /// Several small text files in one visit, each from the home folder there. One that is not there, or is too
 /// large to be a settings file, is None; the visit itself failing is the error.
-fn read_small_texts(computer: &Value, remotes: &[&str]) -> Result<Vec<Option<String>>, String> {
-    let destination = Destination::from(computer)?;
+fn read_small_texts_at(destination: &Destination, remotes: &[&str]) -> Result<Vec<Option<String>>, String> {
     let dir = std::env::temp_dir().join(format!("spale-remote-{}", crate::core::new_uuid()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let copies: Vec<PathBuf> = (0..remotes.len()).map(|at| dir.join(format!("copy-{at}"))).collect();
@@ -222,7 +247,7 @@ fn read_small_texts(computer: &Value, remotes: &[&str]) -> Result<Vec<Option<Str
         Ok::<(), String>(())
     });
     script.push_str("bye\n");
-    let result = asked.and_then(|_| sftp(&destination, &script)).map(|_| copies.iter().map(|copy| {
+    let result = asked.and_then(|_| sftp(destination, &script)).map(|_| copies.iter().map(|copy| {
         let small = std::fs::metadata(copy).is_ok_and(|meta| meta.is_file() && meta.len() <= 64 * 1024);
         small.then(|| std::fs::read_to_string(copy).ok()).flatten()
     }).collect());
@@ -231,16 +256,30 @@ fn read_small_texts(computer: &Value, remotes: &[&str]) -> Result<Vec<Option<Str
 }
 
 /// The model and effort a CLI has saved on that computer, read from its own settings files there.
-pub fn cli_defaults(computer: &Value, cli: &str) -> Result<Value, String> {
-    let files = crate::clidefaults::files_there(cli);
+pub fn cli_defaults(computer: &Value, cli: &str, profile: &str) -> Result<Value, String> {
+    cli_defaults_at(&Destination::from(computer)?, cli, profile)
+}
+
+/// The same on a computer that is not saved here, where ssh's own questions are answered with what the person
+/// typed to them in the terminal whose ssh is being followed there.
+pub fn cli_defaults_as_typed(computer: &Value, cli: &str, profile: &str, typed: Vec<(String, String)>) -> Result<Value, String> {
+    let mut destination = Destination::from(computer)?;
+    destination.typed = typed;
+    cli_defaults_at(&destination, cli, profile)
+}
+
+fn cli_defaults_at(computer: &Destination, cli: &str, profile: &str) -> Result<Value, String> {
+    let mut files: Vec<String> = crate::clidefaults::files_there(cli).iter().map(|file| file.to_string()).collect();
     if files.is_empty() { return Err("That agent keeps no settings that can be read.".into()); }
-    let texts = read_small_texts(computer, files)?;
+    files.extend(crate::clidefaults::profile_file_there(cli, profile));
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let texts = read_small_texts_at(computer, &files)?;
     let agent_files = crate::clidefaults::agent_files_there(cli, &texts);
     let agent = if agent_files.is_empty() { None } else {
         let names: Vec<&str> = agent_files.iter().map(String::as_str).collect();
-        read_small_texts(computer, &names).ok().and_then(|found| found.into_iter().flatten().next())
+        read_small_texts_at(computer, &names).ok().and_then(|found| found.into_iter().flatten().next())
     };
-    Ok(crate::clidefaults::answer_from(cli, &texts, agent.as_deref()))
+    Ok(crate::clidefaults::answer_from(cli, &texts, agent.as_deref(), profile))
 }
 
 pub fn run_there(computer: &Value, command: &str) -> Result<(), String> {
@@ -503,6 +542,64 @@ pub fn send_between(from: &Value, remote: &str, dir: bool, to: &Value, to_dir: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_visit_asks_nothing_unless_a_question_was_answered_by_hand() {
+        let said = |command: &Command| {
+            let args: Vec<String> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+            let handed = command.get_envs().find(|(name, _)| *name == crate::sshupload::ASKPASS_ANSWERS)
+                .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()));
+            (args, handed)
+        };
+        let mut lab = Destination::from(&json!({"host": "lab-pc", "user": "me", "port": 2222})).unwrap();
+        let (args, handed) = said(&lab.command("ssh", "-p").unwrap());
+        assert!(args.contains(&"-oBatchMode=yes".to_string()) && handed.is_none(), "{args:?}");
+        assert!(args.contains(&"-oNumberOfPasswordPrompts=1".to_string()) && args.contains(&"-oStrictHostKeyChecking=yes".to_string()));
+
+        // With what was typed to that ssh's own question, the question may be asked, once, and only this
+        // call's ssh is handed the answer.
+        lab.typed = vec![("me@lab-pc's password:".into(), "hunter2".into())];
+        let (args, handed) = said(&lab.command("ssh", "-p").unwrap());
+        assert!(args.contains(&"-oBatchMode=no".to_string()) && !args.contains(&"-oBatchMode=yes".to_string()), "{args:?}");
+        assert!(args.contains(&"-oNumberOfPasswordPrompts=1".to_string()));
+        assert!(!args.iter().any(|arg| arg.contains("hunter2")), "never on the command line");
+        let handed = handed.expect("the answers go with the call");
+        assert_eq!(crate::sshtyped::answer_to(&handed, "me@lab-pc's password: ").as_deref(), Some("hunter2"));
+        assert_eq!(crate::sshtyped::answer_to(&handed, "root@lab-pc's password: "), None);
+
+        assert!(refused(&last_said("me@lab-pc: Permission denied (publickey,password).")));
+        // sftp says why on the line before its last one.
+        assert!(refused(&last_said("me@lab-pc: Permission denied (publickey,password).\r\nConnection closed\r\n")));
+        // A question nobody had typed an answer to is a door that stayed shut, with nothing tried at it.
+        assert!(refused(&last_said(&format!("{}\nConnection closed", crate::sshupload::NOBODY_ANSWERED))));
+        assert!(!refused(&last_said("ssh: connect to host lab-pc port 22: Connection timed out")));
+        assert!(!refused(&last_said("remote open(\"/root/notes\"): Permission denied\nConnection closed")), "a file that may not be read is not a sign-in refused");
+    }
+
+    #[test]
+    #[ignore = "needs an ssh server that takes a password and a built app to answer for this one: set SPALE_REAL_SSH_TYPED and SPALE_TEST_ASKPASS_HELPER"]
+    fn a_real_ssh_server_lets_the_visit_in_with_what_was_typed_and_with_nothing_else() {
+        // SPALE_REAL_SSH_TYPED is {"host","user","configFile","question","password","model","profile","profileModel"}:
+        // the question as that server's ssh words it, and what its Codex has saved, alone and on that profile.
+        let real: Value = serde_json::from_str(&std::env::var("SPALE_REAL_SSH_TYPED").expect("set SPALE_REAL_SSH_TYPED")).unwrap();
+        let text = |key: &str| real[key].as_str().unwrap_or_else(|| panic!("{key} is missing")).to_string();
+        let computer = json!({"host": text("host"), "user": text("user"), "configFile": text("configFile")});
+        let question = crate::sshtyped::question(&text("question")).expect("one of ssh's own questions");
+        let typed = vec![(question.clone(), text("password"))];
+
+        let read = cli_defaults_as_typed(&computer, "codex", "", typed.clone()).unwrap();
+        assert_eq!(read["model"], real["model"], "{read}");
+        let on_profile = cli_defaults_as_typed(&computer, "codex", &text("profile"), typed).unwrap();
+        assert_eq!(on_profile["model"], real["profileModel"], "{on_profile}");
+
+        // The same answer kept under another question is given to nobody, a wrong one is refused, and with
+        // nothing typed nothing is asked at all.
+        let elsewhere = vec![("someone@elsewhere's password:".to_string(), text("password"))];
+        assert!(refused(&cli_defaults_as_typed(&computer, "codex", "", elsewhere).unwrap_err()));
+        let wrong = vec![(question, "not the password".to_string())];
+        assert!(refused(&cli_defaults_as_typed(&computer, "codex", "", wrong).unwrap_err()));
+        assert!(refused(&cli_defaults(&computer, "codex", "").unwrap_err()));
+    }
 
     #[test]
     fn listings_and_destinations_are_read_carefully() {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Cpu, SquareTerminal } from 'lucide-react';
 import { CHAT_EFFORT_LABEL } from '../../../shared/chat-types';
 import type { ChatModelChoice } from '../../../shared/chat-types';
+import type { AgentLaunch } from '../../../shared/types';
 import { useCliCaps } from '../../stores/cli-caps-store';
 import { askCliDefaults, cliDefaultsChanged, sameModel, savedEffort, useCliDefaults } from '../../lib/cli-defaults';
 import { onTerminalInput } from '../../lib/swarm/terminal-feed';
@@ -66,7 +67,7 @@ export interface TileModel {
   openPicker: (kind: 'model' | 'effort') => void;
 }
 
-export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = true, scope, computer, address, inUse, idle, send, onError, showTerminal }: {
+export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = true, scope, computer, address, launch, inUse, idle, send, onError, showTerminal }: {
   cli: string;
   archive: string | null | undefined;
   /** The terminal the agent runs in: keys that go to it can change its model or effort. */
@@ -80,6 +81,11 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   computer?: string;
   /** The computer its terminal's own ssh is on when that one is not saved (`sshAddress`): read through that ssh's way in. */
   address?: string;
+  /**
+   * What the agent's command line named for its run (`lib/agent-launch.ts`). Its Codex profile is where the
+   * saved defaults are read from; a model or effort given there is what the agent is on until it answers.
+   */
+  launch?: AgentLaunch;
   inUse: ModelInUse | null;
   idle: boolean;
   send: (text: string) => Promise<void>;
@@ -93,7 +99,11 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   const there = local ? '' : computer ?? '';
   const away = local || there || !sessionId ? '' : address ?? '';
   const readable = supported && (local || !!there || !!away);
-  const place = useMemo(() => ({ scope, computer: there, address: away, terminal: away ? sessionId : '' }), [scope, there, away, sessionId]);
+  const profile = cli === 'codex' ? launch?.profile ?? '' : '';
+  // The terminal whose own ssh is on that computer: the way in for one that is not saved, and for a saved one
+  // whose password is typed by hand each time.
+  const through = !local && sessionId && address ? sessionId : '';
+  const place = useMemo(() => ({ scope, computer: there, address: away, terminal: through, profile }), [scope, there, away, through, profile]);
   const defaults = useCliDefaults(readable ? cli : '', cwd, !!pickers, place);
   const savedChanged = readable ? cliDefaultsChanged(cli, cwd, place) : 0;
   const key = archive ? `${cli}\u0000${archive}` : '';
@@ -183,7 +193,10 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   const savedFirst = !!override?.saved;
   const flagged = models.find(choice => choice.isDefault)?.id ?? (cli === 'claude' && models.some(choice => choice.id === 'default') ? 'default' : '');
   const typedModel = useMemo(() => (inUse?.setModel ? modelNamed(models, inUse.setModel) : undefined), [inUse?.setModel, models]);
-  const model = override?.model ?? (savedFirst ? defaults?.picked ?? defaults?.model : undefined) ?? typedModel ?? (inUse?.model || undefined) ?? defaults?.model ?? flagged;
+  // What the command line named stands between the agent's last answer and what its CLI has saved: it is what
+  // a run starts on, and the agent's own word is newer.
+  const model = override?.model ?? (savedFirst ? defaults?.picked ?? defaults?.model : undefined) ?? typedModel ?? (inUse?.model || undefined)
+    ?? launch?.model ?? defaults?.model ?? flagged;
   const chosenModel = useMemo(() => models.find(choice => choice.id === model) ?? models.find(choice => sameModel(choice.id, model)), [models, model]);
   const efforts = useMemo<ChatModelChoice['efforts']>(() => {
     if (chosenModel?.efforts.length) return chosenModel.efforts;
@@ -195,7 +208,7 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   const saved = savedEffort(defaults, model) || (chosenModel && chosenModel.id !== model ? savedEffort(defaults, chosenModel.id) : '');
   // The level a typed command set is the agent's own word for it; an answer's effort counts for the model it ran on.
   const reported = inUse?.setEffort ?? (inUse?.model && (!model || sameModel(inUse.model, model) || inUse.model === model) ? inUse.effort : undefined);
-  const effort = override?.effort ?? (savedFirst ? saved || undefined : undefined) ?? reported ?? saved;
+  const effort = override?.effort ?? (savedFirst ? saved || undefined : undefined) ?? reported ?? (launch?.effort || saved);
 
   const pick = useCallback((kind: 'model' | 'effort', id: string) => {
     if (!commands || !SAFE.test(id)) return;

@@ -451,8 +451,8 @@ mod tests {
         for provider in ["codex", "claude"] {
             let f=Fixture::new(); f.register("key",None,"original");
             f.catalog("original",provider,Some("original-conversation"),"D:/fixture");
-            let shell=Process { pid:1,parent:0,generation:Some(1),cli:None,shell:true,uncertain:false,remote:None };
-            let agent=Process { pid:2,parent:1,generation:Some(2),cli:Some(provider.into()),shell:false,uncertain:false,remote:None };
+            let shell=Process { pid:1,parent:0,generation:Some(1),cli:None,shell:true,uncertain:false,remote:None,launch:None };
+            let agent=Process { pid:2,parent:1,generation:Some(2),cli:Some(provider.into()),shell:false,uncertain:false,remote:None,launch:None };
             let mut tracker=Tracker::default();
             tracker.observe(Some(1),false,Some(provider),&Processes{complete:true,rows:vec![shell.clone(),agent.clone()]});
             tracker.observe(Some(1),false,Some(provider),&Processes{complete:true,rows:vec![shell.clone()]});

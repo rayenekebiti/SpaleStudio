@@ -22,11 +22,23 @@ pub struct Remote {
     #[serde(skip)]
     pub config: Option<String>,
 }
+/// What an agent's own command line named for this one run, of the things a chat face shows: the Codex profile
+/// it was started on, and a model or effort given to it there. Nothing else of the command line is kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Launch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
 #[derive(Clone, Debug)]
 pub struct Process {
     pub pid: u32, pub parent: u32, pub generation: Option<u64>,
     pub cli: Option<String>, pub shell: bool, pub uncertain: bool,
     pub remote: Option<Remote>,
+    pub launch: Option<Launch>,
 }
 #[derive(Clone, Default)]
 pub struct Processes { pub complete: bool, pub rows: Vec<Process> }
@@ -38,10 +50,12 @@ pub struct State {
     pub process_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote: Option<Option<Remote>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
 }
 impl State {
     fn plain(state: &'static str) -> Self { Self { state, ..Default::default() } }
-    fn agent(i: &Identity) -> Self { Self { state:"agent", cli_id:Some(i.cli.clone()),process_id:Some(i.process.clone()),remote:None } }
+    fn agent(i: &Identity) -> Self { Self { state:"agent", cli_id:Some(i.cli.clone()),process_id:Some(i.process.clone()),remote:None,launch:None } }
 }
 #[derive(Default)]
 pub struct Tracker { current: Option<Identity>, observed_agent: bool, invalid_history: bool, invalid_saved_history: bool, pub last: Option<State> }
@@ -55,6 +69,11 @@ impl Tracker {
             self.classify(root, expected, processes)
         };
         next.remote = if ended || next.state=="agent" { Some(None) } else { typed_remote(root, processes) };
+        if next.state=="agent" {
+            next.launch = next.process_id.as_deref().and_then(|id| processes.rows.iter()
+                .find(|p| p.generation.is_some_and(|generation| format!("{}:{generation}",p.pid)==id)))
+                .and_then(|p| p.launch.clone());
+        }
         self.last = Some(next.clone());
         next
     }
@@ -91,7 +110,7 @@ impl Tracker {
         if uncertain || !root_process.shell { return State::plain("unknown"); }
         if expected.is_some() && !self.observed_agent { return State::plain("unknown"); }
         if self.current.take().is_some() { self.invalid_history=true; }
-        State { state:"shell", cli_id:None, process_id:root_process.generation.map(|generation|format!("{root}:{generation}")),remote:None }
+        State { state:"shell", cli_id:None, process_id:root_process.generation.map(|generation|format!("{root}:{generation}")),remote:None,launch:None }
     }
 }
 
@@ -182,6 +201,56 @@ fn words(line: &str, most: usize) -> Option<Vec<String>> {
     if quoted { return None; }
     if !word.is_empty() { words.push(word); }
     Some(words)
+}
+
+/// The CLIs whose command line can name a profile, a model or an effort for the one run.
+fn names_its_run(cli: &str) -> bool { matches!(cli,"codex"|"claude") }
+
+/// What an agent's command line names for its run. Codex: `-p`/`--profile`, `-m`/`--model`, and `-c`/`--config`
+/// with `model=` or `model_reasoning_effort=`. Claude Code: `--model` and `--effort`. The last one of each wins,
+/// as it does for the CLI, and nothing after a lone `--` is an option.
+pub fn launch_of(cli: &str, line: &str) -> Option<Launch> {
+    #[derive(Clone, Copy)]
+    enum Says { Profile, Model, Effort, Config }
+    const NAME: &str = "._:/@[]+-";
+    let options: &[(&str, Says)] = match cli {
+        "codex" => &[("-p",Says::Profile),("--profile",Says::Profile),("-m",Says::Model),("--model",Says::Model),("-c",Says::Config),("--config",Says::Config)],
+        "claude" => &[("--model",Says::Model),("--effort",Says::Effort)],
+        _ => return None,
+    };
+    let words=words(line, 512)?;
+    let clean=|text:&str| text.trim().trim_matches(['"','\'','\\']).trim().to_string();
+    let named=|text:&str,most:usize,extra:&str| {
+        let text=clean(text);
+        (!text.is_empty() && text.len()<=most && !text.starts_with(['-','.'])
+            && text.chars().all(|c|c.is_ascii_alphanumeric()||extra.contains(c))).then_some(text)
+    };
+    let mut found=Launch::default();
+    let mut at=1;
+    while at<words.len() {
+        let word=&words[at]; at+=1;
+        if word=="--" { break; }
+        let Some((says,attached))=options.iter().find_map(|(name,says)| {
+            if word==name { return Some((*says,None)); }
+            let rest=word.strip_prefix(name)?;
+            if name.starts_with("--") { rest.strip_prefix('=').map(|value|(*says,Some(value.to_string()))) }
+            else { Some((*says,Some(rest.strip_prefix('=').unwrap_or(rest).to_string()))) }
+        }) else { continue; };
+        let Some(value)=attached.or_else(|| { at+=1; words.get(at-1).cloned() }) else { break; };
+        match says {
+            Says::Profile => found.profile=named(&value,64,"._-"),
+            Says::Model => found.model=named(&value,128,NAME),
+            Says::Effort => found.effort=named(&value,128,NAME),
+            Says::Config => if let Some((key,value))=value.split_once('=') {
+                match clean(key).as_str() {
+                    "model" => found.model=named(value,128,NAME),
+                    "model_reasoning_effort" => found.effort=named(value,128,NAME),
+                    _ => {}
+                }
+            },
+        }
+    }
+    (found!=Launch::default()).then_some(found)
 }
 
 fn ssh(name: &str) -> bool { matches!(name,"ssh.exe"|"ssh") }
@@ -306,7 +375,7 @@ fn platform_capture(roots:&[u32])->Processes {
             let end=entry.szExeFile.iter().position(|c|*c==0).unwrap_or(entry.szExeFile.len());
             let name=String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
             names.insert(entry.th32ProcessID,name);
-            rows.push(Process {pid:entry.th32ProcessID,parent:entry.th32ParentProcessID,generation:None,cli:None,shell:false,uncertain:false,remote:None});
+            rows.push(Process {pid:entry.th32ProcessID,parent:entry.th32ParentProcessID,generation:None,cli:None,shell:false,uncertain:false,remote:None,launch:None});
             if rows.len()>=32_768 { break false; }
             if Process32NextW(snapshot,&mut entry).is_err() { break GetLastError()==ERROR_NO_MORE_FILES; }
         };
@@ -323,7 +392,8 @@ fn platform_capture(roots:&[u32])->Processes {
             if GetProcessTimes(handle,&mut created,&mut exit,&mut kernel,&mut user).is_ok() {
                 p.generation=Some(((created.dwHighDateTime as u64)<<32)|created.dwLowDateTime as u64);
             } else { p.uncertain=true; }
-            if wrapper(name) { if let Some(line)=command_line(handle) { p.cli=wrapper_cli(name,&line).map(str::to_string); if p.cli.is_some() { p.uncertain=false; } } }
+            if wrapper(name) { if let Some(line)=command_line(handle) { p.cli=wrapper_cli(name,&line).map(str::to_string); if p.cli.is_some() { p.uncertain=false; } p.launch=p.cli.as_deref().and_then(|cli|launch_of(cli,&line)); } }
+            else if let Some(cli)=p.cli.as_deref().filter(|cli|names_its_run(cli)) { p.launch=command_line(handle).and_then(|line|launch_of(cli,&line)); }
             if ssh(name) {
                 if let Some(generation)=p.generation {
                     let mut remote=command_line(handle).and_then(|line|ssh_remote(&line)).unwrap_or(Remote { kind:"ssh", ..Default::default() });
@@ -419,13 +489,46 @@ fn tcp_peer(pid:u32,port:Option<u16>)->Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn p(pid:u32,parent:u32,cli:Option<&str>)->Process { Process {pid,parent,generation:Some(100+pid as u64),cli:cli.map(str::to_string),shell:cli.is_none(),uncertain:false,remote:None} }
+    fn p(pid:u32,parent:u32,cli:Option<&str>)->Process { Process {pid,parent,generation:Some(100+pid as u64),cli:cli.map(str::to_string),shell:cli.is_none(),uncertain:false,remote:None,launch:None} }
     fn ssh_at(pid:u32,parent:u32,host:&str)->Process {
         let mut process=p(pid,parent,None); process.shell=false;
         process.remote=Some(Remote { kind:"ssh",process_id:format!("{pid}:{}",100+pid),host:Some(host.into()),..Default::default() });
         process
     }
     fn remote_host(state:&State)->Option<Option<String>> { state.remote.as_ref().map(|remote|remote.as_ref().and_then(|remote|remote.host.clone())) }
+    #[test] fn an_agents_command_line_says_the_profile_model_and_effort_of_its_run() {
+        let says=|profile:Option<&str>,model:Option<&str>,effort:Option<&str>| Some(Launch {
+            profile:profile.map(str::to_string),model:model.map(str::to_string),effort:effort.map(str::to_string) });
+        assert_eq!(launch_of("codex","codex.exe -p work"),says(Some("work"),None,None));
+        assert_eq!(launch_of("codex","codex.exe resume --last --profile=deep"),says(Some("deep"),None,None));
+        assert_eq!(launch_of("codex","codex.exe -pfast -m=gpt-5.2-codex"),says(Some("fast"),Some("gpt-5.2-codex"),None));
+        assert_eq!(launch_of("codex",r#""C:\Program Files\nodejs\node.exe" C:\npm\node_modules\@openai\codex\bin\codex.js -m gpt-5.2 -c "model_reasoning_effort=\"high\"""#),
+            says(None,Some("gpt-5.2"),Some("high")));
+        assert_eq!(launch_of("codex","codex.exe -c model=o3 --config model_reasoning_effort=low -c model=gpt-5.2"),says(None,Some("gpt-5.2"),Some("low")));
+        assert_eq!(launch_of("claude","claude.exe --model opus --effort xhigh --resume abc"),says(None,Some("opus"),Some("xhigh")));
+        assert_eq!(launch_of("claude","claude.exe --model=claude-opus-5-5[1m]"),says(None,Some("claude-opus-5-5[1m]"),None));
+        // Claude Code's `-p` prints and its `-c` continues: neither names anything.
+        assert_eq!(launch_of("claude","claude.exe -p hello -c"),None);
+        // A value that is not a plain name, an option with nothing after it, and what follows `--`.
+        assert_eq!(launch_of("codex","codex.exe -p ../../etc"),None);
+        assert_eq!(launch_of("codex","codex.exe -p \"my profile\""),None);
+        assert_eq!(launch_of("codex","codex.exe -m"),None);
+        assert_eq!(launch_of("codex","codex.exe -- -m gpt-5.2"),None);
+        assert_eq!(launch_of("codex","codex.exe \"switch to -m gpt-5.2\""),None);
+        assert_eq!(launch_of("opencode","opencode.exe -m openai/gpt-5.2"),None);
+        // Only the three names leave this side.
+        assert_eq!(serde_json::to_value(says(Some("work"),None,None)).unwrap(),serde_json::json!({"profile":"work"}));
+    }
+    #[test] fn the_agent_a_terminal_runs_carries_what_its_command_line_named() {
+        let mut agent=p(2,1,Some("codex"));
+        agent.launch=launch_of("codex","codex.exe -p work");
+        let processes=Processes { complete:true, rows:vec![p(1,0,None),agent] };
+        let state=Tracker::default().observe(Some(1),false,Some("codex"),&processes);
+        assert_eq!(state.state,"agent");
+        assert_eq!(state.launch.and_then(|launch|launch.profile).as_deref(),Some("work"));
+        let plain=Processes { complete:true, rows:vec![p(1,0,None),p(2,1,Some("codex"))] };
+        assert!(Tracker::default().observe(Some(1),false,Some("codex"),&plain).launch.is_none());
+    }
     #[test] fn ssh_line_keeps_how_it_got_there_on_this_side_only() {
         let r=ssh_remote(r#"ssh -i "C:\Users\me\my key" -J hop@jump.example:2200 -F C:\Users\me\.ssh\other box"#).unwrap();
         assert_eq!((r.identity.as_deref(),r.jump.as_deref(),r.config.as_deref()),(Some(r"C:\Users\me\my key"),Some("hop@jump.example:2200"),Some(r"C:\Users\me\.ssh\other")));

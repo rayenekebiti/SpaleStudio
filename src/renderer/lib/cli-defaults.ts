@@ -13,9 +13,10 @@ import { useSettingsStore } from '../stores/settings-store';
  * started in (an agent on an account of its own has a settings folder of its own), the saved computer it runs
  * on, or a computer that is not saved here, reached the way the ssh typed in a terminal reached it. For that
  * last one `address` names the computer (two tiles on it share what was read) and `terminal` is a session whose
- * own ssh is connected to it.
+ * own ssh is connected to it; a saved computer has a `terminal` too when the asker's own ssh is on it. `profile` is the Codex profile the agent was started on (`codex -p work`): its
+ * own saved model and effort are laid over the ones every Codex there shares.
  */
-export interface CliPlace { scope?: string; computer?: string; address?: string; terminal?: string }
+export interface CliPlace { scope?: string; computer?: string; address?: string; terminal?: string; profile?: string }
 
 /** The name a computer that is not saved is known by: what its ssh was given, as `user@host:port`. */
 export const sshAddress = (remote: { host?: string | null; user?: string | null; port?: number | null } | undefined): string =>
@@ -41,9 +42,10 @@ let version = 0;
 const scopeOf = (cli: string, place?: CliPlace): string => (ACCOUNTS.has(cli) ? place?.scope?.trim() ?? '' : '');
 /** The other computer a place is on: a saved one by its id, one that is not saved by its address. */
 const thereOf = (place?: CliPlace): string => (place?.computer ? place.computer : place?.address ? `ssh:${place.address}` : '');
+const profileOf = (cli: string, place?: CliPlace): string => (cli === 'codex' ? place?.profile?.trim() ?? '' : '');
 const keyOf = (cli: string, cwd: string, place?: CliPlace): string => (thereOf(place)
-  ? `${cli}\u0000@${thereOf(place)}`
-  : `${cli}\u0000${cwd.trim().toLowerCase()}\u0000${scopeOf(cli, place)}`);
+  ? `${cli}\u0000@${thereOf(place)}\u0000${profileOf(cli, place)}`
+  : `${cli}\u0000${cwd.trim().toLowerCase()}\u0000${scopeOf(cli, place)}\u0000${profileOf(cli, place)}`);
 const subscribe = (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const readVersion = (): number => version;
 const WORD = /^[A-Za-z0-9._:/@[\]+-]{1,128}$/;
@@ -79,15 +81,16 @@ export function askCliDefaults(cli: string, cwd: string, place?: CliPlace, now =
   // A computer that did not answer is not asked again at every glance.
   if (!now && Date.now() - (failed.get(key) ?? -Infinity) < REMOTE_RETRY_MS) return;
   let answer: Promise<CliDefaults> | undefined;
+  const profile = profileOf(cli, place);
   if (place?.computer) {
     const reach = sshReach(place.computer);
-    answer = reach ? window.spalestudio?.sshCliDefaults?.(reach, cli) : undefined;
+    answer = reach ? window.spalestudio?.sshCliDefaults?.(reach, cli, profile, place.terminal ?? '') : undefined;
   } else if (there) {
     answer = place?.terminal
-      ? window.spalestudio?.terminalSshCliDefaults?.(place.terminal, cli, useSettingsStore.getState().settings.sshKeyFile ?? '')
+      ? window.spalestudio?.terminalSshCliDefaults?.(place.terminal, cli, useSettingsStore.getState().settings.sshKeyFile ?? '', profile)
       : undefined;
   } else {
-    answer = window.spalestudio?.cliDefaults?.(cli, cwd, scopeOf(cli, place));
+    answer = window.spalestudio?.cliDefaults?.(cli, cwd, scopeOf(cli, place), profile);
   }
   if (!answer) return;
   asking.add(key);
@@ -112,17 +115,18 @@ export function useCliDefaults(cli: string, cwd: string, watch = false, place?: 
   const computer = place?.computer ?? '';
   const address = place?.address ?? '';
   const terminal = place?.terminal ?? '';
+  const profile = place?.profile ?? '';
   useEffect(() => {
     if (!cli) return undefined;
-    const where: CliPlace = { scope, computer, address, terminal };
+    const where: CliPlace = { scope, computer, address, terminal, profile };
     askCliDefaults(cli, cwd, where);
     const again = () => { if (document.visibilityState !== 'hidden') askCliDefaults(cli, cwd, where); };
     window.addEventListener('focus', again);
     const timer = watch && !computer && !address ? window.setInterval(again, WATCH_MS) : 0;
     return () => { window.removeEventListener('focus', again); if (timer) window.clearInterval(timer); };
-  }, [cli, cwd, watch, scope, computer, address, terminal]);
+  }, [cli, cwd, watch, scope, computer, address, terminal, profile]);
   useSyncExternalStore(subscribe, readVersion, readVersion);
-  return cli ? cliDefaults(cli, cwd, { scope, computer, address }) : null;
+  return cli ? cliDefaults(cli, cwd, { scope, computer, address, profile }) : null;
 }
 
 const bare = (id: string): string => id.trim().toLowerCase().replace(/\[1m\]$/, '');

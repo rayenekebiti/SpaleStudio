@@ -41,15 +41,26 @@ How to follow it:
 ## A model or effort control shows what the agent is really on
 
 Never a guess, and never the first row of a list. In this order: what was picked here and is still on its way
-to the agent; what the agent's last answer says it ran on; what the CLI has saved as its own default
-(`src-tauri/src/clidefaults.rs`); the level its model list marks as the default. With none of those the control
-names no level at all.
+to the agent; what the agent's last answer says it ran on; what its own command line named for this run; what
+the CLI has saved as its own default (`src-tauri/src/clidefaults.rs`); the level its model list marks as the
+default. With none of those the control names no level at all.
+
+The command line is read in two places that must stay in step: `launch_of` in `src-tauri/src/terminal_runtime.rs`
+for an agent on this computer (from its process), and `launchOfCommand` in `src/renderer/lib/agent-launch.ts` for
+a command typed over ssh. Only three things are taken from it: a Codex profile (`codex -p work`), which is where
+that agent's saved defaults are then read from, and a model or an effort given for the run.
 
 A change made in the agent's own terminal is told without waiting for its next answer: by the CLI's reply to the
 command where its conversation keeps one (Claude Code), and elsewhere by what the CLI saves right after a command
 typed in that terminal (`src/renderer/lib/setting-keys.ts`). The saved default is read from where that agent
 keeps it: the folder of the account it runs on, or the computer it runs on. A computer that is not saved in the
 app is visited the way the ssh typed in that terminal got there (`Terminals::ssh_cli_defaults`).
+
+Such a visit never asks the person anything. Where their own ssh asked for a password or a key's passphrase,
+the line typed to that question is kept for that ssh process alone (`src-tauri/src/sshtyped.rs`) and handed to
+the app's ssh only for the same question. It stays in memory: it is never written to disk or to a log, never
+sent to the interface, and it is dropped when that ssh ends or the other computer refuses it once. A question
+with no typed answer ends the visit before anything is tried (`sshupload::answer_askpass`).
 
 These controls stand in two places: the tile chat (`terminal/tile-model.tsx`, which every tile, chat tab and
 Swarm tile shows) and SpaleChat (`chat/ChatPane.tsx`). The group room, the Swarm message bar and the Agent

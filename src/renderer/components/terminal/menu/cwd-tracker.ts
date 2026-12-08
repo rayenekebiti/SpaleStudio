@@ -5,6 +5,8 @@ import { noteRemoteSeen, observeTerminalRemotes, terminalRemote, useTerminalRemo
 import { cliFromCommand, remoteCommand, remoteFromPrompt, remoteFromTitle, type RemoteSeen } from '../../../lib/terminal-remote';
 import { nameTileForRemote, noteRemoteAgent, remoteAgentEnded, sshLaunchLostSight, sshLaunchPending, sshLaunchSettled } from '../../../lib/ssh-launch';
 import { writeTerminal } from '../../../lib/terminal-input';
+import { noteRemoteLaunch } from '../../../lib/agent-launch';
+import { isPasswordQuestion } from '../../../lib/ssh-computers';
 
 interface CwdState {
   cwds: Record<string, string>;
@@ -131,7 +133,21 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
     heardSinceEnter = cwd;
     announce(id, cwd);
   };
-  disposables.push(term.onWriteParsed(() => { if (terminalRemote(id)) arm(); }));
+  // The terminal's own ssh asking for a password or a passphrase, before anything of the far side was seen:
+  // the native side is told at once, so the line typed to it can get the app's own visit in the same way.
+  let questioned = '';
+  const noticeQuestion = () => {
+    const entry = terminalRemote(id);
+    if (!entry || term.buffer.active.type !== 'normal') return;
+    if (entry.seen.host || entry.seen.user || entry.seen.folder) return;
+    const line = cursorLine(term).trim();
+    if (!isPasswordQuestion(line)) return;
+    const mark = [entry.remote.processId, term.buffer.active.baseY + term.buffer.active.cursorY, line].join('#');
+    if (mark === questioned) return;
+    questioned = mark;
+    try { void window.spalestudio.terminalSshAsked?.(id, entry.remote.processId, line)?.catch(() => { }); } catch { }
+  };
+  disposables.push(term.onWriteParsed(() => { if (terminalRemote(id)) { arm(); noticeQuestion(); } }));
   disposables.push(term.onTitleChange((title) => { if (terminalRemote(id)) titled = remoteFromTitle(title); }));
   let connection = terminalRemote(id)?.remote.processId;
   disposables.push({ dispose: useTerminalRemoteStore.subscribe((state) => {
@@ -143,6 +159,7 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
     if (now) {
       if (heardSinceEnter) noteRemoteSeen(id, now, { folder: heardSinceEnter });
       arm();
+      noticeQuestion();
     } else sshLaunchLostSight(id);
     heardSinceEnter = null;
     void refreshCwd(id, true);
@@ -174,7 +191,7 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
       const sent = data.slice(0, data.indexOf('\r'));
       const command = before === null ? null : `${before}${/^[\x20-\x7e]*$/.test(sent) ? sent : ''}`.trim();
       const cli = command ? cliFromCommand(command) : null;
-      if (cli) noteRemoteAgent(id, cli);
+      if (cli && command) { noteRemoteAgent(id, cli); noteRemoteLaunch(id, cli, command); }
     }
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {

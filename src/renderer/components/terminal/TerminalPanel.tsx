@@ -9,7 +9,7 @@ import { terminalFault } from '../../lib/terminal-diagnostics';
 import { terminalStartupSettled } from '../../lib/terminal-startup';
 import { startTerminalOrRecover, recoverEndedAgent } from '../../lib/terminal-runtime';
 import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent } from '../../lib/resource-client';
-import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, type AgentGuiInputPorts } from '../../lib/agent-session-input';
+import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, type AgentGuiInputPorts } from '../../lib/agent-session-input';
 import { watchBusy } from '../../lib/agent-bus-hold';
 import { getAgentCli, idlePatternFor } from '../../../shared/agent-clis';
 import { useNotificationStore } from '../../stores/notification-store';
@@ -71,7 +71,7 @@ import { isRightButtonReport } from '../../lib/terminal-mouse';
 import { tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
 import { reportedMessages } from '../../lib/tile-reports';
 import type { HistoryMessage } from './tile-chat-items';
-import { agentWithModel, markTileHandoffSent, readTileConversation, startTileHandoff, tileHandoffWire, tileTranscript } from './tile-handoff';
+import { agentWithModel, markTileHandoffSent, readTileConversation, saveTileHandoffFile, startTileHandoff, tileHandoff, tileHandoffBlock, tileHandoffWire, tileTranscript } from './tile-handoff';
 import { terminalRemote } from '../../stores/terminal-remote-store';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { pasteOverSsh } from '../../lib/ssh-upload';
@@ -900,6 +900,27 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       return handled;
     };
     insertOperatorDraft.current = insertFromStudio;
+    // The first message typed into the terminal after a CLI switch carries the earlier conversation, as one sent
+    // from the chat does: it is pasted after what was typed, then Enter goes after the same settle as a GUI send.
+    const carryHandoff = (): boolean => {
+      const handoff = tileHandoff(session.id);
+      if (!handoff || handoff.sent) return false;
+      // Only a message in the CLI's own input line, never an answer to one of its menus.
+      if (awaitingNativeChoice(session.id, permissionScreen(session.id) ?? undefined, provider())) return false;
+      const block = tileHandoffBlock(session.id, terminalComposerText(term));
+      if (!block) return false;
+      markTileHandoffSent(session.id);
+      const started = currentSession().runtimeProcessId;
+      const paste = '\x1b[200~' + block + '\x1b[201~' + (provider() === 'codex' ? '\x1b[C' : '');
+      writeTerminal(session.id, paste);
+      setTimeout(() => {
+        const now = currentSession();
+        if (cancelled || !now.isActive || now.runtimeProcessId !== started) return;
+        emitTerminalInput(session.id, '\r');
+        writeTerminal(session.id, '\r');
+      }, new TextEncoder().encode(paste).length >= 1024 ? 2000 : 500);
+      return true;
+    };
 
     term.onData((sent) => {
       const data = tailMouseReport(term, sent);
@@ -939,8 +960,10 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         }
       }
 
-      emitTerminalInput(session.id, data);
-      writeTerminal(session.id, data);
+      if (!(data === '\r' && userInput && carryHandoff())) {
+        emitTerminalInput(session.id, data);
+        writeTerminal(session.id, data);
+      }
 
       if (data === '\r') {
         const cmd = cmdBufferRef.current.trim();
@@ -1868,11 +1891,11 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         const { switchRemoteAgent } = await import('../../lib/ssh-open');
         await switchRemoteAgent(session.id, choice.cli, args);
         noteShortcutStart(session.id, choice.shortcutId);
-        if (earlier.length) startTileHandoff(session.id, { ...handoff, ...(reports.length ? { splitAfter: reports[reports.length - 1].id } : {}) });
+        if (earlier.length) { startTileHandoff(session.id, { ...handoff, ...(reports.length ? { splitAfter: reports[reports.length - 1].id } : {}) }); void saveTileHandoffFile(session.id); }
       } else {
         const next = await switchSessionCli(session.id, choice.cli, args);
         noteShortcutStart(next, choice.shortcutId);
-        if (earlier.length) startTileHandoff(next, handoff, session.id);
+        if (earlier.length) { startTileHandoff(next, handoff, session.id); void saveTileHandoffFile(next); }
       }
       flashStatus(earlier.length ? `${to} carries on with this conversation` : `${to} is starting here`);
     } catch (err) {

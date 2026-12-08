@@ -71,8 +71,43 @@ fn without_appended(text: &str) -> String {
     out.trim().to_string()
 }
 
+const PASTE_OPEN: &str = "<pasted_content id=\"";
+
+/// Claude Code keeps a long paste in its transcript as `<pasted_content id="…">` … `</pasted_content id="…">`. What
+/// the person said is the paste itself, so the marks go and what they held stays, a newline lighter at each end.
+fn without_paste_marks(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PASTE_OPEN) {
+        let after = &rest[at + PASTE_OPEN.len()..];
+        let held = after.find("\">").and_then(|quote| {
+            let id = &after[..quote];
+            if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+                return None;
+            }
+            let body = &after[quote + 2..];
+            let close = format!("</pasted_content id=\"{id}\">");
+            body.find(&close).map(|end| (&body[..end], &body[end + close.len()..]))
+        });
+        match held {
+            Some((inner, next)) => {
+                out.push_str(&rest[..at]);
+                let inner = inner.strip_prefix('\n').unwrap_or(inner);
+                out.push_str(inner.strip_suffix('\n').unwrap_or(inner));
+                rest = next;
+            }
+            None => {
+                out.push_str(&rest[..at + PASTE_OPEN.len()]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn human(text: &str) -> Vec<Said> {
-    let text = without_appended(text);
+    let text = without_paste_marks(&without_appended(text)).trim().to_string();
     if text.is_empty() { Vec::new() } else { vec![Said::Human(text)] }
 }
 
@@ -233,6 +268,18 @@ mod tests {
         assert_eq!(shown("<bash-input>git status --short</bash-input>"), vec!["shell:git status --short|"]);
         assert_eq!(shown("<bash-stdout> M src/a.rs</bash-stdout><bash-stderr></bash-stderr>"), vec!["out:M src/a.rs"]);
         assert_eq!(shown("Fix the build please\n\n<system-reminder>\nTodo list is empty.\n</system-reminder>"), vec!["human:Fix the build please"]);
+    }
+    #[test]
+    fn a_long_paste_shows_as_what_was_pasted() {
+        // As Claude Code 2.1.339 keeps a message SpaleStudio pasted whole, and one typed with a paste after it.
+        assert_eq!(shown("\n\n<pasted_content id=\"e09e\">\nWhat is the word?\n\n[You take over]\n{\"role\":\"user\"}\n[End]\n</pasted_content id=\"e09e\">\n"),
+            vec!["human:What is the word?\n\n[You take over]\n{\"role\":\"user\"}\n[End]"]);
+        assert_eq!(shown("Typed first\n\n<pasted_content id=\"6b35\">\n\n\n[You take over]\n[End]\n</pasted_content id=\"6b35\">\n"),
+            vec!["human:Typed first\n\n\n\n[You take over]\n[End]"]);
+        assert_eq!(shown("a <pasted_content id=\"1\">\nx\n</pasted_content id=\"1\"> b <pasted_content id=\"2\">\ny\n</pasted_content id=\"2\">"), vec!["human:a x b y"]);
+        assert_eq!(shown("<pasted_content id=\"1\">\nno end"), vec!["human:<pasted_content id=\"1\">\nno end"]);
+        assert_eq!(shown("<pasted_content id=\"a b\">x</pasted_content id=\"a b\">"), vec!["human:<pasted_content id=\"a b\">x</pasted_content id=\"a b\">"]);
+        assert_eq!(shown("Long one\n\n<pasted_content id=\"9\">\nbody\n</pasted_content id=\"9\">\n\n<system-reminder>\nTodo list is empty.\n</system-reminder>"), vec!["human:Long one\n\nbody"]);
     }
     #[test]
     fn a_person_who_mentions_a_tag_is_still_the_person() {

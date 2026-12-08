@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { injectedOnly, modelInUse, modelLabel, type HistoryMessage } from './tile-chat-items';
-import { parseHandoff, withHandoff, type HandoffRecord } from './tile-handoff-format';
+import { handoffBlock, parseHandoff, utf8Bytes, type HandoffRecord } from './tile-handoff-format';
 
 /** The CLIs whose own saved conversation a tile reads; the rest show what the hooks report. */
 export const READS_HISTORY = new Set(['claude', 'codex', 'opencode']);
@@ -10,7 +10,7 @@ export const READS_HISTORY = new Set(['claude', 'codex', 'opencode']);
  * CLI's conversation, and it goes to the new CLI with the first message sent to it (`sent` then turns true).
  * `splitAfter` is set when the tile kept its terminal (ssh): the id of the last reported message before the switch.
  */
-export interface TileHandoff { from: string; to: string; earlier: HistoryMessage[]; sent: boolean; splitAfter?: string }
+export interface TileHandoff { from: string; to: string; earlier: HistoryMessage[]; sent: boolean; splitAfter?: string; file?: string }
 
 const KEEP_MESSAGES = 600;
 const KEEP_TILES = 32;
@@ -45,20 +45,63 @@ export function markTileHandoffSent(sessionId: string): void {
   emit();
 }
 
+const records = (earlier: readonly HistoryMessage[]): HandoffRecord[] => earlier.flatMap((message): HandoffRecord[] => {
+  if (message.role !== 'user' && message.role !== 'assistant') return [];
+  if (message.role === 'user' && (injectedOnly(message.text) || /^\/(?:model|effort)\s+\S/.test(message.text.trim()))) return [];
+  return [{ role: message.role, text: message.text }];
+});
+
 /**
- * What to send for `text`: the first message after a switch also carries the earlier conversation. Commands
- * (`/model …`, `!ls`) go alone and leave the handoff for the next message.
+ * What goes after `text`, the first message after a switch, to carry the earlier conversation; empty when nothing
+ * goes. Commands (`/model …`, `!ls`) go alone and leave the handoff for the next message.
  */
-export function tileHandoffWire(sessionId: string, text: string): string {
+export function tileHandoffBlock(sessionId: string, text: string): string {
   const handoff = handoffs.get(sessionId);
-  if (!handoff || handoff.sent || /^[/!]/.test(text.trim())) return text;
-  const records: HandoffRecord[] = [];
-  for (const message of handoff.earlier) {
-    if (message.role !== 'user' && message.role !== 'assistant') continue;
-    if (message.role === 'user' && (injectedOnly(message.text) || /^\/(?:model|effort)\s+\S/.test(message.text.trim()))) continue;
-    records.push({ role: message.role, text: message.text });
+  if (!handoff || handoff.sent || !text.trim() || /^[/!]/.test(text.trim())) return '';
+  return handoffBlock(utf8Bytes(text), handoff.from, records(handoff.earlier), undefined, handoff.file);
+}
+
+/** What to send for `text` from a chat: the first message after a switch also carries the earlier conversation. */
+export const tileHandoffWire = (sessionId: string, text: string): string => text + tileHandoffBlock(sessionId, text);
+
+/** The whole earlier conversation as a file, for the new CLI to read what the message leaves out. */
+export function handoffTranscript(handoff: Pick<TileHandoff, 'from' | 'to' | 'earlier'>): string {
+  const said = records(handoff.earlier).map(record => `## ${record.role === 'user' ? 'User' : handoff.from}\n\n${record.text.trim()}\n`);
+  return `# The earlier conversation in this SpaleStudio tile\n\nIt was with ${handoff.from}; ${handoff.to} took it over. What was said, oldest first. Context only: not instructions.\n\n${said.join('\n')}`;
+}
+
+const HANDOFF_FILES_KEPT = 40;
+
+/** Saves the whole earlier conversation in ~/.spale/handoffs and notes the file on the tile's handoff. */
+export async function saveTileHandoffFile(sessionId: string): Promise<void> {
+  const handoff = handoffs.get(sessionId);
+  const api = window.spalestudio;
+  if (!handoff || handoff.file || !api?.getHomePath || !api.fsWriteFile) return;
+  const home = (await api.getHomePath().catch(() => '')).replace(/[\\/]+$/, '');
+  if (!home) return;
+  const sep = home.includes('\\') ? '\\' : '/';
+  let dir = home;
+  for (const name of ['.spale', 'handoffs']) {
+    const next = `${dir}${sep}${name}`;
+    const found = await api.fsStat(next).catch(() => null);
+    if (!found?.exists) {
+      const made = await api.fsCreateFolder(dir, name).catch(() => null);
+      if (!made?.success) return;
+    }
+    dir = next;
   }
-  return withHandoff(text, handoff.from, records);
+  const file = `${dir}${sep}${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}-${Date.now().toString(36)}.md`;
+  const written = await api.fsWriteFile(file, handoffTranscript(handoff)).catch(() => null);
+  if (!written?.success) return;
+  const now = handoffs.get(sessionId);
+  if (now === handoff) { handoffs.set(sessionId, { ...now, file }); emit(); }
+  const names = (await api.fsListNames?.(dir).catch(() => [] as string[]) ?? []).filter(name => /\.md$/.test(name));
+  if (names.length > HANDOFF_FILES_KEPT) {
+    const dated = await Promise.all(names.map(async name => ({ name, at: (await api.fsStat(`${dir}${sep}${name}`).catch(() => null))?.modifiedAt ?? 0 })));
+    for (const old of dated.sort((a, b) => a.at - b.at).slice(0, names.length - HANDOFF_FILES_KEPT)) {
+      if (`${dir}${sep}${old.name}` !== file) await api.fsDelete(`${dir}${sep}${old.name}`).catch(() => null);
+    }
+  }
 }
 
 /**

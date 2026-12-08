@@ -28,6 +28,11 @@ pub fn set_auto_start(on: bool) -> Result<Value, String> {
     let file = settings_file();
     if let Some(dir) = file.parent() { let _ = std::fs::create_dir_all(dir); }
     std::fs::write(&file, json!({ "autoStart": on }).to_string()).map_err(|e| format!("The setting could not be saved: {e}"))?;
+    #[cfg(windows)]
+    {
+        if on { ensure_open_task(); }
+        else { let _ = hidden("schtasks.exe").args(["/delete", "/tn", &format!("{TASK_FOLDER}{TASK_OPEN}"), "/f"]).output(); }
+    }
     Ok(status())
 }
 
@@ -75,6 +80,48 @@ fn register_app_path() {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\SpaleStudio.exe";
     let _ = hidden("reg.exe").args(["add", key, "/ve", "/d", &exe.to_string_lossy(), "/f"]).output();
     if let Some(dir) = exe.parent() { let _ = hidden("reg.exe").args(["add", key, "/v", "Path", "/d", &dir.to_string_lossy(), "/f"]).output(); }
+}
+
+/// The task that opens SpaleStudio on this desktop when another computer or spx asks over ssh. It runs as this
+/// user at the normal level, so Windows lets this user make it without asking; only the administrator task needs
+/// the prompt in Settings > SSH. It is made whenever it is missing and starting from other computers is on.
+const OPEN_TASK_SCRIPT: &str = r##"
+param([string]$Result)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try {
+  $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  $open = New-ScheduledTaskAction -Execute $cmd -Argument '/c start "" SpaleStudio.exe'
+  $user = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
+  $mine = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+  Register-ScheduledTask -TaskPath '\SpaleStudio\' -TaskName 'Open SpaleStudio' -Action $open -Principal $mine -Settings $settings -Force | Out-Null
+  'ok' | Set-Content -Encoding UTF8 -LiteralPath $Result
+} catch {
+  $_.Exception.Message | Set-Content -Encoding UTF8 -LiteralPath $Result
+}
+"##;
+
+#[cfg(windows)]
+fn open_task_exists() -> bool {
+    hidden("schtasks.exe").args(["/query", "/tn", &format!("{TASK_FOLDER}{TASK_OPEN}")]).output().is_ok_and(|output| output.status.success())
+}
+
+#[cfg(windows)]
+fn ensure_open_task() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) || !auto_start() || open_task_exists() { return; }
+    let dir = std::env::temp_dir().join(format!("spalestudio-open-task-{}", crate::core::new_uuid()));
+    if std::fs::create_dir_all(&dir).is_err() { return; }
+    let (script, result) = (dir.join("open-task.ps1"), dir.join("result.txt"));
+    if std::fs::write(&script, format!("\u{feff}{OPEN_TASK_SCRIPT}")).is_ok() {
+        let _ = hidden("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script).arg("-Result").arg(&result).output();
+        let said = std::fs::read_to_string(&result).unwrap_or_default();
+        let said = said.trim_start_matches('\u{feff}').trim();
+        if said != "ok" { crate::logline(&format!("[terminal-host] the Open SpaleStudio task was not made: {}", if said.is_empty() { "no answer" } else { said })); }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[cfg(windows)]
@@ -183,7 +230,7 @@ pub fn start() -> Result<Value, String> {
     let port = STARTED.get_or_init(|| {
         let (listener, token, port) = publish(false)?;
         #[cfg(windows)]
-        { register_app_path(); write_attach_launcher(); }
+        { register_app_path(); write_attach_launcher(); let _ = std::thread::Builder::new().name("open-task".into()).spawn(ensure_open_task); }
         std::thread::Builder::new().name("terminal-host".into()).spawn(move || {
             for stream in listener.incoming().flatten() {
                 let token = token.clone();

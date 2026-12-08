@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describeTool, EARLIER_ID, injectedOnly, modelInUse, modelLabel, tileChatItems, type HistoryMessage } from '../src/renderer/components/terminal/tile-chat-items';
-import { MESSAGE_BYTES, parseHandoff, withHandoff, withoutHandoff, type HandoffRecord } from '../src/renderer/components/terminal/tile-handoff-format';
-import { markTileHandoffSent, startTileHandoff, tileHandoff, tileHandoffWire, tileTranscript } from '../src/renderer/components/terminal/tile-handoff';
+import { handoffBlock, MESSAGE_BYTES, parseHandoff, withHandoff, withoutHandoff, type HandoffRecord } from '../src/renderer/components/terminal/tile-handoff-format';
+import { handoffTranscript, markTileHandoffSent, startTileHandoff, tileHandoff, tileHandoffBlock, tileHandoffWire, tileTranscript } from '../src/renderer/components/terminal/tile-handoff';
 import { observeTileConversationHook, observeTileTurnHook, settingPrompt, tileTurnRunning, TURN_QUIET_MS } from '../src/renderer/lib/tile-conversation';
 
 const say = (id: string, role: HistoryMessage['role'], text: string, extra: Partial<HistoryMessage> = {}): HistoryMessage => ({ id, role, text, ...extra });
@@ -225,6 +225,26 @@ const groups: string[] = [];
   assert.deepEqual(tileTranscript('ssh-tile', [say('r1', 'user', 'old'), say('r2', 'assistant', 'old answer'), say('r3', 'user', 'new')]).map(message => message.text), ['old', 'new'],
     'a tile that kept its terminal hands on only what came after the last switch');
   groups.push('A switch to another CLI carries the conversation in the first message, within one GUI message, and the tile shows it once, with a divider');
+
+  const file = 'C:\\Users\\me\\.spale\\handoffs\\t1-x.md';
+  const cutWire = withHandoff('go on', 'Claude', long, MESSAGE_BYTES, file);
+  assert.ok(cutWire.includes(`[The whole earlier conversation is in this file: ${file} . Read it only when you need more of it.]`), 'what the records leave out is in a file the message names, as T3 Code lets an agent read what a handoff omitted');
+  assert.ok(bytes(cutWire) <= MESSAGE_BYTES, 'and the pointer fits too');
+  const readBack = parseHandoff(cutWire)!;
+  assert.ok(readBack.message === 'go on' && readBack.earlier.length >= 2 && readBack.earlier.every(record => record.text.startsWith('message ')), 'a reader skips the pointer line');
+  assert.ok(!withHandoff('go on', 'Claude', earlier, MESSAGE_BYTES, file).includes(file), 'a conversation that went whole needs no pointer');
+  assert.equal(handoffBlock(bytes('typed in the terminal'), 'Claude', earlier), withHandoff('typed in the terminal', 'Claude', earlier).slice('typed in the terminal'.length),
+    'the block pasted after what was typed in a terminal is the same as the end of a chat message');
+  assert.equal(handoffBlock(5, 'Claude', []), '');
+  const pasted = 'typed in the terminal' + handoffBlock(21, 'Claude', earlier).replace(/^\n\n/, '');
+  assert.equal(parseHandoff(pasted)?.message, 'typed in the terminal', 'a CLI that drops the blank line a paste began with is still read');
+  startTileHandoff('tile-t', { from: 'Claude', to: 'Codex', earlier: [say('a', 'user', 'Keep the public API stable')] });
+  assert.equal(tileHandoffBlock('tile-t', '   '), '', 'an empty terminal input gets nothing');
+  assert.equal(tileHandoffBlock('tile-t', '/compact'), '', 'nor a command typed there');
+  assert.ok(tileHandoffBlock('tile-t', 'continue').startsWith('\n\n[You take over this conversation from Claude.'));
+  const transcript = handoffTranscript({ from: 'Claude', to: 'Codex', earlier: [say('a', 'user', 'Keep the public API stable'), say('b', 'tool', 'Tool: Bash'), say('c', 'assistant', 'Understood.')] });
+  assert.ok(transcript.includes('## User\n\nKeep the public API stable\n') && transcript.includes('## Claude\n\nUnderstood.') && !transcript.includes('Tool: Bash'), 'the file holds what was said, whole');
+  groups.push('A message typed into the terminal carries the same block; what does not fit is in a file the message names');
 }
 
 console.log(`PASS ${groups.length} tile chat groups:\n- ${groups.join('\n- ')}`);

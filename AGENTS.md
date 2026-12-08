@@ -48,7 +48,19 @@ names no level at all.
 A change made in the agent's own terminal is told without waiting for its next answer: by the CLI's reply to the
 command where its conversation keeps one (Claude Code), and elsewhere by what the CLI saves right after a command
 typed in that terminal (`src/renderer/lib/setting-keys.ts`). The saved default is read from where that agent
-keeps it: the folder of the account it runs on, or the computer it runs on.
+keeps it: the folder of the account it runs on, or the computer it runs on. A computer that is not saved in the
+app is visited the way the ssh typed in that terminal got there (`Terminals::ssh_cli_defaults`).
+
+These controls stand in two places: the tile chat (`terminal/tile-model.tsx`, which every tile, chat tab and
+Swarm tile shows) and SpaleChat (`chat/ChatPane.tsx`). The group room, the Swarm message bar and the Agent
+History screen have none; that screen opens `AgentSessionGui` to read saved sessions, never a running one.
+
+## A terminal nobody sees keeps its size
+
+A terminal standing behind its agent's chat among the chat tabs is not fitted to the tabs: its process keeps the
+size of its tile (`geometries` in `terminal/TerminalPanel.tsx`), and a view built again for a session starts at
+the size it was last fitted to (`fittedSizes`). Resizing a process makes its agent draw its whole screen again, so every
+needless resize is seen as tiles jumping. `scripts/check-chat-tabs-terminal-size-browser.cjs` holds this.
 
 ## Before calling a change done
 

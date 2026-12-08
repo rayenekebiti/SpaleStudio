@@ -119,13 +119,30 @@ function terminalPaneFontSize(base: number, width: number): number {
     : width < 460 ? Math.max(10, base - 1) : base;
 }
 
+/**
+ * The size each session's terminal was last fitted to its own box, which is the size its process has. A view
+ * built again for the session (a tile moved, or taken into the chat tabs and back) starts at it instead of a
+ * terminal's stock 80 by 24, so what it shows is laid out once.
+ */
+const fittedSizes = new Map<string, { cols: number; rows: number }>();
+/**
+ * Whose terminal this is, and whether it keeps the size it has: one standing behind its agent's chat among the
+ * chat tabs does. Nobody sees it there, and fitting it to the tabs would resize its process on the way in and
+ * again on the way back to its tile, so the agent would draw its whole screen twice for nothing and the tiles
+ * would jump as they return.
+ */
+const geometries = new WeakMap<Terminal, { session: string; held: () => boolean }>();
+
 function fitTerminalViewport(term: Terminal, addon: FitAddon | null, container: HTMLElement | null): void {
+  const geometry = geometries.get(term);
+  if (geometry?.held()) return;
   const rect = container?.getBoundingClientRect();
   if (!addon || !rect || rect.width <= 0 || rect.height <= 0) return;
   const proposed = addon.proposeDimensions();
   if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)
     || proposed.cols < 2 || proposed.rows < 1) return;
   const size = ptyGeometry(proposed.cols, proposed.rows);
+  if (geometry) fittedSizes.set(geometry.session, size);
   if (size.cols === term.cols && size.rows === term.rows) return;
   preserveTerminalViewport(term, () => {
     if (size.cols === proposed.cols && size.rows === proposed.rows) addon.fit();
@@ -265,6 +282,8 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const guiPorts = useRef<AgentGuiInputPorts | null>(null);
   const asking = useNotificationStore(s => guiMode && s.notifications.some(n => n.sessionId === session.id && !!n.prompt));
   const visible = panelVisible && !guiMode;
+  const parkedInTabs = useRef(false);
+  parkedInTabs.current = deck && guiMode;
   const presented = useRef(visible); presented.current = visible;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -473,7 +492,9 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     viewportReady.current = false;
 
     const effectiveFontSize = terminalPaneFontSize(settings.terminal.fontSize, containerRef.current.clientWidth);
+    const knownSize = liveSession.isActive ? fittedSizes.get(session.id) : undefined;
     const term = new Terminal({
+      ...(knownSize ? { cols: knownSize.cols, rows: knownSize.rows } : {}),
       fontFamily: settings.terminal.fontFamily,
       fontSize: effectiveFontSize,
       lineHeight: settings.terminal.lineHeight,
@@ -489,6 +510,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       allowProposedApi: true,
     });
 
+    geometries.set(term, { session: session.id, held: () => parkedInTabs.current && fittedSizes.has(session.id) });
     const fitAddon = new FitAddon();
     const searchAddon = new SearchAddon();
     const activateWebLink = createTerminalLinkHandler({

@@ -107,9 +107,20 @@ fn toml_string(text: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Codex: `model` and `model_reasoning_effort` at the top of `config.toml`.
+/// Codex: `model` and `model_reasoning_effort` at the top of `config.toml`. With a profile named there as the
+/// one in use (`profile = "work"`), that profile's own two come first: it is where Codex's own model picker
+/// saves while the profile is on, and what a new conversation then starts with.
 fn codex_config(text: &str) -> Defaults {
-    Defaults { model: toml_string(text, "model"), picked: None, effort: toml_string(text, "model_reasoning_effort"), efforts: Map::new() }
+    let (mut model, mut effort) = (toml_string(text, "model"), toml_string(text, "model_reasoning_effort"));
+    if let Some(name) = toml_string(text, "profile") {
+        if let Ok(doc) = text.parse::<toml_edit::DocumentMut>() {
+            let own = |key: &str| doc.get("profiles").and_then(|all| all.get(&name)).and_then(|profile| profile.get(key))
+                .and_then(|value| value.as_str()).and_then(word);
+            model = own("model").or(model);
+            effort = own("model_reasoning_effort").or(effort);
+        }
+    }
+    Defaults { model, picked: None, effort, efforts: Map::new() }
 }
 
 fn codex(codex_home: &Path) -> Defaults {
@@ -352,6 +363,23 @@ mod tests {
         s.write("config.toml", "# codex\nmodel = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\" # mine\n\n[profiles.fast]\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"low\"\n");
         let found = codex(&s.0);
         assert_eq!((found.model.as_deref(), found.effort.as_deref()), (Some("gpt-6-astra"), Some("medium")));
+    }
+
+    #[test]
+    fn codex_on_a_profile_reads_what_that_profile_has_saved() {
+        let top = "model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"medium\"\n";
+        let profiles = "\n[profiles.fast]\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"low\"\n\n[profiles.deep]\nmodel_reasoning_effort = \"xhigh\"\n";
+        let on = |name: &str| codex_config(&format!("profile = \"{name}\"\n{top}{profiles}"));
+        let both = |found: Defaults| (found.model, found.effort);
+        assert_eq!(both(on("fast")), (Some("gpt-5.5".into()), Some("low".into())));
+        // A profile that sets only one of the two leaves the other to the top of the file.
+        assert_eq!(both(on("deep")), (Some("gpt-6-astra".into()), Some("xhigh".into())));
+        // One that is named and not there, and a file that does not parse, fall back to the top.
+        assert_eq!(both(on("missing")), (Some("gpt-6-astra".into()), Some("medium".into())));
+        let broken = format!("profile = \"fast\"\n{top}[profiles.fast\nmodel = 3\n");
+        assert_eq!(both(codex_config(&broken)), (Some("gpt-6-astra".into()), Some("medium".into())));
+        // With no profile in use the profiles are not read at all.
+        assert_eq!(both(codex_config(&format!("{top}{profiles}"))), (Some("gpt-6-astra".into()), Some("medium".into())));
     }
 
     #[test]

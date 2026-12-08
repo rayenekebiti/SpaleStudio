@@ -3,7 +3,7 @@
 // terminal reaches them without waiting for its next answer.
 const fixtureHtml = String.raw `<!doctype html><html><head><meta charset="utf-8"><title>Tile model</title><style>html,body{margin:0;background:#0a0a0a}#root{display:grid;gap:8px;padding:8px}</style></head><body><main id="root"></main><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';
-const f=window.__fixture={calls:[],unexpected:[],hooks:new Set(),sends:[],bindings:{},roots:{},conversations:{},defaults:{},there:{}};
+const f=window.__fixture={calls:[],unexpected:[],hooks:new Set(),sends:[],bindings:{},roots:{},conversations:{},defaults:{},there:{},typed:{}};
 const levels=ids=>ids.map(id=>({id,label:id}));
 const caps={
  claude:{cli:'claude',installed:true,chat:{models:[
@@ -32,6 +32,9 @@ const base={
   return{...(f.defaults[cli+'|'+(scope??'')]??f.defaults[cli+'|']??none(cli)),cli,cwd};},
  sshCliDefaults:async(reach,cli)=>{f.calls.push({op:'there',cli,computer:reach?.id,host:reach?.host});
   const saved=f.there[reach?.id+'|'+cli];if(saved==='down')throw Error('That computer did not answer.');return{...(saved??none(cli)),cli,cwd:''};},
+ // A computer that is not saved is visited through the ssh of the terminal that is on it.
+ terminalSshCliDefaults:async(session,cli)=>{f.calls.push({op:'typed',cli,session});
+  const saved=f.typed[session+'|'+cli];if(!saved)throw Error('This terminal is not inside an ssh.');return{...saved,cli,cwd:''};},
 };
 window.spalestudio=new Proxy(base,{get(target,key){if(key in target)return target[key];if(typeof key!=='string'||key==='then'||key==='toJSON')return undefined;
  return(...args)=>{f.unexpected.push(key);return key.startsWith('on')?()=>{}:Promise.resolve(null);};}});
@@ -41,6 +44,8 @@ const {useSettingsStore}=await import('/stores/settings-store.ts');
 useSettingsStore.setState({settings:{...useSettingsStore.getState().settings,sshComputers:[{id:'box',name:'Box',host:'box.example',user:'me'}],sshKeyFile:''}});
 const {useSshLaunchStore}=await import('/lib/ssh-launch.ts');
 f.remote=(session,cli)=>{useSshLaunchStore.setState(s=>({cliBySession:{...s.cliBySession,[session]:cli}}));return true;};
+const {useTerminalRemoteStore}=await import('/stores/terminal-remote-store.ts');
+f.sshTyped=(session,remote)=>{useTerminalRemoteStore.setState(s=>({byId:{...s.byId,[session]:{remote:{kind:'ssh',processId:'ssh-'+session,...remote},seen:{}}}}));return true;};
 const {emitTerminalInput}=await import('/lib/swarm/terminal-feed.ts');
 f.keys=(session,data)=>{emitTerminalInput(session,data);return true;};
 const tracker=await import('/lib/tile-conversation.ts');tracker.watchTileConversations();
@@ -170,6 +175,18 @@ async function main() {
   await settle(chips('r1', 'GPT-6.2 Astra', 'Low'), 6000);
   await check('A / command typed to it is: what its CLI saved there afterwards shows', chips('r1', 'GPT-6.2 Astra', 'Low'));
 
+  // The ssh was typed by hand in a plain terminal, to a computer that is not saved here.
+  await client.evaluate(`(__fixture.typed['u1|codex']={model:'gpt-6.1-sol',effort:'medium',efforts:{}},__fixture.sshTyped('u1',{host:'lab-pc',user:'dev',port:2200}),__fixture.remote('u1','codex'))`);
+  await bind('arch-u1', 'u1', 'codex');
+  await mount('u1', 'codex', 'arch-u1');
+  await settle(chips('u1', 'GPT-6.1 Sol', 'Medium'));
+  await check('A tile whose ssh was typed by hand, to a computer that is not saved, names what its CLI has saved there, read through that terminal\'s own ssh',
+    `${chips('u1', 'GPT-6.1 Sol', 'Medium')}&&__fixture.asked('typed',{cli:'codex',session:'u1'})>0&&__fixture.asked('defaults',{cli:'codex'})===0`);
+  await client.evaluate(`(__fixture.typed['u1|codex']={model:'gpt-6.2-astra',effort:'high',efforts:{}},true)`);
+  await keys('u1', '/model\r');
+  await settle(chips('u1', 'GPT-6.2 Astra', 'High'), 6000);
+  await check('A / command typed there shows what its CLI saved afterwards, as on a saved computer', chips('u1', 'GPT-6.2 Astra', 'High'));
+
   // Claude Code: a /effort or /model typed in its terminal is in its conversation at once, as its reply.
   await saved('claude|arch-c1', { model: 'claude-opus-5-5', effort: 'medium', efforts: {} });
   await bind('arch-c1', 'c1', 'claude', 'conv-c1');
@@ -228,6 +245,14 @@ async function main() {
   await saved('opencode|', { model: 'kimi/k3', picked: 'openai/gpt-6.2', effort: null, efforts: { 'kimi/k3': 'max', 'openai/gpt-6.2': 'high' } });
   await settle(chips('o1', 'GPT-6.2', 'High'), 6000);
   await check('After a pick in OpenCode\'s own list, typed in its terminal, the tile names the model and variant picked', chips('o1', 'GPT-6.2', 'High'));
+  // A second OpenCode tile: F2 steps through its recent models, with no / command before it.
+  await bind('arch-o2', 'o2', 'opencode');
+  await mount('o2', 'opencode', 'arch-o2');
+  await settle(chips('o2', 'Kimi K3', 'Max'));
+  await keys('o2', '\u001bOQ');
+  await saved('opencode|', { model: 'kimi/k3', picked: 'openai/gpt-6.2', effort: null, efforts: { 'kimi/k3': 'max', 'openai/gpt-6.2': 'low' } });
+  await settle(chips('o2', 'GPT-6.2', 'Low'), 6000);
+  await check('A function key of OpenCode\'s own counts as keys that change its model: what it saved next shows on that tile', chips('o2', 'GPT-6.2', 'Low'));
 
   await check('No chat face started, resumed or wrote anything', `!__fixture.unexpected.some(name=>/create|start|resume|spawn|launch|restore|continu|recover|write|send/i.test(name))&&__fixture.sends.length===0`);
   results.unexpected = await client.evaluate('__fixture.unexpected');

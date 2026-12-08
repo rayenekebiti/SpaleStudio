@@ -410,6 +410,25 @@ command_not_found_handle() {\n\
 }\n";
 
 #[cfg(windows)]
+/// What the app's own ssh needs to visit the computer a terminal's ssh is on, the way that ssh got there. The
+/// key that ssh named is used when it can be found as a file; otherwise the app's own, as for a saved computer.
+fn ssh_reach(remote: &crate::terminal_runtime::Remote, key_file: &str) -> Result<serde_json::Value, String> {
+    let host = remote.host.clone().ok_or("This ssh's computer could not be read.")?;
+    let home = || std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from);
+    let file = |named: &Option<String>| named.as_deref().and_then(|text| {
+        let path = match text.strip_prefix("~/").or_else(|| text.strip_prefix("~\\")) {
+            Some(rest) => home()?.join(rest),
+            None => std::path::PathBuf::from(text),
+        };
+        (path.is_absolute() && path.is_file()).then(|| path.to_string_lossy().into_owned())
+    });
+    Ok(serde_json::json!({
+        "id": "", "host": host, "user": remote.user.clone().unwrap_or_default(), "port": remote.port.unwrap_or(0),
+        "keyFile": file(&remote.identity).unwrap_or_else(|| key_file.to_string()),
+        "jump": remote.jump.clone().unwrap_or_default(), "configFile": file(&remote.config).unwrap_or_default(),
+    }))
+}
+
 fn bash_env_file() -> Option<String> {
     static FILE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     FILE.get_or_init(|| {
@@ -908,6 +927,18 @@ impl Terminals {
         let host = remote.host.clone().ok_or("This ssh's computer could not be read.")?;
         let secret = if slug.is_empty() { None } else { crate::secrets::ssh_password_for(slug, Some(&host), remote.user.as_deref()) };
         crate::sshupload::upload(&host, remote.user.as_deref(), remote.port, key_file, secret, &paths)
+    }
+
+    /// The model and effort a CLI has saved on the computer this terminal's own ssh is connected to. It is for
+    /// a computer that is not saved here: the visit is made the way that ssh got there (its address, user, port,
+    /// key, jump host and config file), and only where ssh gets in without asking anything.
+    pub fn ssh_cli_defaults(&self, id: &str, cli: &str, key_file: &str) -> Result<serde_json::Value, String> {
+        self.runtime_states_with(true);
+        let remote = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
+            .ok_or("This terminal no longer exists.")?
+            .runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten()
+            .ok_or("This terminal is not inside an ssh.")?;
+        crate::sshremote::cli_defaults(&ssh_reach(&remote, key_file)?, cli)
     }
 
     pub fn disconnect_ssh(&self, id: &str) -> Result<serde_json::Value, String> {
@@ -4013,6 +4044,38 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         terminals.close(&id);
         wait_until(|| pids.iter().all(|pid| !running(*pid)));
         assert!(terminals.list().as_array().unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ssh_reach_tests {
+    use super::*;
+    use crate::terminal_runtime::Remote;
+
+    #[test]
+    fn a_visit_to_an_unsaved_computer_goes_the_way_its_terminals_ssh_went() {
+        let dir = std::env::temp_dir().join(format!("spale-ssh-reach-{}", crate::core::new_uuid()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (key, config) = (dir.join("work key"), dir.join("config"));
+        std::fs::write(&key, "key").unwrap();
+        std::fs::write(&config, "Host box\n").unwrap();
+        let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+        let remote = Remote { kind: "ssh", host: Some("box".into()), user: Some("me".into()), port: Some(2200),
+            identity: Some(text(&key)), jump: Some("hop@jump:22".into()), config: Some(text(&config)), ..Default::default() };
+        assert_eq!(ssh_reach(&remote, "C:/app/key").unwrap(), serde_json::json!({
+            "id": "", "host": "box", "user": "me", "port": 2200, "keyFile": text(&key), "jump": "hop@jump:22", "configFile": text(&config) }));
+        // A key that cannot be found as a file here (a bare name is relative to a folder we do not know) leaves
+        // the app's own; no user and no port leave those to ssh's own config.
+        let bare = Remote { kind: "ssh", host: Some("box".into()), identity: Some("work".into()), config: Some(text(&dir.join("gone"))), ..Default::default() };
+        assert_eq!(ssh_reach(&bare, "C:/app/key").unwrap(), serde_json::json!({
+            "id": "", "host": "box", "user": "", "port": 0, "keyFile": "C:/app/key", "jump": "", "configFile": "" }));
+        assert!(ssh_reach(&Remote { kind: "ssh", ..Default::default() }, "").is_err());
+        // What the app's own ssh is given holds nothing it could read as an option.
+        let odd = serde_json::json!({ "id": "", "host": "-oProxyCommand=x", "user": "", "port": 0, "keyFile": "" });
+        assert!(crate::sshremote::Destination::from(&odd).is_err());
+        let odd = serde_json::json!({ "id": "", "host": "box", "user": "", "port": 0, "keyFile": "", "jump": "-oProxyCommand=x" });
+        assert!(crate::sshremote::Destination::from(&odd).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 

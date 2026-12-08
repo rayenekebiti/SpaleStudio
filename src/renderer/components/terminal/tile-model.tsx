@@ -66,7 +66,7 @@ export interface TileModel {
   openPicker: (kind: 'model' | 'effort') => void;
 }
 
-export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = true, scope, computer, inUse, idle, send, onError, showTerminal }: {
+export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = true, scope, computer, address, inUse, idle, send, onError, showTerminal }: {
   cli: string;
   archive: string | null | undefined;
   /** The terminal the agent runs in: keys that go to it can change its model or effort. */
@@ -78,6 +78,8 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   scope?: string;
   /** The saved computer the agent runs on, when not this one: its saved defaults are read there. */
   computer?: string;
+  /** The computer its terminal's own ssh is on when that one is not saved (`sshAddress`): read through that ssh's way in. */
+  address?: string;
   inUse: ModelInUse | null;
   idle: boolean;
   send: (text: string) => Promise<void>;
@@ -89,9 +91,11 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   const supported = !!commands || !!pickers;
   const caps = useCliCaps(supported ? cli : '');
   const there = local ? '' : computer ?? '';
-  const readable = supported && (local || !!there);
-  const defaults = useCliDefaults(readable ? cli : '', cwd, !!pickers, { scope, computer: there });
-  const savedChanged = readable ? cliDefaultsChanged(cli, cwd, { scope, computer: there }) : 0;
+  const away = local || there || !sessionId ? '' : address ?? '';
+  const readable = supported && (local || !!there || !!away);
+  const place = useMemo(() => ({ scope, computer: there, address: away, terminal: away ? sessionId : '' }), [scope, there, away, sessionId]);
+  const defaults = useCliDefaults(readable ? cli : '', cwd, !!pickers, place);
+  const savedChanged = readable ? cliDefaultsChanged(cli, cwd, place) : 0;
   const key = archive ? `${cli}\u0000${archive}` : '';
   const [state, setState] = useState<State>(() => (key && states.get(key)) || EMPTY);
   useEffect(() => { setState((key && states.get(key)) || EMPTY); }, [key]);
@@ -119,14 +123,14 @@ export function useTileModel({ cli, archive, sessionId = '', cwd = '', local = t
   useEffect(() => {
     if (!sessionId || !readable) return undefined;
     let timers: number[] = [];
-    const place = { scope, computer: there };
+    const elsewhere = !!place.computer || !!place.address;
     const off = onTerminalInput((id, data) => {
-      if (id !== sessionId || !data || !settingKeys(sessionId, data)) return;
+      if (id !== sessionId || !data || !settingKeys(sessionId, data, Date.now(), cli)) return;
       for (const timer of timers) window.clearTimeout(timer);
-      timers = (there ? READ_AFTER_KEYS_THERE_MS : READ_AFTER_KEYS_MS).map(wait => window.setTimeout(() => askCliDefaults(cli, cwd, place, true), wait));
+      timers = (elsewhere ? READ_AFTER_KEYS_THERE_MS : READ_AFTER_KEYS_MS).map(wait => window.setTimeout(() => askCliDefaults(cli, cwd, place, true), wait));
     });
     return () => { off(); for (const timer of timers) window.clearTimeout(timer); };
-  }, [sessionId, readable, cli, cwd, scope, there]);
+  }, [sessionId, readable, cli, cwd, place]);
   // Claude Code on this computer writes its reply to such a command into the conversation, which says it for
   // that agent alone. Elsewhere a change of what the CLI has saved, right after keys went to this terminal, is
   // the change made in it: newer than its last answer.

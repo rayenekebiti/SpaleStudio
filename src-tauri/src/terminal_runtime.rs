@@ -13,6 +13,14 @@ pub struct Remote {
     pub user: Option<String>,
     pub port: Option<u16>,
     pub address: Option<String>,
+    /// How that ssh got there beyond the address: its `-i`, `-J` and `-F`. Kept on this side only, for the
+    /// app's own visit to a computer that is not saved here.
+    #[serde(skip)]
+    pub identity: Option<String>,
+    #[serde(skip)]
+    pub jump: Option<String>,
+    #[serde(skip)]
+    pub config: Option<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Process {
@@ -197,10 +205,15 @@ fn ssh_remote(line: &str) -> Option<Remote> {
             match flag {
                 'l' => { remote.user.get_or_insert(value); }
                 'p' => { if remote.port.is_none() { remote.port=value.parse().ok(); } }
+                'i' => { remote.identity.get_or_insert(value); }
+                'J' => { remote.jump.get_or_insert(value); }
+                'F' => { remote.config.get_or_insert(value); }
                 'o' => if let Some((key,value))=value.split_once(['=',' ']) {
                     let value=value.trim().to_string();
                     if key.eq_ignore_ascii_case("user") { remote.user.get_or_insert(value); }
                     else if key.eq_ignore_ascii_case("port") && remote.port.is_none() { remote.port=value.parse().ok(); }
+                    else if key.eq_ignore_ascii_case("identityfile") { remote.identity.get_or_insert(value); }
+                    else if key.eq_ignore_ascii_case("proxyjump") { remote.jump.get_or_insert(value); }
                 },
                 _ => {}
             }
@@ -210,6 +223,10 @@ fn ssh_remote(line: &str) -> Option<Remote> {
     remote.host.as_ref()?;
     let plain=|text:&str| text.len()<=64 && !text.chars().any(|c|c.is_control()||c.is_whitespace());
     remote.user=remote.user.filter(|user|!user.is_empty() && plain(user));
+    let file=|text:&String| !text.is_empty() && text.len()<=1024 && !text.starts_with('-') && !text.chars().any(|c|c.is_control()||c=='"');
+    remote.identity=remote.identity.filter(file);
+    remote.config=remote.config.filter(file);
+    remote.jump=remote.jump.filter(|jump|!jump.is_empty() && jump.len()<=255 && !jump.starts_with('-') && !jump.chars().any(|c|c.is_control()||c.is_whitespace()||c=='"'));
     Some(remote)
 }
 fn ssh_destination(remote: &mut Remote, word: &str) -> Option<()> {
@@ -409,6 +426,17 @@ mod tests {
         process
     }
     fn remote_host(state:&State)->Option<Option<String>> { state.remote.as_ref().map(|remote|remote.as_ref().and_then(|remote|remote.host.clone())) }
+    #[test] fn ssh_line_keeps_how_it_got_there_on_this_side_only() {
+        let r=ssh_remote(r#"ssh -i "C:\Users\me\my key" -J hop@jump.example:2200 -F C:\Users\me\.ssh\other box"#).unwrap();
+        assert_eq!((r.identity.as_deref(),r.jump.as_deref(),r.config.as_deref()),(Some(r"C:\Users\me\my key"),Some("hop@jump.example:2200"),Some(r"C:\Users\me\.ssh\other")));
+        let r=ssh_remote("ssh -o IdentityFile=~/.ssh/work -oProxyJump=jump box").unwrap();
+        assert_eq!((r.identity.as_deref(),r.jump.as_deref()),(Some("~/.ssh/work"),Some("jump")));
+        // The first one given is the one ssh used, and nothing that could be read as an option is kept.
+        let r=ssh_remote("ssh -i first -i second -J -oProxyCommand=x box").unwrap();
+        assert_eq!((r.identity.as_deref(),r.jump.as_deref(),r.host.as_deref()),(Some("first"),None,Some("box")));
+        let sent=serde_json::to_value(ssh_remote("ssh -i key -J jump -F config me@box").unwrap()).unwrap();
+        assert_eq!(sent,serde_json::json!({"kind":"ssh","processId":"","host":"box","user":"me","port":null,"address":null}));
+    }
     #[test] fn ssh_line_keeps_only_destination_user_and_port() {
         let r=ssh_remote("ssh alex@100.64.10.30").unwrap();
         assert_eq!((r.user.as_deref(),r.host.as_deref(),r.port),(Some("alex"),Some("100.64.10.30"),None));

@@ -2278,6 +2278,7 @@ fn bridge_sync(
         "sshFilesList" => sshremote::list(A(0), S(1))?,
         "sshAgentClis" => sshremote::agent_clis(A(0), A(1))?,
         "sshCliDefaults" => sshremote::cli_defaults(A(0), S(1))?,
+        "terminalSshCliDefaults" => terms.ssh_cli_defaults(S(0), S(1), S(2))?,
         "sshFilesFetch" => sshremote::fetch(A(0), S(1), S(2))?,
         "sshFilesSendBack" => sshremote::send_back(A(0), S(1), S(2))?,
         "sshFilesUpload" => sshremote::upload(A(0), A(1), S(2))?,

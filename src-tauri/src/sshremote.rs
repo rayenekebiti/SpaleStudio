@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 pub struct Destination {
     pub slug: String, pub host: String, pub user: String, pub port: Option<u16>, pub key_file: String,
+    /// For a computer that is not saved here, reached the way a terminal's own ssh reached it.
+    jump: String, config_file: String,
     direct: Option<PathBuf>,
 }
 
@@ -22,10 +24,13 @@ impl Destination {
         let text = |key: &str| value[key].as_str().unwrap_or("").trim().to_string();
         let host = text("host");
         let plain = |s: &str, most: usize| s.len() <= most && !s.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"');
-        if host.is_empty() || !plain(&host, 255) || !plain(&text("user"), 64) { return Err("That computer's address cannot be used.".into()); }
+        // Nothing here may be read by ssh as an option of its own.
+        let jump = text("jump");
+        if host.is_empty() || host.starts_with('-') || !plain(&host, 255) || !plain(&text("user"), 64) || text("user").starts_with('-')
+            || !plain(&jump, 255) || jump.starts_with('-') { return Err("That computer's address cannot be used.".into()); }
         let asked = (cfg!(test) && value["direct"] == true) || (cfg!(debug_assertions) && std::env::var_os("SPALE_SFTP_DIRECT").is_some());
         let direct = if asked { local_sftp_server() } else { None };
-        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), direct })
+        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), jump, config_file: text("configFile"), direct })
     }
     fn target(&self) -> String { if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) } }
     fn secret(&self) -> Option<String> {
@@ -37,6 +42,8 @@ impl Destination {
         command.arg("-oStrictHostKeyChecking=yes").arg("-oNumberOfPasswordPrompts=1").arg("-oConnectTimeout=15");
         if let Some(port) = self.port { command.arg(port_flag).arg(port.to_string()); }
         if !self.key_file.is_empty() && Path::new(&self.key_file).is_file() { command.arg("-i").arg(&self.key_file); }
+        if !self.config_file.is_empty() && Path::new(&self.config_file).is_file() { command.arg("-F").arg(&self.config_file); }
+        if !self.jump.is_empty() { command.arg("-J").arg(&self.jump); }
         match self.secret() {
             Some(secret) => {
                 let me = std::env::current_exe().map_err(|_| "SpaleStudio could not find itself to answer ssh.".to_string())?;

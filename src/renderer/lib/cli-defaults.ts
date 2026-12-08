@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { CliDefaults } from '../../shared/types';
 import { sshReach } from '../stores/ssh-computers-store';
+import { useSettingsStore } from '../stores/settings-store';
 
 // What a model or effort control shows before the agent itself has said what it answered with: the model and
 // the effort saved in the CLI's own settings. The order every chat face follows, as T3 Code's pickers do
@@ -9,10 +10,16 @@ import { sshReach } from '../stores/ssh-computers-store';
 
 /**
  * Where an agent keeps its settings, when that is not simply this computer's own: the account scope it was
- * started in (an agent on an account of its own has a settings folder of its own), or the saved computer it
- * runs on.
+ * started in (an agent on an account of its own has a settings folder of its own), the saved computer it runs
+ * on, or a computer that is not saved here, reached the way the ssh typed in a terminal reached it. For that
+ * last one `address` names the computer (two tiles on it share what was read) and `terminal` is a session whose
+ * own ssh is connected to it.
  */
-export interface CliPlace { scope?: string; computer?: string }
+export interface CliPlace { scope?: string; computer?: string; address?: string; terminal?: string }
+
+/** The name a computer that is not saved is known by: what its ssh was given, as `user@host:port`. */
+export const sshAddress = (remote: { host?: string | null; user?: string | null; port?: number | null } | undefined): string =>
+  (remote?.host ? `${remote.user ?? ''}@${remote.host}:${remote.port ?? 0}` : '');
 
 const FRESH_MS = 4_000;
 /** Another computer is asked over ssh, which is a visit each time. */
@@ -32,8 +39,10 @@ const listeners = new Set<() => void>();
 let version = 0;
 
 const scopeOf = (cli: string, place?: CliPlace): string => (ACCOUNTS.has(cli) ? place?.scope?.trim() ?? '' : '');
-const keyOf = (cli: string, cwd: string, place?: CliPlace): string => (place?.computer
-  ? `${cli}\u0000@${place.computer}`
+/** The other computer a place is on: a saved one by its id, one that is not saved by its address. */
+const thereOf = (place?: CliPlace): string => (place?.computer ? place.computer : place?.address ? `ssh:${place.address}` : '');
+const keyOf = (cli: string, cwd: string, place?: CliPlace): string => (thereOf(place)
+  ? `${cli}\u0000@${thereOf(place)}`
   : `${cli}\u0000${cwd.trim().toLowerCase()}\u0000${scopeOf(cli, place)}`);
 const subscribe = (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const readVersion = (): number => version;
@@ -65,13 +74,18 @@ export function askCliDefaults(cli: string, cwd: string, place?: CliPlace, now =
   const key = keyOf(cli, cwd, place);
   if (asking.has(key)) return;
   const have = known.get(key);
-  if (!now && have && Date.now() - have.at < (place?.computer ? REMOTE_FRESH_MS : FRESH_MS)) return;
+  const there = thereOf(place);
+  if (!now && have && Date.now() - have.at < (there ? REMOTE_FRESH_MS : FRESH_MS)) return;
   // A computer that did not answer is not asked again at every glance.
   if (!now && Date.now() - (failed.get(key) ?? -Infinity) < REMOTE_RETRY_MS) return;
   let answer: Promise<CliDefaults> | undefined;
   if (place?.computer) {
     const reach = sshReach(place.computer);
     answer = reach ? window.spalestudio?.sshCliDefaults?.(reach, cli) : undefined;
+  } else if (there) {
+    answer = place?.terminal
+      ? window.spalestudio?.terminalSshCliDefaults?.(place.terminal, cli, useSettingsStore.getState().settings.sshKeyFile ?? '')
+      : undefined;
   } else {
     answer = window.spalestudio?.cliDefaults?.(cli, cwd, scopeOf(cli, place));
   }
@@ -79,7 +93,7 @@ export function askCliDefaults(cli: string, cwd: string, place?: CliPlace, now =
   asking.add(key);
   answer.then(
     value => { failed.delete(key); take(key, cli, cwd, value); },
-    () => { if (place?.computer) failed.set(key, Date.now()); },
+    () => { if (there) failed.set(key, Date.now()); },
   ).finally(() => { asking.delete(key); });
 }
 
@@ -96,17 +110,19 @@ export const cliDefaultsChanged = (cli: string, cwd: string, place?: CliPlace): 
 export function useCliDefaults(cli: string, cwd: string, watch = false, place?: CliPlace): CliDefaults | null {
   const scope = place?.scope ?? '';
   const computer = place?.computer ?? '';
+  const address = place?.address ?? '';
+  const terminal = place?.terminal ?? '';
   useEffect(() => {
     if (!cli) return undefined;
-    const where: CliPlace = { scope, computer };
+    const where: CliPlace = { scope, computer, address, terminal };
     askCliDefaults(cli, cwd, where);
     const again = () => { if (document.visibilityState !== 'hidden') askCliDefaults(cli, cwd, where); };
     window.addEventListener('focus', again);
-    const timer = watch && !computer ? window.setInterval(again, WATCH_MS) : 0;
+    const timer = watch && !computer && !address ? window.setInterval(again, WATCH_MS) : 0;
     return () => { window.removeEventListener('focus', again); if (timer) window.clearInterval(timer); };
-  }, [cli, cwd, watch, scope, computer]);
+  }, [cli, cwd, watch, scope, computer, address, terminal]);
   useSyncExternalStore(subscribe, readVersion, readVersion);
-  return cli ? cliDefaults(cli, cwd, { scope, computer }) : null;
+  return cli ? cliDefaults(cli, cwd, { scope, computer, address }) : null;
 }
 
 const bare = (id: string): string => id.trim().toLowerCase().replace(/\[1m\]$/, '');

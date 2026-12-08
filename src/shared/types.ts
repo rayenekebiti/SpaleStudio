@@ -1490,6 +1490,8 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   sshForwardList?: () => Promise<Array<{ localPort: number; remotePort: number; computer: string }>>;
   sshAgentClis?: (computer: SshReach, bins: string[]) => Promise<string[]>;
   sshCliDefaults?: (computer: SshReach, cliId: string) => Promise<CliDefaults>;
+  /** The same, for the computer a terminal's own ssh is on when that computer is not saved here. */
+  terminalSshCliDefaults?: (sessionId: string, cliId: string, keyFile: string) => Promise<CliDefaults>;
   sshFilesList?: (computer: SshReach, path: string) => Promise<{ path: string; entries: Array<{ name: string; dir: boolean; size: number; modified: string }> }>;
   sshFilesFetch?: (computer: SshReach, name: string, remotePath: string) => Promise<{ localPath: string }>;
   sshFilesSendBack?: (computer: SshReach, localPath: string, remotePath: string) => Promise<boolean>;

@@ -10,17 +10,28 @@ const typedAt = new Map<string, number>();
 /** What stands on a terminal's line so far, as far as telling a command from a message needs. */
 const typedLine = new Map<string, string>();
 const PLAIN_CONTROL = '\r\n\t\b\u001b\u007f';
+/**
+ * A key a CLI binds a setting to, as a terminal sends it after Escape: a function key with or without Shift,
+ * Ctrl or Alt (OpenCode steps through its recent models with F2), Shift+Tab, or Alt with a letter or a digit
+ * (Claude Code opens its model list with Alt+P). What a terminal sends by itself is none of these: arrows, Home
+ * and End, the mouse, focus, a paste, and its answers to the CLI's questions. F3 with a modifier is left out
+ * because a terminal's answer about where its cursor stands is spelled the same.
+ */
+const CHORD_AFTER_ESCAPE = /^\u001b(?:O[PQRS]|\[1;\d{1,2}[PQS]|\[(?:1[1-57-9]|2[0134])(?:;\d{1,2})?~|\[Z|[A-Za-z0-9])$/;
 
 /**
  * Whether keys going to an agent's terminal may be changing its model or effort: a line that is a `/` command,
  * a key chord of the CLI's own, or anything typed while the list such a command opened is still being answered.
- * A message written to the agent is none of those.
+ * A message written to the agent is none of those. `cli` adds the keys that one CLI alone gives such a meaning:
+ * in OpenCode a Tab steps to its next agent, which has a model of its own.
  */
-export function settingKeys(sessionId: string, data: string, now = Date.now()): boolean {
+export function settingKeys(sessionId: string, data: string, now = Date.now(), cli = ''): boolean {
   const answering = now - (typedAt.get(sessionId) ?? -Infinity) < SETTING_KEYS_WINDOW_MS;
   let line = typedLine.get(sessionId) ?? '';
   let command = false;
   if (data.length === 1 && data.charCodeAt(0) < 0x20 && !PLAIN_CONTROL.includes(data)) {
+    command = true;
+  } else if (CHORD_AFTER_ESCAPE.test(data) || (cli === 'opencode' && data === '\t')) {
     command = true;
   } else if (!data.startsWith('\u001b')) {
     for (const key of data) {

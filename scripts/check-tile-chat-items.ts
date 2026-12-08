@@ -202,6 +202,15 @@ const groups: string[] = [];
   assert.equal(settingKeys('k4', 'see /model\r', t), false, 'a / inside a sentence is not a command');
   assert.equal(settingKeys('k5', '\u0014', t), true, 'a chord of the CLI itself may switch its variant');
   assert.equal(settingKeys('k6', '\t', t), false);
+  // A setting bound to a key that a terminal sends after Escape: a function key, Shift+Tab, Alt with a letter.
+  const chords = ['\u001bOQ', '\u001b[1;2Q', '\u001b[12~', '\u001b[24;5~', '\u001b[Z', '\u001bp', '\u001bM'];
+  chords.forEach((chord, at) => assert.equal(settingKeys(`chord${at}`, chord, t), true, `${JSON.stringify(chord)} is a chord`));
+  // What a terminal sends by itself is not one: arrows, Home, Delete, the mouse, focus, a paste, and its answers.
+  const own = ['\u001b[A', '\u001b[1;5C', '\u001b[H', '\u001b[3~', '\u001b[5~', '\u001b[<0;12;4M', '\u001b[I', '\u001b[O',
+    '\u001b[200~pasted\u001b[201~', '\u001b[24;80R', '\u001b[1;2R', '\u001b[?1;2c', '\u001b]10;rgb:ffff/ffff/ffff\u001b\\', '\u001b'];
+  own.forEach((keys, at) => assert.equal(settingKeys(`own${at}`, keys, t), false, `${JSON.stringify(keys)} is not a chord`));
+  assert.equal(settingKeys('tab-opencode', '\t', t, 'opencode'), true, 'in OpenCode a Tab steps to the next agent');
+  assert.equal(settingKeys('tab-codex', '\t', t, 'codex'), false);
   assert.equal(followsSettingKeys('never', t), false);
   groups.push('A model or effort typed in the agent\'s own terminal is told without waiting for its next answer, and only that agent\'s keys count');
 }

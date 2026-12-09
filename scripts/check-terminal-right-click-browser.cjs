@@ -57,6 +57,24 @@ module.exports = async function runRightClick({client,check,until,delay,results,
   await pasteFromMenu();
   await until('__fixture.pasted("stale copy")','menu paste fallback');
   await check('without a fresh read the menu pastes what the readers hold','__fixture.pasted("stale copy")');
+
+  // A dictation app puts its words on the clipboard and sends Ctrl and V together, before the copy the readers hold
+  // is refreshed: that copy still names an old picture, and its path was pasted instead of the words.
+  const ctrlV=async()=>{
+    await client.evaluate('__fixture.term().focus()');
+    for(const type of ['keyDown','keyUp'])await client.call('Input.dispatchKeyEvent',{type,key:'v',code:'KeyV',modifiers:2,windowsVirtualKeyCode:86,nativeVirtualKeyCode:86});
+    await client.evaluate('__fixture.frames()');
+  };
+  await client.evaluate(`(()=>{const f=__fixture;f.writes=[];f.clipboard='';f.clipboardImage='C:/shots/old-picture.png';f.clipboardFiles=[];
+    window.spalestudio.clipboardSnapshot=async()=>({text:'words just dictated',hasImage:false,imagePath:'',files:[]});})()`);
+  await ctrlV();
+  await until('__fixture.pasted("words just dictated")','Ctrl+V paste');
+  await check('Ctrl+V pastes the clipboard as it is now, not the old picture the readers hold','__fixture.pasted("words just dictated")&&!__fixture.writes.some(w=>w.data.includes("old-picture.png"))');
+
+  await client.evaluate(`(()=>{const f=__fixture;f.writes=[];f.clipboardImage='';f.clipboard='stale copy';window.spalestudio.clipboardSnapshot=async()=>{throw Error('fixture clipboard unavailable');};})()`);
+  await ctrlV();
+  await until('__fixture.pasted("stale copy")','Ctrl+V paste fallback');
+  await check('without a fresh read Ctrl+V pastes what the readers hold','__fixture.pasted("stale copy")');
   await client.evaluate('delete window.spalestudio.clipboardSnapshot');
 
   await screenshot('right-click');

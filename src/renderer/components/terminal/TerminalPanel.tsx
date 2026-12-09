@@ -228,6 +228,21 @@ function shouldStealFocus(container: HTMLElement | null): boolean {
   return true;
 }
 
+/** The clipboard as it is at the moment of a paste. The bridge's own copy is refreshed only when Ctrl goes down,
+ *  which a person's Ctrl+V gives time for and a program's does not: a dictation app puts its words on the clipboard
+ *  and sends Ctrl and V together, so that copy still held the clipboard from before, and the path of an old picture
+ *  or file was pasted instead of the words. The bridge's copy is used only when the clipboard cannot be read now. */
+function clipboardNow(): Promise<ClipboardSnapshot> {
+  return Promise.resolve(window.spalestudio.clipboardSnapshot?.())
+    .catch(() => null)
+    .then((clip) => clip ?? {
+      text: window.spalestudio.clipboardReadText(),
+      hasImage: false,
+      imagePath: window.spalestudio.clipboardReadImage(),
+      files: window.spalestudio.clipboardReadFiles?.() ?? [],
+    });
+}
+
 const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   session,
   onRequestNewTerminal,
@@ -1041,31 +1056,35 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
 
       if (key === 'v' && !ev.shiftKey) {
         ev.preventDefault();
-        const files = window.spalestudio.clipboardReadFiles?.() ?? [];
-        const image = files.length > 0 ? null : window.spalestudio.clipboardReadImage();
-        if (pasteOverSsh(session.id, files.length > 0 ? files : image ? [image] : [], (remote) => {
-          term.write('\x1b[?2004h', () => { studioInput = ev.isTrusted; term.paste(remote); studioInput = false; });
-        })) return false;
-        const pasted = files.length > 0 ? formatPathsForTerminal(files) : image;
-        if (pasted) {
-          term.write('\x1b[?2004h', () => {
-            const before = operatorDraft.text.slice(0, operatorDraft.cursor);
-            const after = operatorDraft.text.slice(operatorDraft.cursor);
-            const insertion = ev.isTrusted && isStudioAgent()
-              ? (/\S$/.test(before) ? ' ' : '') + pasted + (/^\S/.test(after) ? ' ' : '')
-              : pasted;
-            studioInput = ev.isTrusted;
-            term.paste(insertion); studioInput = false;
-          });
-          return false;
-        }
-        const text = window.spalestudio.clipboardReadText();
-        if (text) {
-          term.write('\x1b[?2004h', () => {
-            studioInput = ev.isTrusted;
-            term.paste(text); studioInput = false;
-          });
-        }
+        const trusted = ev.isTrusted;
+        void clipboardNow().then((clip) => {
+          if (termRef.current !== term) return;
+          const files = clip.files ?? [];
+          const image = files.length > 0 ? null : clip.imagePath;
+          if (pasteOverSsh(session.id, files.length > 0 ? files : image ? [image] : [], (remote) => {
+            term.write('\x1b[?2004h', () => { studioInput = trusted; term.paste(remote); studioInput = false; });
+          })) return;
+          const pasted = files.length > 0 ? formatPathsForTerminal(files) : image;
+          if (pasted) {
+            term.write('\x1b[?2004h', () => {
+              const before = operatorDraft.text.slice(0, operatorDraft.cursor);
+              const after = operatorDraft.text.slice(operatorDraft.cursor);
+              const insertion = trusted && isStudioAgent()
+                ? (/\S$/.test(before) ? ' ' : '') + pasted + (/^\S/.test(after) ? ' ' : '')
+                : pasted;
+              studioInput = trusted;
+              term.paste(insertion); studioInput = false;
+            });
+            return;
+          }
+          const text = clip.text;
+          if (text) {
+            term.write('\x1b[?2004h', () => {
+              studioInput = trusted;
+              term.paste(text); studioInput = false;
+            });
+          }
+        });
         return false;
       }
 
@@ -1078,14 +1097,17 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       }
 
       if (key === 'v' && ev.shiftKey) {
-        const rawFiles = window.spalestudio.clipboardReadFiles?.() ?? [];
-        const imgPath = rawFiles.length > 0 ? formatPathsForTerminal(rawFiles) : window.spalestudio.clipboardReadImage();
-        if (imgPath) {
-          if (!acceptStudioData(imgPath)) writeTerminal(session.id, imgPath);
-          return false;
-        }
-        const text = window.spalestudio.clipboardReadText();
-        if (text && !acceptStudioData(text)) writeTerminal(session.id, text);
+        void clipboardNow().then((clip) => {
+          if (termRef.current !== term) return;
+          const rawFiles = clip.files ?? [];
+          const imgPath = rawFiles.length > 0 ? formatPathsForTerminal(rawFiles) : clip.imagePath;
+          if (imgPath) {
+            if (!acceptStudioData(imgPath)) writeTerminal(session.id, imgPath);
+            return;
+          }
+          const text = clip.text;
+          if (text && !acceptStudioData(text)) writeTerminal(session.id, text);
+        });
         return false;
       }
 

@@ -115,7 +115,8 @@ function SecretForm({ request, open, saved, busy, error, onGone }: { request: Ag
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.length === 1) typed.current = true;
+      // Copying the agent's words or selecting them types nothing.
+      if (e.key.length === 1 && !((e.ctrlKey || e.metaKey) && /^[ac]$/i.test(e.key))) typed.current = true;
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
@@ -142,7 +143,7 @@ function SecretForm({ request, open, saved, busy, error, onGone }: { request: Ag
 
   const problem = (refused || error) ? <div ref={reveal} className="agent-secret-error" role="alert">{refused || error}</div> : null;
 
-  return <div ref={card} className="agent-secret-card" style={KEY_TONE} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="agent-secret-title" onClickCapture={dropRepeatClick} onKeyDown={trapTab}>
+  return <div ref={card} className="agent-secret-card" data-copy-menu style={KEY_TONE} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="agent-secret-title" onClickCapture={dropRepeatClick} onKeyDown={trapTab}>
     <div className="agent-secret-scroll">
       <header>
         <div className="agent-secret-disc" aria-hidden="true"><KeyRound size={28} className="agent-secret-icon" /></div>

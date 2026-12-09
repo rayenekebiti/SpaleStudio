@@ -12,7 +12,11 @@
   document.addEventListener('contextmenu', (e) => {
     const el = e.target;
     const editable = el && el.closest && el.closest('input, textarea, [contenteditable=\"true\"]');
-    if (!editable) e.preventDefault();
+    // Where a part of the app lets its text be copied, text selected there gets the menu with Copy.
+    const copyable = el && el.closest && el.closest('[data-copy-menu]');
+    const sel = copyable && window.getSelection();
+    const selected = sel && !sel.isCollapsed && copyable.contains(sel.anchorNode) && String(sel).trim();
+    if (!editable && !selected) e.preventDefault();
   });
 
   let clip = { text: '', hasImage: false, imagePath: '' };

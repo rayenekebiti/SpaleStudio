@@ -839,6 +839,31 @@ async function shot(name) { await delay(200); const r = await client.call('Page.
   }
   await client.eval('document.documentElement.dataset.theme="dark"');
 
+  // The agent's words can be selected with the mouse and copied: an address or a user name in them is needed elsewhere.
+  const menuRule = fs.readFileSync(path.join(repo, 'src-tauri/src/window_init.js'), 'utf8').match(/  document\.addEventListener\('contextmenu'[\s\S]*?\n  \}\);/)[0];
+  await client.eval(`${menuRule};document.addEventListener('contextmenu',e=>{f.menuShown=!e.defaultPrevented});document.addEventListener('copy',()=>{f.copied=String(getSelection())})`);
+  await client.eval(`f.ask({id:"copy",label:"Gitea password on the build machine",reason:"To create your account; you sign in at http://build.example.test:3000 with it."})`);
+  await until('!!document.querySelector(".agent-secret-card .agent-secret-words")');
+  const words = await client.eval(`(()=>{const d=document.querySelectorAll(".agent-secret-card .agent-secret-words")[1],r=document.createRange();r.selectNodeContents(d);const b=r.getClientRects(),first=b[0],last=b[b.length-1];return {x:first.left+1,y:first.top+first.height/2,x2:last.right-1,y2:last.top+last.height/2}})()`);
+  await mouse('mouseMoved', words.x, words.y, 0);
+  await mouse('mousePressed', words.x, words.y, 1);
+  await client.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: words.x2, y: words.y2, button: 'left', buttons: 1 });
+  await mouse('mouseReleased', words.x2, words.y2, 1);
+  await check('the agent\'s words are selected by dragging over them', 'String(getSelection()).includes("http://build.example.test:3000")');
+  for (const type of ['keyDown', 'keyUp']) await client.call('Input.dispatchKeyEvent', { type, key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 2, ...(type === 'keyDown' ? { commands: ['copy'] } : {}) });
+  await check('Ctrl+C copies them', '(f.copied||"").startsWith("To create your account; you sign in at http://build.example.test:3000")');
+  await client.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: words.x + 20, y: words.y, button: 'right', clickCount: 1 });
+  await client.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: words.x + 20, y: words.y, button: 'right', clickCount: 1 });
+  await check('a right click on them offers Copy', 'f.menuShown===true');
+  await client.eval('getSelection().removeAllRanges()');
+  await client.eval(`document.querySelector(".agent-secret-said").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}))`);
+  await check('with nothing selected the right click stays as it is everywhere in the app', 'f.menuShown===false');
+  await check('the field, the buttons and the switch are not made selectable', '["agent-secret-field","agent-secret-keep","agent-secret-give"].every(c=>getComputedStyle(document.querySelector(".agent-secret-card ."+c)).userSelect==="none")');
+  await client.eval('f.requests=[];f.emit()');
+  await until('!document.querySelector(".agent-secret-card")||!!document.querySelector(".agent-secret-ended")');
+  await check('copying is not typing: when the agent stops asking, nothing says that typed text was lost', '!/what you typed/.test(document.querySelector(".agent-secret-card")?.textContent??"")');
+  if (await client.eval('!!document.querySelector(".agent-secret-ended")')) { await click('.agent-secret-card>footer .agent-secret-give'); }
+  await until('!document.querySelector(".agent-secret-card")');
 
   await client.eval(`f.ask({id:"z",label:"<img src=x onerror=window.pwned=1>",reason:"<script>window.pwned=1</"+"script>",agent:"<b>Mia</b>",projectName:"${'x'.repeat(200)}",project:"${'x'.repeat(200)}"})`);
   await until('!!document.querySelector(".agent-secret-card")');

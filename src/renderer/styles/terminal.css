@@ -576,6 +576,30 @@
   overflow-wrap: anywhere;
 }
 
+/* An earlier message brought back with the arrows: drawn in the terminal's own font and colours over the agent's
+   input line, so it reads as the line itself. Clicks go through to the terminal. */
+.terminal-recall {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.terminal-recall-body {
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.terminal-recall-gutter {
+  position: absolute;
+  bottom: 0;
+}
+.terminal-recall-caret {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.1em;
+  vertical-align: text-bottom;
+}
+
 .terminal-jump-wrap {
   position: relative;
   flex: 0 0 0;

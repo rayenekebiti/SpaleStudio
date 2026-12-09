@@ -8,25 +8,34 @@ export function terminalComposerHasDraft(term: Pick<Terminal, 'buffer'> | undefi
 }
 
 export function terminalComposerText(term: Pick<Terminal, 'buffer'> | undefined): string {
-  if (!term) return '';
+  return terminalComposerAt(term)?.text ?? '';
+}
+
+/** The CLI's input line the cursor stands on: its text up to the cursor's row (a placeholder reads as empty), the
+ *  buffer row it starts on and the column its text starts at. Null when the cursor is not on an input line: in a
+ *  menu, a question, a search or the output. */
+export interface TerminalComposer { text: string; row: number; column: number }
+export function terminalComposerAt(term: Pick<Terminal, 'buffer'> | undefined): TerminalComposer | null {
+  if (!term) return null;
   const buffer = term.buffer.active;
   const row = buffer.baseY + buffer.cursorY;
   let start = row;
   while (start > buffer.baseY && row - start < 8 && buffer.getLine(start)?.isWrapped) start--;
   const first = buffer.getLine(start)?.translateToString(true) ?? '';
   const marker = first.match(/^[ \t│┃]*[>❯›][ \t]?/) ?? first.match(/^[ \t]*┃[ \t]*/);
-  if (!marker) return '';
+  if (!marker) return null;
   let markerLength = marker[0].length;
   if (first[markerLength - 1] === '\u203a' && /^[\u2800-\u28ff]$/u.test(first[markerLength] ?? '')
     && buffer.getLine(start)?.getCell?.(markerLength + 1)?.isDim()) markerLength++;
+  const at = { row: start, column: markerLength };
   let content = first.slice(markerLength);
-  for (let at = start + 1; at <= row; at++) content += '\n' + (buffer.getLine(at)?.translateToString(true) ?? '');
+  for (let line = start + 1; line <= row; line++) content += '\n' + (buffer.getLine(line)?.translateToString(true) ?? '');
   content = content.replace(/[ \t]*[│┃][ \t]*$/, '').trim();
-  if (!content) return '';
+  if (!content) return { text: '', ...at };
   const atStart = start === row && buffer.cursorX <= markerLength;
   const placeholder = /^(?:Ask Codex to do anything|Ask anything(?:\.\.\.)?|Try ["“].+["”]|Implement \{feature\}|Find and fix a bug in @filename|Write tests for @filename|Improve documentation in @filename|Summarize recent commits|Explain this codebase)$/;
   const placeholderText = content.replace(/[\s\u2800-\u28ff]+$/u, '');
-  return atStart && placeholder.test(placeholderText) ? '' : content;
+  return { text: atStart && placeholder.test(placeholderText) ? '' : content, ...at };
 }
 
 export class GuiInputRequests {

@@ -9,7 +9,8 @@ import { terminalFault } from '../../lib/terminal-diagnostics';
 import { terminalStartupSettled } from '../../lib/terminal-startup';
 import { startTerminalOrRecover, recoverEndedAgent } from '../../lib/terminal-runtime';
 import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent } from '../../lib/resource-client';
-import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, type AgentGuiInputPorts } from '../../lib/agent-session-input';
+import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, terminalComposerAt, type AgentGuiInputPorts } from '../../lib/agent-session-input';
+import { loadRecall, recallDown, recallUp, recalledText } from '../../lib/terminal-recall';
 import { watchBusy } from '../../lib/agent-bus-hold';
 import { getAgentCli, idlePatternFor } from '../../../shared/agent-clis';
 import { useNotificationStore } from '../../stores/notification-store';
@@ -284,6 +285,9 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const [guiMounted, setGuiMounted] = useState(guiMode);
   useEffect(() => { if (guiMode) setGuiMounted(true); }, [guiMode]);
   const [guiLeaving, setGuiLeaving] = useState(false);
+  // An earlier message brought back with the arrows, drawn over the agent's input line until it is taken or left.
+  const [recallView, setRecallView] = useState<{ text: string; top: number; left: number; width: number; rowHeight: number; rows: number; gutter: number;
+    background: string; foreground: string } | null>(null);
   const wasGui = useRef(guiMode);
   useEffect(() => {
     const leaving = wasGui.current && !guiMode;
@@ -1026,9 +1030,139 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       }
     });
 
+    // ── The arrows walk what was sent in this terminal, as a shell's history does ──
+    // Claude Code's own Up shows every session's messages from the same folder, so it brought back what had been
+    // written to the other agents there. Here Up shows this terminal's last message over the agent's input line, Up
+    // again the one before, Down the newer ones, and past the newest the person's own draft again: it was never
+    // touched, only covered. The message goes into the agent's input when it is edited (any typing, a paste) or sent
+    // (Enter): the draft is cleared with Claude Code's own Ctrl+L, the message is pasted, and the key goes on.
+    // Nothing is ever sent without the person's Enter.
+    let recall: { list: string[]; at: number } | null = null;
+    let recallLoading = false;
+    let recallWanted = 0;
+    const recallInput = () => {
+      const live = currentSession();
+      if (!live.isActive || provider() !== 'claude' || isStudioAgent() || !terminalAtTail(term)) return null;
+      const composer = terminalComposerAt(term);
+      // Claude Code draws a rule above its input line; a shell prompt that happens to start with ❯ has none.
+      const above = composer ? term.buffer.active.getLine(composer.row - 1)?.translateToString(true) ?? '' : '';
+      if (!composer || !/^\s*[─━╭┌]/.test(above)) return null;
+      // A command or a file being completed: the arrows belong to its list.
+      if (/^\/\S*$/.test(composer.text) || /(?:^|\s)@\S*$/.test(composer.text)) return null;
+      const screen = permissionScreen(session.id);
+      if (awaitingNativeChoice(session.id, screen ?? undefined, provider())) return null;
+      if (screen && /to edit queued messages/i.test(screen)) return null;
+      return composer;
+    };
+    const showRecall = () => {
+      const text = recall ? recalledText(recall.list, recall.at) : null;
+      const composer = recall ? recallInput() : null;
+      const screenEl = term.element?.querySelector<HTMLElement>('.xterm-screen');
+      const body = containerRef.current?.parentElement;
+      if (!text || !composer || !screenEl || !body) { recall = null; setRecallView(null); return; }
+      const buffer = term.buffer.active;
+      const row = composer.row - buffer.viewportY;
+      if (row < 0 || row >= term.rows) { recall = null; setRecallView(null); return; }
+      const screenBox = screenEl.getBoundingClientRect(), bodyBox = body.getBoundingClientRect();
+      const cellWidth = screenBox.width / term.cols, cellHeight = screenBox.height / term.rows;
+      // The draft under it may take several rows, down to the rule under the input; all of them are covered.
+      let rows = 1, ruled = false;
+      for (let line = composer.row + 1; line < composer.row + 12 && line - buffer.viewportY < term.rows; line++) {
+        if (/^\s*[─━╰└]/.test(buffer.getLine(line)?.translateToString(true) ?? '')) { ruled = true; break; }
+        rows++;
+      }
+      if (!ruled) rows = 1;
+      const theme = term.options.theme ?? {};
+      setRecallView({ text, rowHeight: cellHeight, rows,
+        top: screenBox.top - bodyBox.top + row * cellHeight,
+        left: screenBox.left - bodyBox.left + composer.column * cellWidth,
+        width: Math.max(cellWidth * 4, screenBox.width - composer.column * cellWidth), gutter: composer.column * cellWidth,
+        background: theme.background ?? '#000', foreground: theme.foreground ?? '#fff' });
+    };
+    const closeRecall = () => { recall = null; recallWanted = 0; setRecallView(null); };
+    const takeRecalled = (text: string) => {
+      closeRecall();
+      studioInput = true;
+      term.input('\x0c', true);
+      term.input('\x1b[200~' + text + '\x1b[201~', true);
+      studioInput = false;
+      cmdBufferRef.current = text.replace(/\r?\n/g, '');
+    };
+    const sendRecalled = (text: string) => {
+      takeRecalled(text);
+      const started = currentSession().runtimeProcessId;
+      setTimeout(() => {
+        const now = currentSession();
+        if (cancelled || !now.isActive || now.runtimeProcessId !== started) return;
+        studioInput = true; term.input('\r', true); studioInput = false;
+      }, new TextEncoder().encode(text).length >= 1024 ? 2000 : 500);
+    };
+    const openRecall = () => {
+      recallWanted++;
+      if (recallLoading) return;
+      recallLoading = true;
+      const live = currentSession();
+      void loadRecall({ key: live.historyKey || session.id, sessionId: session.id, provider: provider() ?? 'claude', cwd: live.cwd,
+        archive: terminalArchiveId(session.id) ?? retainedTerminalArchive(session.id) ?? live.archiveId })
+        .catch(() => [] as string[])
+        .then((list) => {
+          recallLoading = false;
+          const wanted = recallWanted;
+          recallWanted = 0;
+          // Nothing earlier, or the person went on to something else while it was read: as a shell, nothing happens.
+          if (cancelled || !wanted || !list.length || !recallInput()) return;
+          recall = { list, at: Math.min(wanted, list.length) - 1 };
+          showRecall();
+        });
+    };
+    const RECALL_EDIT_KEYS = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab']);
+    const recallKey = (ev: KeyboardEvent): boolean | undefined => {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].includes(ev.key)) return undefined;
+      const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
+      const up = plain && !ev.shiftKey && ev.key === 'ArrowUp';
+      if (!recall) {
+        if (up && ev.isTrusted && (recallLoading || recallInput())) { ev.preventDefault(); openRecall(); return false; }
+        if (recallLoading) recallWanted = 0;
+        return undefined;
+      }
+      if (up) { ev.preventDefault(); recall.at = recallUp(recall.at, recall.list.length); showRecall(); return false; }
+      if (plain && !ev.shiftKey && ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        recall.at = recallDown(recall.at);
+        if (recall.at < 0) closeRecall(); else showRecall();
+        return false;
+      }
+      if (plain && ev.key === 'Escape') { ev.preventDefault(); closeRecall(); return false; }
+      // Ctrl+C leaves the message, as in a shell, and never reaches the agent, where it could stop its work.
+      if (ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && ev.key.toLowerCase() === 'c') { ev.preventDefault(); closeRecall(); return false; }
+      const text = recalledText(recall.list, recall.at);
+      if (!text) { closeRecall(); return undefined; }
+      if (plain && !ev.shiftKey && ev.key === 'Enter') { ev.preventDefault(); sendRecalled(text); return false; }
+      const typed = ev.key.length === 1 && (plain || (ev.ctrlKey && ev.altKey));
+      const pasted = (ev.ctrlKey || ev.altKey) && !ev.metaKey && ev.key.toLowerCase() === 'v';
+      if (typed || pasted || (plain && (RECALL_EDIT_KEYS.has(ev.key) || ev.key === 'Enter'))) { takeRecalled(text); return undefined; }
+      // Any other shortcut: the person's own draft is back and the key does what it always does.
+      closeRecall();
+      return undefined;
+    };
+    // Output keeps arriving while an agent works: the line is placed again at most once a frame.
+    let recallFrame = 0;
+    const placeRecall = () => {
+      if (!recall || recallFrame) return;
+      recallFrame = requestAnimationFrame(() => { recallFrame = 0; if (recall && !cancelled) showRecall(); });
+    };
+    const recallScreenListener = term.onWriteParsed(placeRecall);
+    const recallResizeListener = term.onResize(placeRecall);
+    const recallScrollListener = term.onScroll(placeRecall);
+    const leaveRecall = () => { if (recall || recallLoading) closeRecall(); };
+    term.textarea?.addEventListener('blur', leaveRecall);
+    inputHost.addEventListener('mousedown', leaveRecall, true);
+
     term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
       if (ev.type !== 'keydown') return true;
       if(terminalInsertHeld(session.id))return true;
+      const recalled = recallKey(ev);
+      if (recalled !== undefined) return recalled;
 
       if (ev.key === 'F11') return false;
 
@@ -1342,6 +1476,11 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       unregisterOperator();
       if (guiPorts.current === inputPorts) guiPorts.current = null;
       operatorReadinessListener.dispose();
+      recallScreenListener.dispose(); recallResizeListener.dispose(); recallScrollListener.dispose();
+      if (recallFrame) cancelAnimationFrame(recallFrame);
+      term.textarea?.removeEventListener('blur', leaveRecall);
+      inputHost.removeEventListener('mousedown', leaveRecall, true);
+      setRecallView(null);
       stopBusyWatch();
       if (insertOperatorDraft.current === insertFromStudio) insertOperatorDraft.current = null;
       searchResultsListener.dispose();
@@ -2420,6 +2559,19 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
             <ArrowDown size={13} aria-hidden="true" /><span>Jump to latest</span>
           </button>
         </div>
+        {recallView && !guiMode && <div className="terminal-recall" data-terminal-recall aria-live="polite"
+          style={{ top: recallView.top, left: recallView.left, width: recallView.width, lineHeight: `${recallView.rowHeight}px`,
+            fontFamily: settings.terminal.fontFamily, fontSize: settings.terminal.fontSize,
+            background: recallView.background, color: recallView.foreground }}>
+          {/* Rows after the first start under the text, as the CLI's own do: what is left of them is covered too. */}
+          <span className="terminal-recall-gutter" aria-hidden="true"
+            style={{ left: -recallView.gutter, width: recallView.gutter, top: recallView.rowHeight, background: recallView.background }} />
+          <div className="terminal-recall-body" style={{ minHeight: recallView.rows * recallView.rowHeight,
+            maxHeight: Math.max(recallView.rows, 10) * recallView.rowHeight }}>
+            <span className="terminal-recall-text">{recallView.text}</span>
+            <span className="terminal-recall-caret" aria-hidden="true" style={{ background: recallView.foreground }} />
+          </div>
+        </div>}
         {operatorEnabled && <div className="terminal-operator-draft" style={{ fontFamily: settings.terminal.fontFamily, fontSize: settings.terminal.fontSize }}>
           {(() => {
             const shown = draftDisplay(operatorDraft.text, operatorDraft.cursor);

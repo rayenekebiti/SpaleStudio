@@ -1679,6 +1679,7 @@ async function main() {
   await until('!!window.__fixture?.term?.()&&__fixture.starts.length>0&&__fixture.replies.filter(r=>r.id==="terminal-fixture").length===1','fresh terminal initial cursor-query handshake');
   if(tileFollow){await runTileFollow();return;}
   if(process.argv.includes('--resize-scroll')){await require('./check-resize-scroll-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
+  if(process.argv.includes('--recall')){await require('./check-terminal-recall-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
   if(process.argv.includes('--right-click')){await require('./check-terminal-right-click-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
   if(terminalWheel){await require('./check-terminal-wheel-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
   if(process.argv.includes('--panel-terminal')){await require('./check-panel-terminal-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}

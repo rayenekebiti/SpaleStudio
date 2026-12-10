@@ -77,6 +77,7 @@ import { agentWithModel, markTileHandoffSent, readTileConversation, saveTileHand
 import { terminalRemote } from '../../stores/terminal-remote-store';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { pasteOverSsh } from '../../lib/ssh-upload';
+import { cursorPlace, typedLineVerdict, type LineStart } from '../../lib/typed-secret';
 
 const REMOTE_RESIZE_SETTLE_MS = 350;
 
@@ -416,6 +417,8 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const { resolved: theme } = useThemeStore();
   const historyAddEntry = useHistoryStore((s) => s.addEntry);
   const cmdBufferRef = useRef<string>('');
+  /** Where the cursor stood when the line in `cmdBufferRef` was begun (`lib/typed-secret.ts`). */
+  const lineStartRef = useRef<LineStart | null>(null);
   const operatorDraftRef = useRef<ReturnType<typeof studioTerminalDraft>>();
   if (!operatorDraftRef.current) operatorDraftRef.current = { text: '', cursor: 0, status: '', sending: false };
   const operatorDraft = operatorContext ? swarmTerminalDraft(operatorContext) : liveSession.isActive
@@ -981,6 +984,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         if (resolved && (resolved.ok || resolved.reason !== 'unknown')) {
           writeTerminal(session.id, eraseKeys(line));
           cmdBufferRef.current = '';
+          lineStartRef.current = null;
 
           if (resolved.ok) {
             void window.spalestudio.agentBusSend?.(resolved.target.id, resolved.text)
@@ -1011,23 +1015,36 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       if (data === '\r') {
         const cmd = cmdBufferRef.current.trim();
         if (cmd) {
-          historyAddEntry({
+          const entry = {
             command: cmd,
             cwd: session.cwd,
             terminalId: currentSession().historyKey || session.id,
             timestamp: Date.now(),
             pinned: false,
-            source: session.type === 'agent' ? 'agent' : 'terminal',
-          });
+            source: session.type === 'agent' ? 'agent' as const : 'terminal' as const,
+          };
+          // A password, a passphrase or a code typed to a program is not a command: such a line is never kept.
+          const start = lineStartRef.current;
+          const verdict = typedLineVerdict(term, cmd, start, !!provider());
+          if (verdict === 'keep') historyAddEntry(entry);
+          else if (verdict === 'unseen') {
+            setTimeout(() => {
+              if (termRef.current === term && typedLineVerdict(term, cmd, start, false) === 'keep') historyAddEntry(entry);
+            }, 300);
+          }
         }
         cmdBufferRef.current = '';
+        lineStartRef.current = null;
       } else if (data === '\x7f' || data === '\b') {
         cmdBufferRef.current = cmdBufferRef.current.slice(0, -1);
       } else if (data === '\x03') {
         cmdBufferRef.current = '';
+        lineStartRef.current = null;
       } else if (data.length === 1 && data >= ' ') {
+        if (!cmdBufferRef.current) lineStartRef.current = cursorPlace(term);
         cmdBufferRef.current += data;
       } else if (data.length > 1 && !data.startsWith('\x1b')) {
+        if (!cmdBufferRef.current) lineStartRef.current = cursorPlace(term);
         cmdBufferRef.current += data.replace(/\r?\n/g, '');
       }
     });
@@ -1089,6 +1106,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       term.input('\x1b[200~' + text + '\x1b[201~', true);
       studioInput = false;
       cmdBufferRef.current = text.replace(/\r?\n/g, '');
+      lineStartRef.current = null;
     };
     const sendRecalled = (text: string) => {
       takeRecalled(text);

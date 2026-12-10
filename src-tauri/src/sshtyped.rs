@@ -2,8 +2,14 @@
 //! visit to that computer (to read what an agent's CLI has saved there) gets in the way their ssh did.
 //!
 //! Kept in memory only, under the ssh process it was typed to, and dropped when that process is gone or the
-//! other computer refuses it once. It is never written anywhere, never sent to the interface, and given back
-//! only to a question spelled exactly as the one it answered.
+//! other computer refuses it once. It is never logged, never sent to the interface, and given back only to a
+//! question spelled exactly as the one it answered.
+//!
+//! One kind of answer can outlive the app, when the person chose that in Settings > SSH: the password of the
+//! computer an ssh was started for, once that ssh is seen to have taken it (`Typed::settled`). It goes to the
+//! app's protected store (`secrets::typed_ssh_keep`), the one saved computers' passwords are in, and after a
+//! restart it is typed back only into the terminal the app reopened for that same ssh, at that same question
+//! (`Terminals::answer_ssh_typed`). A passphrase, a jump host's password and a one-time code are never kept.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,6 +24,9 @@ const MOST_SHOWN: usize = 512;
 const MOST_PARAMS: usize = 32;
 /// How long an answer typed before the app had seen which ssh asked waits for that ssh to be seen.
 const HOLD: Duration = Duration::from_secs(5);
+/// How long an answer has to stand, with its ssh still running and none of its questions on show, before that
+/// ssh counts as having taken it. A server that refuses a password says so after a pause of a few seconds.
+pub const SETTLE: Duration = Duration::from_secs(12);
 
 fn wipe(text: &mut String) {
     // Zero bytes are valid UTF-8, so the string stays a string while it is being cleared.
@@ -74,6 +83,21 @@ impl Ssh<'_> {
         };
         self.host.is_some_and(same) || self.address.is_some_and(same)
     }
+}
+
+/// Whether `question` is ssh's question for the password of the computer `ssh` was started for. Only such an
+/// answer is kept after a restart, and only such a question does the app answer by itself: whatever shows that
+/// line, the answer can reach no computer but the one it is the password of.
+pub fn own_password(question: &str, ssh: &Ssh) -> bool {
+    matches!(about(question), Some(About::Computer(host)) if ssh.names(&host))
+}
+
+/// The user and computer a password question names, as ssh spelled them (`me@lab-pc`).
+pub fn asked_of(question: &str) -> Option<String> {
+    let text = normal(question);
+    let who = text.strip_suffix("'s password:").map(str::to_string)
+        .or_else(|| text.strip_prefix('(').and_then(|rest| rest.split_once(") ")).map(|(who, _)| who.to_string()))?;
+    (!who.contains(' ') && who.contains('@')).then_some(who)
 }
 
 #[derive(Default, PartialEq)]
@@ -239,6 +263,9 @@ pub struct Line {
     text: String, spoiled: bool, escape: Escape, asked: Option<Asked>,
     /// ssh's question that was on show at the last Enter written while one was, with the piece it was shown at.
     entered: Option<(String, u64)>,
+    /// The computer the person went on to with an `ssh` typed where this terminal's own ssh (the process named
+    /// first) went, as the interface read that line.
+    further: Option<(String, String)>,
     held: Arc<Mutex<Option<Held>>>,
     hold: Option<Duration>,
 }
@@ -246,6 +273,11 @@ pub struct Line {
 impl Line {
     /// The ssh process `process` is showing `question`: the line the next Enter ends is its answer.
     pub fn ask(&mut self, process: String, question: String) { self.asked = Some(Asked { process, question, host: None }); }
+
+    /// The person typed an `ssh` to `host` at the prompt of the computer this terminal's own ssh (`process`) went
+    /// to; with no `host`, they are back from it. That ssh's question for the password of `host` is then one
+    /// of ssh's own (`feed_shown`).
+    pub fn went_on(&mut self, process: String, host: String) { self.further = (!host.is_empty()).then_some((process, host)); }
 
     /// The question on show is about to be answered by the app itself, with a password saved for that computer:
     /// nothing written to it now is something a person typed.
@@ -265,8 +297,9 @@ impl Line {
     /// (only when that process is still alive). An Enter written while one of ssh's own questions is on show answers
     /// it even when nobody had said it was asked: a password question about the computer that ssh was started for,
     /// or a passphrase for a key file on this computer. Its answer is kept under that ssh at once, or held on this
-    /// line for a few seconds when the app has not seen the ssh yet (`attach`). What it cannot tell, such as a jump
-    /// host's question, is left to the interface (`ask`).
+    /// line for a few seconds when the app has not seen the ssh yet (`attach`). So does a password question about
+    /// the computer an ssh typed on the other side goes to (`went_on`). What it cannot tell, such as a jump host's
+    /// question, is left to the interface (`ask`).
     pub fn feed_shown(&mut self, data: &str, shown: &Shown, ssh: Option<Ssh>) -> Option<Answer> {
         if data.contains(['\r', '\n']) {
             if let Some((question, since)) = shown.asking().cloned() {
@@ -274,7 +307,9 @@ impl Line {
                 if first && self.asked.is_none() {
                     self.asked = shown.line().and_then(|line| match about(&line)? {
                         About::Computer(host) => match &ssh {
-                            Some(ssh) => ssh.names(&host).then(|| Asked { process: ssh.process.into(), question: question.clone(), host: None }),
+                            Some(ssh) => (ssh.names(&host) || self.further.as_ref().is_some_and(|(process, further)|
+                                    process == ssh.process && Ssh { process: ssh.process, host: Some(further), address: None }.names(&host)))
+                                .then(|| Asked { process: ssh.process.into(), question: question.clone(), host: None }),
                             None => Some(Asked { process: String::new(), question: question.clone(), host: Some(host) }),
                         },
                         About::Key(file) => file.is_file()
@@ -365,9 +400,14 @@ impl Line {
 type Kept = HashMap<String, Vec<(String, String)>>;
 fn drop_answers(mut answers: Vec<(String, String)>) { for (_, text) in &mut answers { wipe(text); } }
 
+/// An answer not yet seen to have been taken: which ssh it was typed to, to which question, and when.
+struct Fresh { process: String, question: String, at: Instant }
+/// A question the app answered by itself with what it kept from before, and the line that question stood on.
+struct Given { process: String, question: String, since: u64 }
+
 /// The answers typed to ssh's questions, by the ssh process each was typed to.
 #[derive(Default)]
-pub struct Typed { kept: Mutex<Kept> }
+pub struct Typed { kept: Mutex<Kept>, fresh: Mutex<Vec<Fresh>>, given: Mutex<Vec<Given>> }
 
 /// The one the app keeps while it runs.
 pub fn typed() -> &'static Typed {
@@ -378,7 +418,78 @@ pub fn typed() -> &'static Typed {
 impl Typed {
     fn kept(&self) -> std::sync::MutexGuard<'_, Kept> { self.kept.lock().unwrap_or_else(|e| e.into_inner()) }
 
-    pub fn remember(&self, mut answer: Answer) {
+    pub fn remember(&self, answer: Answer) {
+        let (process, question) = (answer.process.clone(), answer.question.clone());
+        self.hold(answer);
+        let mut fresh = self.fresh.lock().unwrap_or_else(|e| e.into_inner());
+        fresh.retain(|known| known.process != process || known.question != question);
+        if fresh.len() >= MOST_PROCESSES * MOST_QUESTIONS { fresh.remove(0); }
+        fresh.push(Fresh { process, question, at: Instant::now() });
+    }
+
+    /// The app itself answered the question standing on line `since` of that ssh, with what it kept from before:
+    /// held for the app's own visits like a typed answer, and watched for that question coming back.
+    pub fn remember_given(&self, answer: Answer, since: u64) {
+        let (process, question) = (answer.process.clone(), answer.question.clone());
+        self.hold(answer);
+        let mut given = self.given.lock().unwrap_or_else(|e| e.into_inner());
+        given.retain(|known| known.process != process);
+        if given.len() >= MOST_PROCESSES { given.remove(0); }
+        given.push(Given { process, question, since });
+    }
+
+    /// Drops what was typed to that ssh for the password of `host`: the computer refused it.
+    pub fn forget_for(&self, process: &str, host: &str) {
+        let mut kept = self.kept();
+        let Some(answers) = kept.get_mut(process) else { return };
+        let (refused, rest): (Vec<_>, Vec<_>) = std::mem::take(answers).into_iter()
+            .partition(|(question, _)| matches!(about(question), Some(About::Computer(named)) if named.eq_ignore_ascii_case(host)));
+        *answers = rest;
+        drop_answers(refused);
+    }
+
+    /// Whether an answer is still waiting to be seen taken.
+    pub fn waiting(&self) -> bool { !self.fresh.lock().unwrap_or_else(|e| e.into_inner()).is_empty() }
+
+    /// The answers typed at least `wait` ago to an ssh that is still running and shows none of its questions now
+    /// (`asking` is the question each ssh process has on show): that ssh took them. Each is told once.
+    pub fn settled(&self, asking: &HashMap<String, (String, u64)>, wait: Duration) -> Vec<Answer> {
+        let ready: Vec<(String, String)> = {
+            let mut fresh = self.fresh.lock().unwrap_or_else(|e| e.into_inner());
+            let mut ready = Vec::new();
+            fresh.retain(|known| {
+                let taken = known.at.elapsed() >= wait && !asking.contains_key(&known.process);
+                if taken { ready.push((known.process.clone(), known.question.clone())); }
+                !taken
+            });
+            ready
+        };
+        let kept = self.kept();
+        ready.into_iter().filter_map(|(process, question)| {
+            let text = kept.get(&process)?.iter().find(|(known, _)| *known == question)?.1.clone();
+            Some(Answer { process, question, text })
+        }).collect()
+    }
+
+    /// The questions the app answered by itself that their ssh shows again on a later line: what was kept for
+    /// each was refused. It is dropped here, and told once so it can be dropped from the store too.
+    pub fn asked_again(&self, asking: &HashMap<String, (String, u64)>) -> Vec<String> {
+        let mut again = Vec::new();
+        self.given.lock().unwrap_or_else(|e| e.into_inner()).retain(|known| {
+            let refused = asking.get(&known.process).is_some_and(|(question, since)| *question == known.question && *since > known.since);
+            if refused { again.push((known.process.clone(), known.question.clone())); }
+            !refused
+        });
+        let mut kept = self.kept();
+        again.into_iter().map(|(process, question)| {
+            if let Some(answers) = kept.get_mut(&process) {
+                if let Some(at) = answers.iter().position(|(known, _)| *known == question) { drop_answers(vec![answers.remove(at)]); }
+            }
+            question
+        }).collect()
+    }
+
+    fn hold(&self, mut answer: Answer) {
         let mut kept = self.kept();
         if !kept.contains_key(&answer.process) && kept.len() >= MOST_PROCESSES {
             for (_, answers) in kept.drain() { drop_answers(answers); }
@@ -393,10 +504,16 @@ impl Typed {
     /// What was typed to the questions of that ssh process.
     pub fn answers(&self, process: &str) -> Vec<(String, String)> { self.kept().get(process).cloned().unwrap_or_default() }
 
-    pub fn forget(&self, process: &str) { if let Some(answers) = self.kept().remove(process) { drop_answers(answers); } }
+    pub fn forget(&self, process: &str) {
+        if let Some(answers) = self.kept().remove(process) { drop_answers(answers); }
+        self.fresh.lock().unwrap_or_else(|e| e.into_inner()).retain(|known| known.process != process);
+        self.given.lock().unwrap_or_else(|e| e.into_inner()).retain(|known| known.process != process);
+    }
 
     /// Drops what was typed to every ssh process that is not among `alive`.
     pub fn keep_only(&self, alive: &[String]) {
+        self.fresh.lock().unwrap_or_else(|e| e.into_inner()).retain(|known| alive.contains(&known.process));
+        self.given.lock().unwrap_or_else(|e| e.into_inner()).retain(|known| alive.contains(&known.process));
         let mut kept = self.kept();
         if kept.is_empty() { return; }
         let gone: Vec<String> = kept.keys().filter(|process| !alive.contains(process)).cloned().collect();
@@ -415,6 +532,59 @@ pub fn answer_to(handed: &str, asked: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_counts_as_taken_only_when_its_ssh_runs_on_and_asks_nothing() {
+        let store = Typed::default();
+        let answer = |text: &str| Answer { process: "41:7".into(), question: "me@lab-pc's password:".into(), text: text.into() };
+        let nothing = HashMap::new();
+        let asking = HashMap::from([("41:7".to_string(), ("me@lab-pc's password:".to_string(), 3))]);
+        store.remember(answer("wrong"));
+        assert!(store.settled(&nothing, Duration::from_secs(60)).is_empty(), "not long enough yet");
+        // The server refused it and ssh asks again: nothing is taken while a question is on show.
+        assert!(store.settled(&asking, Duration::ZERO).is_empty());
+        // The newer answer starts its own wait and replaces the older.
+        store.remember(answer("hunter2"));
+        assert!(store.settled(&nothing, Duration::from_secs(60)).is_empty());
+        assert_eq!(store.settled(&nothing, Duration::ZERO), vec![answer("hunter2")]);
+        assert!(store.settled(&nothing, Duration::ZERO).is_empty(), "told once");
+        // An ssh that ended takes its waiting answer with it.
+        store.remember(answer("hunter2"));
+        store.keep_only(&[]);
+        assert!(store.settled(&nothing, Duration::ZERO).is_empty());
+        // One the app gave back by itself was taken before: it is held for visits and is not told again.
+        store.remember_given(answer("hunter2"), 3);
+        assert_eq!(store.answers("41:7"), vec![("me@lab-pc's password:".to_string(), "hunter2".to_string())]);
+        assert!(store.settled(&nothing, Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn a_kept_answer_the_app_gave_is_dropped_when_its_question_comes_back() {
+        let store = Typed::default();
+        let question = "me@lab-pc's password:".to_string();
+        store.remember_given(Answer { process: "41:7".into(), question: question.clone(), text: "old".into() }, 3);
+        let on = |since: u64| HashMap::from([("41:7".to_string(), (question.clone(), since))]);
+        assert!(store.asked_again(&HashMap::new()).is_empty(), "ssh went on: it was taken");
+        assert!(store.asked_again(&on(3)).is_empty(), "still the line that was answered");
+        assert!(store.asked_again(&HashMap::from([("41:7".to_string(), ("root@lab-pc's password:".to_string(), 9))])).is_empty(), "another question");
+        assert_eq!(store.asked_again(&on(5)), vec![question.clone()], "asked again on a later line: refused");
+        assert!(store.answers("41:7").is_empty(), "and no visit tries it");
+        assert!(store.asked_again(&on(7)).is_empty(), "told once");
+    }
+
+    #[test]
+    fn only_the_password_of_the_computer_an_ssh_went_to_is_its_own() {
+        let ssh = Ssh { process: "41:7", host: Some("lab-pc"), address: Some("10.1.2.3") };
+        assert!(own_password("me@lab-pc's password:", &ssh));
+        assert!(own_password("me@10.1.2.3's password:", &ssh));
+        assert!(own_password("(me@lab-pc) password:", &ssh));
+        assert!(!own_password("me@other-pc's password:", &ssh), "a jump host's, or one asked from the far side");
+        assert!(!own_password("enter passphrase for key 'c:\\keys\\id_ed25519':", &ssh));
+        assert!(!own_password("password:", &ssh));
+        assert_eq!(asked_of("me@lab-pc's password:").as_deref(), Some("me@lab-pc"));
+        assert_eq!(asked_of("(root@lab-pc) Password:").as_deref(), Some("root@lab-pc"));
+        assert_eq!(asked_of("enter passphrase for key 'c:\\keys\\id':"), None);
+    }
 
     #[test]
     fn only_sshs_own_questions_count() {
@@ -573,6 +743,23 @@ mod tests {
         let mut hop = Line::default();
         assert_eq!(hop.feed_shown("open\r", &jump, Some(lab("7:1"))), None);
         assert!(!hop.holding());
+        // An ssh typed on the other computer: its question counts once the interface said where it goes, for that
+        // terminal's ssh alone, and no longer when the person is back from it.
+        let inner = shown(&["\r\nme@lab-pc:~$ ssh root@inner-pc\r\nroot@inner-pc's password: "]);
+        assert_eq!(Line::default().feed_shown("far\r", &inner, Some(lab("7:1"))), None);
+        let mut further = Line::default();
+        further.went_on("7:1".into(), "Inner-PC".into());
+        assert_eq!(further.feed_shown("far\r", &inner, Some(lab("7:1"))), Some(answer("7:1", "root@inner-pc's password:", "far")));
+        let mut other = Line::default();
+        other.went_on("7:1".into(), "other-pc".into());
+        assert_eq!(other.feed_shown("far\r", &inner, Some(lab("7:1"))), None, "another computer's question");
+        let mut earlier = Line::default();
+        earlier.went_on("3:1".into(), "inner-pc".into());
+        assert_eq!(earlier.feed_shown("far\r", &inner, Some(lab("7:1"))), None, "said under an ssh that has ended");
+        let mut back = Line::default();
+        back.went_on("7:1".into(), "inner-pc".into());
+        back.went_on("7:1".into(), String::new());
+        assert_eq!(back.feed_shown("far\r", &inner, Some(lab("7:1"))), None, "back from it");
         // A question the interface had said was asked stays its own.
         let mut told = Line::default();
         told.ask("9:1".into(), "me@lab-pc's password:".into());

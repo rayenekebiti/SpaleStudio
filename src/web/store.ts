@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { RemoteSession, RemoteWorkspace } from '../renderer/lib/remote-sessions-model';
+import type { RemoteChatSummary, RemoteSwarmSummary } from './model';
 import { WebLink, linkAddress, reason, takeKey, type LinkState, type Push } from './link';
 import { followLanguage } from './locale';
 
@@ -13,13 +14,18 @@ interface WebState {
   sessions: RemoteSession[];
   listed: boolean;
   listError: string;
-  /** The open agent, or the form for a new one in a project. */
-  open: { kind: 'agent'; id: string } | { kind: 'new'; workspaceId: string | null } | null;
+  /** SpaleChat conversations and Swarms (`overview`), listed beside the agents. */
+  chats: RemoteChatSummary[];
+  swarms: RemoteSwarmSummary[];
+  threadsListed: boolean;
+  /** The open agent, SpaleChat conversation or Swarm, or the form for a new agent in a project. */
+  open: { kind: 'agent'; id: string } | { kind: 'chat'; id: string } | { kind: 'swarm'; id: string } | { kind: 'new'; workspaceId: string | null } | null;
   tab: AgentTab;
 }
 
 const SESSIONS_RENEW_MS = 20_000;
 const WORKSPACES_AGAIN_MS = 400;
+const THREADS_AGAIN_MS = 300;
 
 let link: WebLink | null = null;
 let broken = false;
@@ -31,6 +37,9 @@ export const useWeb = create<WebState>(() => ({
   sessions: [],
   listed: false,
   listError: '',
+  chats: [],
+  swarms: [],
+  threadsListed: false,
   open: null,
   tab: 'conversation',
 }));
@@ -49,6 +58,8 @@ export function openAgent(id: string, tab?: AgentTab): void {
   useWeb.setState({ open: { kind: 'agent', id }, tab: tab ?? (now.open?.kind === 'agent' && now.open.id === id ? now.tab : session?.kind === 'terminal' ? 'terminal' : 'conversation') });
 }
 export const openNew = (workspaceId: string | null): void => useWeb.setState({ open: { kind: 'new', workspaceId } });
+export const openChat = (id: string): void => useWeb.setState({ open: { kind: 'chat', id } });
+export const openSwarm = (id: string): void => useWeb.setState({ open: { kind: 'swarm', id } });
 export const closeOpen = (): void => useWeb.setState({ open: null });
 export const setTab = (tab: AgentTab): void => useWeb.setState({ tab });
 
@@ -71,6 +82,21 @@ export async function readLists(): Promise<void> {
   } catch (failure) {
     useWeb.setState({ listError: reason(failure) });
   }
+}
+
+/** SpaleChat conversations and Swarms, read again with `overview` (a `chat` or `swarm` push says one changed). */
+export async function readThreads(): Promise<void> {
+  try {
+    const answer = await webCall<{ swarms?: RemoteSwarmSummary[]; chats?: RemoteChatSummary[] }>('overview');
+    useWeb.setState({ chats: Array.isArray(answer?.chats) ? answer.chats : [], swarms: Array.isArray(answer?.swarms) ? answer.swarms : [], threadsListed: true });
+  } catch {
+    useWeb.setState({ threadsListed: true });
+  }
+}
+let threadsTimer: ReturnType<typeof setTimeout> | null = null;
+function readThreadsSoon(): void {
+  if (threadsTimer) return;
+  threadsTimer = setTimeout(() => { threadsTimer = null; void readThreads(); }, THREADS_AGAIN_MS);
 }
 
 function sessionPushed(session: RemoteSession): void {
@@ -96,6 +122,8 @@ export function startWeb(address = linkAddress(location)): WebLink {
   link.onPush((push) => {
     if (push.kind === 'session' && push.session && typeof push.session === 'object') sessionPushed(push.session as RemoteSession);
     else if (push.kind === 'session-closed' && typeof push.sessionId === 'string') sessionClosed(push.sessionId);
+    // One push stands for both: the other side sends at most one of them every 600 ms.
+    else if (push.kind === 'chat' || push.kind === 'swarm') readThreadsSoon();
   });
   let renew: ReturnType<typeof setInterval> | null = null;
   link.onState((state) => { if (state.phase !== 'ready' && renew) { clearInterval(renew); renew = null; } });
@@ -103,6 +131,7 @@ export function startWeb(address = linkAddress(location)): WebLink {
     void webCall<AppInfo>('app.info').then((info) => useWeb.setState({ info }), () => useWeb.setState({ info: null }));
     void webCall<{ active?: string }>('language.get').then((status) => followLanguage(status?.active), () => undefined);
     void readLists();
+    void readThreads();
     const watch = () => { void webCall('sessions.watch').catch(() => undefined); };
     watch();
     // The watch ends on the other side when it is not renewed; renewing it also keeps the link from going silent.

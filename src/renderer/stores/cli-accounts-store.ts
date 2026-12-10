@@ -30,6 +30,24 @@ export function chosenAccount(store: Pick<CliAccountsState, 'accounts' | 'active
   return store.active[cli as AccountCli] ?? 'own';
 }
 
+/** An account chip's pick: for its scope from the agent's next start, or as the default for new agents when it has none. */
+export function pickAccount(store: Pick<CliAccountsState, 'active' | 'assign' | 'activate'>, cli: AccountCli, scope: string | undefined, id: string): Promise<void> {
+  const fallback = store.active[cli] ?? 'own';
+  return scope ? store.assign(scope, id === fallback ? null : id) : store.activate(cli, id === 'own' ? null : id);
+}
+
+/** What an account chip lists, by name only: the CLI's own login first, then the accounts added for it. */
+export function accountChoices(store: Pick<CliAccountsState, 'accounts' | 'active' | 'scopes' | 'ownNames'>, cli: AccountCli, scope?: string) {
+  const fallback = store.active[cli] ?? 'own';
+  return {
+    chosen: chosenAccount(store, cli, scope),
+    accounts: [
+      { id: 'own', name: accountName(store, cli, 'own'), kind: 'login' as const, isDefault: fallback === 'own' },
+      ...store.accounts.filter(account => account.cli === cli).map(account => ({ id: account.id, name: accountName(store, cli, account.id), kind: account.kind, isDefault: fallback === account.id })),
+    ],
+  };
+}
+
 async function call(op: string, input: Record<string, unknown> = {}): Promise<CliAccountsAnswer> {
   const out = await window.spalestudio.cliAccounts?.(op, input);
   if (!out?.ok) throw new Error(out?.error || 'Accounts are unavailable.');

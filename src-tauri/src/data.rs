@@ -197,6 +197,22 @@ pub fn clear_history() -> Value {
     Value::Null
 }
 
+fn forget_lines_in(conn: &rusqlite::Connection, lines: &[String]) -> rusqlite::Result<usize> {
+    let mut gone = 0;
+    for line in lines.iter().map(|line| line.trim()).filter(|line| !line.is_empty()) {
+        gone += conn.execute("DELETE FROM command_history WHERE command = ?1", rusqlite::params![line])?;
+    }
+    Ok(gone)
+}
+
+/// Takes out of the command history every line that is exactly one of `lines`, and says how many went. Versions
+/// before 1.8.85 wrote a line typed at ssh's password question there as if it were a command. The passwords the
+/// app itself holds (saved with a computer, or typed and kept) are the ones it can know and take out.
+pub fn forget_history_lines(lines: &[String]) -> usize {
+    if lines.iter().all(|line| line.trim().is_empty()) { return 0; }
+    core::db_write(|conn| forget_lines_in(conn, lines)).unwrap_or(0)
+}
+
 pub fn toggle_pin(id: i64) -> Value {
     exec(
         &format!(
@@ -625,4 +641,29 @@ pub fn delete_agent_memory(id: i64) -> Value {
         vec![Sql::Integer(read_uid()), Sql::Integer(id)],
     );
     Value::Null
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_password_the_app_holds_is_taken_out_of_the_command_history_and_nothing_else_is() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE command_history(id INTEGER PRIMARY KEY, user_id INTEGER, command TEXT, cwd TEXT, terminal_id TEXT, pinned INTEGER, timestamp INTEGER, source TEXT);").unwrap();
+        for (user, command) in [(0, "ssh me@lab-pc"), (0, "hunter2"), (0, "ls"), (7, "hunter2"), (0, "echo hunter2"), (0, "Hunter2"), (0, "open sesame"), (0, "cd proj")] {
+            conn.execute("INSERT INTO command_history(user_id, command, cwd, terminal_id, pinned, timestamp, source) VALUES(?1, ?2, '', 't1', 0, 1, 'terminal')", rusqlite::params![user, command]).unwrap();
+        }
+        let left = |conn: &rusqlite::Connection| -> Vec<String> {
+            conn.prepare("SELECT command FROM command_history ORDER BY id").unwrap().query_map([], |row| row.get(0)).unwrap().map(|row| row.unwrap()).collect()
+        };
+        // Nothing to look for takes nothing out.
+        assert_eq!(forget_lines_in(&conn, &[]).unwrap(), 0);
+        assert_eq!(forget_lines_in(&conn, &["".into(), "   ".into()]).unwrap(), 0);
+        assert_eq!(left(&conn).len(), 8);
+        // The exact line goes, whoever was signed in when it was typed: a line as typed was kept trimmed.
+        assert_eq!(forget_lines_in(&conn, &["hunter2".into(), " open sesame ".into(), "never typed".into()]).unwrap(), 3);
+        assert_eq!(left(&conn), vec!["ssh me@lab-pc", "ls", "echo hunter2", "Hunter2", "cd proj"]);
+        assert_eq!(forget_lines_in(&conn, &["hunter2".into()]).unwrap(), 0);
+    }
 }

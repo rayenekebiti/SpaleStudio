@@ -1,9 +1,9 @@
-import type { TerminalSession } from '../../shared/types';
+import type { SshTypedReach, TerminalSession } from '../../shared/types';
 import { AGENT_CMD, getAgentCli } from '../../shared/agent-clis';
 import { createCommandSession } from './create-terminal-session';
 import { expectSshLaunch, useSshLaunchStore } from './ssh-launch';
 import { writeTerminal } from './terminal-input';
-import { SSH_PLAIN, type SshComputer } from './ssh-computers';
+import { SSH_PLAIN, continuedAgentLine, folderToReturnTo, typedSshLine, type SshComputer } from './ssh-computers';
 import { sshComputer, sshLine } from '../stores/ssh-computers-store';
 import { useTerminalStore } from '../stores/terminal-store';
 import { useSettingsStore } from '../stores/settings-store';
@@ -93,11 +93,45 @@ export async function openSshSession(
   }, background);
   const level = cli && permission ? spacePermissionFor(cli.id, permission, useCliCapsStore.getState().caps[cli.id]?.permissionModes) : 'ask';
   const { flags, fresh } = remoteAgentLine(cli?.id, level);
-  const continued = resume && fresh && cli?.continueTemplate && /^\{command\}( --?[A-Za-z][A-Za-z-]*)+$/.test(cli.continueTemplate)
-    ? cli.continueTemplate.replace('{command}', fresh) : null;
+  const continued = resume ? continuedAgentLine(fresh, cli?.continueTemplate) : null;
   expectSshLaunch(session.id, {
     computerId: computer.id, password: !!computer.password,
     command: continued ?? fresh,
+    ...(continued && fresh ? { fallback: fresh } : {}),
+    ...(flags && Object.keys(flags.env).length ? { env: flags.env } : {}),
+    ...(cli ? { cliId: cli.id } : {}),
+  });
+  if (cli && level !== 'ask') {
+    const patch = level === 'skip' ? { autoAccept: true } : { permission: level };
+    useTerminalStore.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === session.id ? { ...x, ...patch } : x)) }));
+  }
+  return session;
+}
+
+/**
+ * Opens a terminal again into an ssh the person had typed by hand, to a computer that is not saved, the way that
+ * ssh got there. Its password question is answered natively with what they typed before, when they chose to keep
+ * that (Settings > SSH); otherwise the terminal waits at the question for them. Once the far side shows a prompt,
+ * the agent that ran there is continued in the folder that prompt had shown. Null when the ssh cannot be typed
+ * back safely; the agent is left out when its folder cannot be told.
+ */
+export async function openTypedSshSession(
+  reach: SshTypedReach,
+  options: Pick<CommandOptions, 'cwd' | 'signal' | 'onPreparationProgress' | 'name' | 'historyKey' | 'historyArchiveId'> = {},
+  permission?: SpacePermission,
+): Promise<TerminalSession | null> {
+  const line = typedSshLine(reach);
+  if (!line) return null;
+  const folder = reach.folder ? folderToReturnTo(reach.folder) : null;
+  const cli = reach.cli && folder ? getAgentCli(reach.cli) : undefined;
+  const session = await createCommandSession({ ...options, name: options.name || reach.host, command: line, resourceProvider: 'unknown' }, false);
+  const level = cli && permission ? spacePermissionFor(cli.id, permission, useCliCapsStore.getState().caps[cli.id]?.permissionModes) : 'ask';
+  const { flags, fresh } = remoteAgentLine(cli?.id, level);
+  const continued = continuedAgentLine(fresh, cli?.continueTemplate);
+  expectSshLaunch(session.id, {
+    computerId: '', password: true, typed: reach,
+    command: continued ?? fresh,
+    ...(folder && cli ? { folder } : {}),
     ...(continued && fresh ? { fallback: fresh } : {}),
     ...(flags && Object.keys(flags.env).length ? { env: flags.env } : {}),
     ...(cli ? { cliId: cli.id } : {}),

@@ -7,7 +7,7 @@ const KEY = /^[0-9a-f]{64}$/i;
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 const ANSWER_MS = 60_000;
 const SLOW_ANSWER_MS = 10 * 60_000;
-const SLOW_METHODS = new Set(['git.push', 'git.pull', 'git.fetch', 'session.create']);
+const SLOW_METHODS = new Set(['git.push', 'git.pull', 'git.fetch', 'session.create', 'agent.attach']);
 
 export type LinkPhase = 'no-key' | 'connecting' | 'ready' | 'lost' | 'refused';
 export interface LinkState { phase: LinkPhase; problem: string; computer: string; user: string; version: string; attempts: number }

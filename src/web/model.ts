@@ -2,6 +2,9 @@ import type { ChatItem, ChatThreadStatus } from '../shared/chat-types';
 import type { AgentPrompt } from '../shared/agent-prompt';
 import type { FileEntry, GitChangedFile, GitRepoStatus } from '../shared/types';
 import type { RemoteItem, RemoteSession, RemoteSessionState, RemoteTranscriptPage, RemoteWorkspace } from '../renderer/lib/remote-sessions-model';
+import type { SwarmAgentStatus, SwarmMessage, SwarmMessageType, SwarmRole, SwarmStatus } from '../renderer/lib/swarm/types';
+import { buildChatBlocks } from '../renderer/components/swarm/chat-model';
+import { tr } from '../renderer/lib/i18n-runtime';
 
 // What the page draws from what the protocol sends. Pure, so scripts can hold it without a browser.
 
@@ -179,3 +182,67 @@ export function byteSize(size: number): string {
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(size < 10 * 1024 ? 1 : 0)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
+
+// ------------------------------------------------------------------------------------------- SpaleChat and Swarm
+
+/** A SpaleChat conversation as `overview` lists it (the native `ChatThreadSummary`; only what the page reads). */
+export interface RemoteChatSummary { id: string; title: string; provider: string; cwd: string; status: ChatThreadStatus; updatedAt: number; pendingApprovals?: number; lastError?: string | null }
+/** `chat.read`. */
+export interface RemoteChat { id: string; title: string; provider: string; status: ChatThreadStatus; items: Array<{ id: string; kind: ChatItem['kind']; text: string; title: string | null; at: number; streaming: boolean }> }
+export interface RemoteSwarmAgent { id: string; label: string; role: SwarmRole; agentType: string; status: SwarmAgentStatus; activityText?: string; errorMessage?: string; sessionId?: string | null }
+/** A Swarm as `overview` lists it (`safeSwarm` without its messages). */
+export interface RemoteSwarmSummary { workspaceId: string; name: string; rootPath: string; goal: string; status: SwarmStatus; createdAt: number; agents: RemoteSwarmAgent[] }
+/** `swarm.read`: the Swarm with each agent's session and its newest 100 messages. */
+export interface RemoteSwarm extends RemoteSwarmSummary { messages: Array<{ id: string; fromAgentId: string; toAgentId?: string | null; content: string; timestamp: number; type: SwarmMessageType }> }
+
+/** SpaleChat's rows as its pane draws them. `chat.read` sends no approval's details, so a question waits for the window. */
+export function chatThreadItems(chat: Pick<RemoteChat, 'items'>): ChatItem[] {
+  return chat.items.filter((item) => item.kind !== 'approval').map((item, seq) => ({
+    id: item.id, kind: item.kind, text: item.text ?? '', title: item.title, createdAt: item.at || 0, seq, streaming: !!item.streaming,
+  }));
+}
+
+export function chatWords(status: ChatThreadStatus | undefined): string {
+  return status === 'running' ? 'Working' : status === 'waiting' ? 'Waiting for an answer' : status === 'error' ? 'Stopped with an error' : 'Idle';
+}
+
+export function swarmWords(status: SwarmStatus | undefined): string {
+  return status === 'active' ? 'Working' : status === 'completed' ? 'Done' : status === 'error' ? 'Stopped with an error' : 'Idle';
+}
+
+/** The messages a Swarm's chat shows (the window's `buildChatBlocks`), as transcript rows: who wrote to whom, then what. */
+export function swarmChatItems(swarm: RemoteSwarm): ChatItem[] {
+  const labels = new Map(swarm.agents.map((agent) => [agent.id, agent.label]));
+  const label = (id: string | null | undefined) => (id ? labels.get(id) ?? id : null);
+  const messages: SwarmMessage[] = swarm.messages.map((m) => ({
+    id: m.id, workspaceId: swarm.workspaceId, fromAgentId: m.fromAgentId, fromAgentLabel: label(m.fromAgentId) ?? '', toAgentId: m.toAgentId ?? null,
+    toAgentLabel: label(m.toAgentId), content: m.content, timestamp: m.timestamp, type: m.type, read: true,
+  }));
+  const blocks = buildChatBlocks(messages, [], swarm.agents.map((agent) => ({ id: agent.id, label: agent.label, role: agent.role, cli: agent.agentType })));
+  const out: ChatItem[] = [];
+  const row = (item: Omit<ChatItem, 'seq' | 'streaming'>) => out.push({ ...item, seq: out.length, streaming: false });
+  for (const block of blocks) {
+    if (block.kind === 'sys') { row({ id: block.key, kind: 'note', text: block.msg.content.trim(), createdAt: block.at }); continue; }
+    if (block.kind !== 'run') continue;
+    const who = block.mine ? null
+      : block.to.kind === 'all' ? tr('From {0} to everyone', block.label)
+        : block.to.kind === 'you' ? tr('From {0} to you', block.label) : tr('From {0} to {1}', block.label, block.to.label);
+    const mine = block.to.kind === 'all' ? null : block.to.kind === 'you' ? null : tr('From you to {0}', block.to.label);
+    const header = who ?? mine;
+    if (header) row({ id: `${block.key}:who`, kind: 'note', text: header, createdAt: block.at });
+    for (const message of block.messages) row({ id: message.id, kind: block.mine ? 'user' : 'assistant', text: message.content, createdAt: message.timestamp });
+  }
+  return out;
+}
+
+/** A message with files: what was written, then each file's path as its terminal would get it dropped in. */
+export function withFiles(text: string, inserts: readonly string[]): string {
+  const files = inserts.filter(Boolean).join(' ');
+  if (!files) return text;
+  return text ? `${text} ${files}` : files;
+}
+
+/** The most one file sent to an agent may be (`agent.attach`), and how much of it one message carries: the app's own numbers. */
+export { ATTACH_MOST_BYTES, ATTACH_PART_BYTES } from '../renderer/lib/attachment-name';
+/** How many files one message carries. */
+export const ATTACH_MOST_FILES = 10;

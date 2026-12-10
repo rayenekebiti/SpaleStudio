@@ -129,6 +129,7 @@ export function buildTerminalConfigs(sessions: TerminalSession[]): SpvTerminalCo
         guiMode: s.guiMode || undefined,
         chatDeck: s.chatDeck,
         ssh: s.ssh,
+        sshTyped: s.sshTyped,
         scrollback,
         historyKey: s.historyKey,
         archiveId: s.archiveId || terminalArchiveId(s.id) || retainedTerminalArchive(s.id),

@@ -1,3 +1,5 @@
+import type { SshTypedReach } from '../../shared/types';
+
 export interface SshComputer {
   id: string;
   name: string;
@@ -69,12 +71,62 @@ export function sshCommand(computer: Destination & { admin?: boolean }, keyFile?
   return `ssh -t${identityOption(keyFile)} ${destination} "${ownSessionCommand(!!computer.admin)}"`;
 }
 
+const JUMP = /^[A-Za-z0-9][A-Za-z0-9._:@,[\]-]{0,254}$/;
+const FILE = /^[A-Za-z0-9 _.:\\/()@+,=~-]+$/;
+
+/**
+ * The ssh line that reaches a computer the way a hand-typed ssh did: its address, user and port, and the key, jump
+ * host and config file that ssh named. Null when a part cannot be typed back safely: then nothing is opened,
+ * rather than an ssh that is not the one the person typed.
+ */
+export function typedSshLine(reach: SshTypedReach): string | null {
+  if (!HOST.test(reach.host ?? '') || (reach.user && !USER.test(reach.user))) return null;
+  const port = reach.port || 0;
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return null;
+  if (reach.jump && !JUMP.test(reach.jump)) return null;
+  const files = [reach.keyFile, reach.configFile].map((file) => (file ?? '').trim());
+  if (files.some((file) => file && !FILE.test(file))) return null;
+  const [key, config] = files;
+  return `ssh${port ? ` -p ${port}` : ''}${key ? ` -i "${key}"` : ''}${config ? ` -F "${config}"` : ''}${reach.jump ? ` -J ${reach.jump}` : ''} `
+    + `${reach.user ? `${reach.user}@` : ''}${reach.host}`;
+}
+
+/**
+ * The folder a remote prompt showed, when it is one a command can go back to: a whole path (`~/proj`, `/srv/app`,
+ * `C:\Users\me\proj`) with nothing a shell reads as more than a name. A prompt that shows only a folder's last
+ * name tells no path, and an agent is not started again somewhere it may not have been.
+ */
+export function folderToReturnTo(folder: string | undefined): string | null {
+  const text = (folder ?? '').trim();
+  if (!text || text.length > 240 || !/^(~|\/|[A-Za-z]:\\)/.test(text) || !/^[A-Za-z0-9_.~:\\/-]+$/.test(text)) return null;
+  return text;
+}
+
+/** `line` run in `folder` on the far side, and not at all when that folder cannot be entered. */
+export function lineInFolder(line: string, folder: string | undefined, prompt: string): string {
+  if (!folder || folder === '~') return line;
+  const text = prompt.trim();
+  if (/^PS [A-Za-z]:\\/.test(text) || /^PS\s/.test(text)) return `Set-Location '${folder}'; if ($?) { ${line} }`;
+  if (/[A-Za-z]:\\[^>]*>$/.test(text)) return `cd /d "${folder}" && (${line})`;
+  return `cd ${folder} && { ${line}; }`;
+}
+
 export function computerId(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'computer';
   let id = base;
   for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
   return id;
+}
+
+/**
+ * How a CLI goes on with its last conversation in the folder it is started in, from its own template: the fresh
+ * command with one word of its own and flags after it (`claude --continue`, `codex resume --last`). Null for a
+ * template of any other shape: nothing else is typed on another computer.
+ */
+export function continuedAgentLine(fresh: string | null | undefined, template: string | undefined): string | null {
+  if (!fresh || !template || !/^\{command\}(?: [a-z][a-z-]*)?(?: --?[A-Za-z][A-Za-z-]*)+$/.test(template)) return null;
+  return template.replace('{command}', fresh);
 }
 
 export function isPasswordQuestion(line: string): boolean {

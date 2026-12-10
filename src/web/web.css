@@ -231,3 +231,14 @@ textarea.web-input { resize: vertical; line-height: 1.45; }
   .tile-chat .chat-transcript__column { width: calc(100% - 20px); }
   .tile-chat .chat-thread-layout__composer { padding: 6px 8px 8px; }
 }
+
+/* SpaleChat and Swarms beside the agents, and a file picked for a message */
+.web-threads { border-top: 1px solid var(--border-subtle); padding-bottom: 8px; }
+.web-swarm-goal { flex: none; margin: 0; padding: 6px 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.web-swarm-agents { display: flex; flex: none; flex-wrap: wrap; gap: 4px; margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); list-style: none; }
+.web-swarm-agent { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border-secondary); border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11.5px; }
+.web-swarm-agent strong { color: var(--text-primary); font-weight: 500; }
+button.web-swarm-agent { cursor: pointer; }
+button.web-swarm-agent:hover { background: var(--bg-hover); }
+.web-conversation .web-file-name { display: flex; align-items: center; }
+.chat-thread-layout__composer > .web-note { margin: 0 0 6px; }

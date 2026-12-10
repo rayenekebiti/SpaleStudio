@@ -7,7 +7,7 @@ import { terminalArchiveId } from '../../lib/terminal-io';
 import { seedTileConversation, settingPrompt, subscribeTileConversations, tileConversation, tileTurnRunning, watchTileConversations } from '../../lib/tile-conversation';
 import { EARLIER_ID, modelInUse, tileChatItems, type HistoryMessage } from './tile-chat-items';
 import { READS_HISTORY, useTileHandoff } from './tile-handoff';
-import { TileModelChips, useTileModel } from './tile-model';
+import { swarmAgentIn, TileModelChips, tileModelAgent, tileProvider, tileSlashRows, useTileModel } from './tile-model';
 import { ChatTranscript } from '../chat/ChatTranscript';
 import { ChatComposer } from './chat-composer';
 import { AgentChip, type AgentChoice } from './agent-menu';
@@ -26,7 +26,6 @@ import { tileThreadKey, useTileThreads } from './tile-threads';
 import { noteSaid, reportedMessages, subscribeTileReports } from '../../lib/tile-reports';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { useTerminalRemoteStore } from '../../stores/terminal-remote-store';
-import { sshAddress } from '../../lib/cli-defaults';
 import { useAgentLaunch } from '../../lib/agent-launch';
 import { slashCommandName } from '../../../shared/cli-slash-commands';
 import { slashShowsTerminal, useSlashRows, type SlashAgent } from '../../lib/cli-slash-commands';
@@ -61,7 +60,7 @@ export interface TileChatProps {
 export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, onSend, onInterrupt, onShowTerminal, onSwitchCli }) => {
   const remoteCli = useSshLaunchStore((state) => state.cliBySession[session.id]);
   const remoteEntry = useTerminalRemoteStore((state) => state.byId[session.id]);
-  const provider = remoteCli ?? (session.cliId && session.cliId !== 'unknown' ? session.cliId : 'claude');
+  const provider = tileProvider(session, remoteCli);
   const providerName = AGENT_CLI_BY_ID[provider]?.name ?? provider;
   const remoteName = remoteEntry ? (remoteEntry.seen.host || remoteEntry.remote.host || 'the other computer') : '';
   const archive = terminalArchiveId(session.id) ?? session.archiveId;
@@ -237,29 +236,17 @@ export const TileChat: React.FC<TileChatProps> = ({ session, visible, asking, on
   // An answer given before the agent's process now running started was another run's (`started`, this computer's clock).
   const started = launch?.started;
   const inUse = useMemo(() => (reported ? null : modelInUse(messages, started)), [reported, messages, started]);
-  // Not where the terminal's ssh went: a later prompt there showed another host or user, or it was started as another user.
-  const apart = away && (!!remoteEntry?.elsewhere || !!launch?.elsewhere);
   // The account an agent runs on is chosen by the scope it was started in: a Swarm agent's is its own, a tile's is its archive.
-  const swarmAgent = useSwarmStore(state => {
-    for (const swarm of Object.values(state.swarms)) {
-      const agent = swarm.agents?.find(candidate => candidate.sessionId === session.id);
-      if (agent) return agent.id;
-    }
-    return '';
-  });
-  const tileModel = useTileModel({ cli: provider, archive, sessionId: session.id, cwd: session.cwd ?? '', local: !away,
-    scope: swarmAgent ? `swarm:${swarmAgent}` : archive ?? undefined, computer: session.ssh?.computer, address: sshAddress(remoteEntry?.remote), apart, launch, inUse,
+  const swarmAgent = useSwarmStore(state => swarmAgentIn(state.swarms, session.id));
+  const tileModel = useTileModel({ ...tileModelAgent(session, { archive, remoteCli, remote: remoteEntry, launch, swarmAgent }), inUse,
     idle: !busy && !asking && !sending && session.isActive !== false, send: onSend, onError: setSendError, showTerminal: onShowTerminal });
   const slashAgent = useMemo<SlashAgent>(() => ({ cli: provider, cwd: session.cwd ?? '', local: !remoteEntry && !remoteCli }), [provider, session.cwd, remoteEntry, remoteCli]);
   const slashAgents = useMemo(() => [slashAgent], [slashAgent]);
   const cliRows = useSlashRows(slashAgents, draft.startsWith('/'));
   const surface = useRef<HTMLElement>(null);
   const chipOf = (row: ComposerRow) => surface.current?.querySelector<HTMLButtonElement>(`.asg-composer .asg-chip[aria-label="${CSS.escape(tr(row.id === 'effort' ? 'Reasoning effort' : 'Model'))}"]:not(:disabled)`);
-  const slashRows = useMemo(() => (tileModel.supported ? cliRows.map((row): ComposerRow => {
-    if (row.name === 'model' && tileModel.models.length) return { id: 'model', name: 'model', title: '/model', detail: 'Switch the model for this agent' };
-    if (row.name === 'effort' && tileModel.efforts.length) return { id: 'effort', name: 'effort', title: '/effort', detail: 'Change the reasoning effort' };
-    return row;
-  }) : cliRows), [cliRows, tileModel.supported, tileModel.models.length, tileModel.efforts.length]);
+  const slashRows = useMemo(() => tileSlashRows(cliRows, tileModel.supported, tileModel.models.length > 0, tileModel.efforts.length > 0),
+    [cliRows, tileModel.supported, tileModel.models.length, tileModel.efforts.length]);
   const slash = useSlashMenu({ text: draft, onText: setDraft, rows: slashRows, disabled: !session.isActive, onRun: row => chipOf(row)?.click() });
   const deliver = async (text: string) => {
     const command = slashCommandName(text);

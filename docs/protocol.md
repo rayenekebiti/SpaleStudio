@@ -17,6 +17,7 @@ Where it lives:
 | The other end, when SpaleStudio links to another computer | `src-tauri/src/remote_link.rs` |
 | The method table, requests in and replies out | `src/renderer/lib/remote-control.ts` (`installRemoteControl`) |
 | Sessions, workspaces and `app.info` | `src/renderer/lib/remote-sessions.ts`, types in `remote-sessions-model.ts` |
+| An agent's chips, its `/` list and files sent to it | `src/renderer/lib/remote-agent.ts` |
 | Swarms, Boards, Memory, the Browser, programs, media, the screen | `src/renderer/lib/remote-studio.ts`, results shaped in `remote-studio-model.ts` |
 | Git | `src/renderer/lib/remote-git.ts` |
 | Project files and the folder rule | `src/renderer/lib/remote-files.ts`, paths resolved by `src-tauri/src/remote_paths.rs` |
@@ -167,7 +168,7 @@ the bytes go both ways as `{"browser":{"conn":<n>,"data":"<base64>"}}`, and eith
 
 ```json
 { "version": "1.8.83", "computer": "lab-pc", "user": "me", "platform": "windows", "protocol": 1,
-  "features": ["app", "board", "browser", "chat", "create", "files", "git", "language", "media", "memory",
+  "features": ["agent", "app", "board", "browser", "chat", "create", "files", "git", "language", "media", "memory",
                "programs", "screen", "sessions", "swarm", "terminal", "workspaces"] }
 ```
 
@@ -212,6 +213,11 @@ Grouped as the code groups them. Parameters not named are ignored. Text paramete
 | `swarm.stop` | `{ id }` | `safeSwarm`, after a graceful stop that keeps progress |
 | `swarm.resume` | `{ id }` | `safeSwarm` |
 
+In `swarm.read` a message's `fromAgentId` and `toAgentId` hold who wrote it and whom it is for by label, as the Swarm
+keeps them: `@operator` (the person), `@all`, `SpaleStudio`, or an agent's `label`. They are not agent ids, whatever
+their names say (`swarm.get` calls the same labels `from` and `to`). `overview` lists each Swarm's agents without
+their `sessionId`; `swarm.read` has it.
+
 ### Terminals (`remote-control.ts`)
 
 | Method | Params | Result |
@@ -246,6 +252,55 @@ Types are in `src/renderer/lib/remote-sessions-model.ts`.
 `sessions.watch` looks every second. It pushes `{kind:"session", session}` for each session whose `RemoteSession`
 changed, `{kind:"transcript", sessionId, cursor}` when a session's transcript has something new (read it with
 `session.transcript`), and `{kind:"session-closed", sessionId}` when one is gone.
+
+### An agent's chat face (`remote-agent.ts`)
+
+What an agent's tile chat has around its composer, for one agent session (`kind: "agent"` in `sessions.list`): the
+model, effort and account chips, the `/` list, and files sent with a message. Each answers from the code the tile's
+chat uses, so it says what the window shows for the same agent. Types are in `remote-agent.ts`. A session that is a
+terminal is refused (`That session is a terminal, not an agent.`).
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `agent.chips` | `{ sessionId }` | `AgentChips`: `{ cli, supported, picker, queued, model, effort, models, efforts, account }` |
+| `agent.pick` | `{ sessionId, chip, id? }`: `chip` is `model`, `effort` or `account`; `id` is one `agent.chips` lists | `AgentChips` and `terminal: boolean` |
+| `agent.commands` | `{ sessionId }` | `{ cli, rows: AgentCommandRow[] }` |
+| `agent.attach` | `{ sessionId, name, data, part?, parts?, upload? }`: `data` is base64 | a part before the last: `{ upload, received }`; the last: `{ path, insert, there, name, size }` |
+
+- `agent.chips` is what the tile's chips show (`tileModelChoice` in `terminal/tile-model.tsx`), found in the order
+  `AGENTS.md` gives: a pick still on its way to the agent, the last answer of the process now running, the agent's
+  own screen, its command line, what its CLI has saved as its default, the default of the model's levels. `model`
+  and `effort` are ids, `""` when nothing names one. `models` are `{ id, label, detail?, isDefault?, efforts }`,
+  `efforts` the levels of the model now chosen, each `{ id, label, detail?, isDefault? }`. `supported` is false for a
+  CLI whose model SpaleStudio does not choose; such a tile shows no model or effort chip. `queued` is true while a
+  pick waits for the agent's turn to end. The first read of a CLI may take a few seconds: its model list and its
+  saved defaults are read as the tile reads them, where the agent runs.
+- `account` is `null` for a CLI other than Claude Code and Codex. Otherwise it is `{ chosen, accounts }`, each account
+  `{ id, name, kind: "login" | "apiKey", isDefault }`, `own` being the CLI's own login on this computer. Names only:
+  no key, token or login of an account is ever sent.
+- `agent.pick` does what a pick in the tile's chip does. A model or a level is typed into the agent as its CLI's own
+  command (`/model <id>`, `/effort <level>`, for Codex `/model --reasoning=<level>`) when the agent is free; while it
+  works the pick waits (`queued: true`) and goes in when its turn ends, sent by the tile when it is open and by this
+  side otherwise. A CLI with `picker: true` (OpenCode) chooses in a list of its own: the pick opens that list in its
+  terminal (`/models`, `/variants`), `id` is not needed, and `terminal: true` says the list is on the terminal's
+  screen now. An account is picked for the agent's next start, as the tile's account chip picks it. Refused: an
+  ended session, an `id` that `agent.chips` does not list, and a model or level for a CLI that is not `supported`.
+- `agent.commands` is the `/` list the tile's composer has for the agent's CLI (`slashRowsFor` in
+  `cli-slash-commands.ts`); for an agent on this computer the commands of its project and of the user's own folder
+  are read too, waiting at most 4 s. A row is `{ id, title, name?, detail?, hint?, aliases?, insert?, shows? }`:
+  `insert` is what choosing it writes into the composer; `shows: "terminal"` means the CLI answers on its terminal's
+  screen, so a client shows the terminal after sending it, and `shows: "picker"` that it opens a list there. A client
+  with chips turns `/model` and `/effort` into them (`tileSlashRows` in `terminal/tile-model-chips.tsx`), as the
+  tile does.
+- `agent.attach` takes a file in parts of 2 097 150 bytes, every part but the last exactly that size, sent one after
+  another, each with the `sessionId`, its `part` (from 0) and `parts`. The first part also names the file (`name`);
+  its answer's `upload` names the file for the parts after it, which carry it. A file is at most 20 MiB; at most 8 may be on their way at once,
+  and one not continued for 2 minutes is dropped. The file is kept in the agent's project at
+  `.spale/web-files/<id>/<name>`, beside a `.gitignore` that keeps Git away from it; the agent's folder must be a
+  project folder (the folder rule below) and `name` is made plain (letters, digits, `.`, `-`, `_`). For an agent over
+  ssh the file is then sent to that computer the way the window sends a file dropped on its terminal
+  (`ssh-upload.ts`): `path` is where it is there and `there` is true. `insert` is `path` as a terminal gets a dropped
+  file, quoted where needed; the client puts it into the message it sends with `session.send`.
 
 ### Boards (`remote-studio.ts`)
 
@@ -423,6 +478,8 @@ leads out of it is refused (`That path leads out of the folder.`).
 | `git.diffText` diff | 2 MiB (the native side cuts it and says `truncated`) |
 | `git.log` commits | 500 |
 | Paths in one Git request | 1000 |
+| `agent.attach` part | 2 097 150 bytes of file (2 796 200 characters of base64) |
+| A file sent to an agent | 20 MiB, at most 8 on their way at once |
 
 A message is larger than the text it carries, because JSON escapes quotes, line ends and control characters: 2 MiB
 of an ordinary text file is a little over 2 MiB as a message, and the 4 MiB of one message leaves room for a text

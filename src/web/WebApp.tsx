@@ -2,10 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import { Plus, RotateCw } from 'lucide-react';
 import { agentDisplayName } from '../shared/agent-clis';
 import { tr } from '../renderer/lib/i18n-runtime';
-import { leaf, projectGroups, stateWords } from './model';
-import { linkWasBroken, openAgent, openNew, tryAgain, useWeb } from './store';
+import { chatWords, leaf, projectGroups, stateWords, swarmWords } from './model';
+import { hasFeature, linkWasBroken, openAgent, openChat, openNew, openSwarm, tryAgain, useWeb } from './store';
 import { AgentView } from './AgentView';
 import { NewAgent } from './NewAgent';
+import { ChatThreadView, SwarmView } from './ThreadView';
+
+const CHATS_SHOWN = 30;
 
 export const WebApp: React.FC = () => {
   const link = useWeb((s) => s.link);
@@ -52,9 +55,11 @@ export const WebApp: React.FC = () => {
       </header>
       {link.phase !== 'ready' && <p className="web-lost" role="status">{link.problem || 'Connection lost. Trying again.'}</p>}
       <div className="web-body">
-        <aside className="web-side"><SessionList computer={computer} /></aside>
+        <aside className="web-side"><SessionList computer={computer} /><ThreadList /></aside>
         <main className="web-main">
           {open?.kind === 'agent' && <AgentView key={open.id} id={open.id} computer={computer} />}
+          {open?.kind === 'chat' && <ChatThreadView key={open.id} id={open.id} />}
+          {open?.kind === 'swarm' && <SwarmView key={open.id} id={open.id} />}
           {open?.kind === 'new' && <NewAgent key={open.workspaceId ?? ''} workspaceId={open.workspaceId} computer={computer} />}
           {!open && <p className="web-quiet web-pick">Pick an agent, or start a new one in a project.</p>}
         </main>
@@ -111,4 +116,50 @@ const SessionList: React.FC<{ computer: string }> = ({ computer }) => {
       ))}
     </nav>
   );
+};
+
+/** SpaleChat conversations and Swarms, beside the agents: the newest first. */
+const ThreadList: React.FC = () => {
+  const info = useWeb((s) => s.info);
+  const chats = useWeb((s) => s.chats);
+  const swarms = useWeb((s) => s.swarms);
+  const open = useWeb((s) => s.open);
+  const shownChats = hasFeature(info, 'chat') ? [...chats].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).slice(0, CHATS_SHOWN) : [];
+  const shownSwarms = hasFeature(info, 'swarm') ? [...swarms].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)) : [];
+  return <>
+    {shownSwarms.length > 0 && <nav className="web-projects web-threads" aria-label="Swarms">
+      <div className="web-side-head"><h2>Swarms</h2></div>
+      <ul className="web-sessions">
+        {shownSwarms.map((swarm) => {
+          const on = open?.kind === 'swarm' && open.id === swarm.workspaceId;
+          return <li key={swarm.workspaceId}>
+            <button type="button" className={`web-session${on ? ' is-on' : ''}`} aria-current={on || undefined} onClick={() => openSwarm(swarm.workspaceId)}>
+              <span className="web-session-top">
+                <strong>{swarm.name}</strong>
+                <span className={`web-state is-${swarm.status === 'active' ? 'working' : 'idle'}`}>{swarmWords(swarm.status)}</span>
+              </span>
+              <span className="web-session-meta">{[tr('{0} agents', swarm.agents?.length ?? 0), swarm.rootPath ? leaf(swarm.rootPath) : ''].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>;
+        })}
+      </ul>
+    </nav>}
+    {shownChats.length > 0 && <nav className="web-projects web-threads" aria-label="SpaleChat">
+      <div className="web-side-head"><h2>SpaleChat</h2></div>
+      <ul className="web-sessions">
+        {shownChats.map((chat) => {
+          const on = open?.kind === 'chat' && open.id === chat.id;
+          return <li key={chat.id}>
+            <button type="button" className={`web-session${on ? ' is-on' : ''}`} aria-current={on || undefined} onClick={() => openChat(chat.id)}>
+              <span className="web-session-top">
+                <strong>{chat.title || 'New chat'}</strong>
+                <span className={`web-state is-${chat.status === 'running' ? 'working' : chat.status === 'waiting' ? 'asking' : 'idle'}`}>{chatWords(chat.status)}</span>
+              </span>
+              <span className="web-session-meta">{[chat.provider ? agentDisplayName(chat.provider) : '', chat.cwd ? leaf(chat.cwd) : ''].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>;
+        })}
+      </ul>
+    </nav>}
+  </>;
 };

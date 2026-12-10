@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { CliDefaults } from '../../shared/types';
 import { sshReach } from '../stores/ssh-computers-store';
 import { useSettingsStore } from '../stores/settings-store';
+import { sameModel } from './model-names';
 
 // What a model or effort control shows before the agent itself has said what it answered with: the model and
 // the effort saved in the CLI's own settings. The order every chat face follows, as T3 Code's pickers do
@@ -129,16 +130,7 @@ export function useCliDefaults(cli: string, cwd: string, watch = false, place?: 
   return cli ? cliDefaults(cli, cwd, { scope, computer, address, profile }) : null;
 }
 
-const bare = (id: string): string => id.trim().toLowerCase().replace(/\[1m\]$/, '');
-
-/** Two names for one model: the same id, or a Claude alias and the full id of its family ("fable", "claude-fable-5-2"). */
-export function sameModel(a: string, b: string): boolean {
-  const x = bare(a), y = bare(b);
-  if (!x || !y) return false;
-  if (x === y) return true;
-  const family = (alias: string, id: string) => !alias.startsWith('claude-') && id.startsWith(`claude-${alias}-`);
-  return family(x, y) || family(y, x);
-}
+export { sameModel };
 
 /** The effort the CLI has saved for `model`: for that model when it keeps one for each, else its one saved level. */
 export function savedEffort(defaults: CliDefaults | null, model: string): string {

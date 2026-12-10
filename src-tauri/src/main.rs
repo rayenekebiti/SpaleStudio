@@ -2247,6 +2247,12 @@ fn bridge_sync(
         }
         "terminalSshPassword" => terms.answer_ssh_password(S(0), S(1))?,
         "terminalSshAsked" => terms.ssh_asked(S(0), S(1), S(2)),
+        "terminalSshInner" => terms.ssh_went_on(S(0), S(1), S(2)),
+        "terminalSshTyped" => terms.answer_ssh_typed(S(0))?,
+        "terminalSshReach" => terms.ssh_reach_of(S(0)),
+        // Who a typed password is kept for after a restart (`me@lab-pc`), never the password itself.
+        "sshTypedKept" => serde_json::json!(secrets::typed_ssh_questions().iter().filter_map(|question| sshtyped::asked_of(question)).collect::<Vec<_>>()),
+        "sshTypedForget" => serde_json::json!(secrets::typed_ssh_forget("")),
         "terminalSshDisconnect" => terms.disconnect_ssh(S(0))?,
         "terminalHostStart" => {
             let ev = events.clone();
@@ -2296,7 +2302,7 @@ fn bridge_sync(
         "sshFilesRename" => sshremote::rename(A(0), S(1), S(2))?,
         "sshFilesNewFolder" => sshremote::make_folder(A(0), S(1), S(2))?,
         "sshFilesSendOn" => sshremote::send_between(A(0), S(1), B(2), A(3), S(4))?,
-        "terminalSshUpload" => terms.ssh_upload(S(0), S(1), S(2), args.get(3).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default())?,
+        "terminalSshUpload" => terms.ssh_upload(S(0), S(1), S(2), args.get(3).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default(), A(4))?,
         "terminalHasChild" => serde_json::json!(terms.has_child(S(0))),
         "terminalDetectShells" => {
             let ev = events.clone();
@@ -2792,6 +2798,12 @@ fn main() {
                 Ok(n) => logline(&format!("[db] schema: applied {n} migration(s)")),
                 Err(e) => logline(&format!("[db] schema: {e}")),
             }
+            // Versions before 1.8.85 wrote a line typed at ssh's password question into the command history. The
+            // passwords this app holds itself are the ones it can know, and takes out again.
+            std::thread::spawn(|| {
+                let gone = data::forget_history_lines(&secrets::ssh_passwords());
+                if gone > 0 { logline(&format!("[history] took out {gone} line(s) that were an ssh password kept here")); }
+            });
 
             // The tray first: whether the window may start hidden depends on there being a way back to it.
             tray::apply_settings(app.handle());

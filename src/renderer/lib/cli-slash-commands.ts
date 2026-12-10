@@ -38,19 +38,30 @@ function take(answer: CliSlashCommandsAnswer | null | undefined): void {
   for (const listener of [...listeners]) listener();
 }
 
+const reading = new Map<string, Promise<void>>();
+
 export function askCliSlashCommands(cli: string, cwd: string): void {
+  void readCliSlashCommands(cli, cwd);
+}
+
+/** Reads what this computer adds to a CLI's commands, unless that was read a moment ago; settles once it is known. */
+export function readCliSlashCommands(cli: string, cwd: string): Promise<void> {
   const bin = AGENT_CLI_BY_ID[cli]?.bin;
   const bridge = window.spalestudio?.cliSlashCommands;
-  if (!bin || typeof bridge !== 'function') return;
+  if (!bin || typeof bridge !== 'function') return Promise.resolve();
   const key = keyOf(cli, cwd);
   const known = found.get(key);
-  if (asking.has(key) || (known && Date.now() - known.at < FRESH_MS)) return;
+  const waiting = reading.get(key);
+  if (asking.has(key) && waiting) return waiting;
+  if (asking.has(key) || (known && Date.now() - known.at < FRESH_MS)) return Promise.resolve();
   if (!listening) {
     listening = true;
     try { window.spalestudio.onCliSlashCommands?.(take); } catch { }
   }
   asking.add(key);
-  bridge(cli, bin, cwd).then(take, () => { }).finally(() => { asking.delete(key); });
+  const read = bridge(cli, bin, cwd).then(take, () => { }).finally(() => { asking.delete(key); reading.delete(key); });
+  reading.set(key, read);
+  return read;
 }
 
 export const foundSlashCommands = (cli: string, cwd: string): readonly FoundSlashCommand[] => found.get(keyOf(cli, cwd))?.commands ?? NONE;
@@ -126,23 +137,26 @@ function useFound(agents: readonly SlashAgent[], active: boolean): number {
   return useSyncExternalStore(subscribe, readVersion, readVersion);
 }
 
+/** The "/" rows for the agents a message is for, from what is known now: the window's composers and the remote protocol (`agent.commands`). */
+export function slashRowsFor(agents: readonly SlashAgent[], face: 'terminal' | 'chat' = 'terminal'): ComposerRow[] {
+  const byCli = new Map<string, ComposerRow[]>();
+  for (const agent of agents) {
+    const extra = agent.local ? foundSlashCommands(agent.cli, agent.cwd) : NONE;
+    const rows = face === 'chat' ? chatSlashRows(agent.cli, extra) : terminalSlashRows(agent.cli, extra);
+    const before = byCli.get(agent.cli);
+    if (!before) { byCli.set(agent.cli, rows); continue; }
+    const names = new Set(before.map(one => one.name));
+    byCli.set(agent.cli, [...before, ...rows.filter(one => !names.has(one.name))]);
+  }
+  return sharedSlashRows([...byCli].map(([cli, rows]) => ({ label: AGENT_CLI_BY_ID[cli]?.name ?? cli, rows })));
+}
+
 /** The "/" rows for the agents a message is for. `active` turns true once "/" is typed, which is when this computer is read. */
 export function useSlashRows(agents: readonly SlashAgent[], active: boolean, face: 'terminal' | 'chat' = 'terminal'): ComposerRow[] {
   const seen = useFound(agents, active);
   const key = agents.map(agent => `${agent.cli}\u0000${agent.cwd}\u0000${agent.local ? 1 : 0}`).join('\n');
-  return useMemo(() => {
-    const byCli = new Map<string, ComposerRow[]>();
-    for (const agent of agents) {
-      const extra = agent.local ? foundSlashCommands(agent.cli, agent.cwd) : NONE;
-      const rows = face === 'chat' ? chatSlashRows(agent.cli, extra) : terminalSlashRows(agent.cli, extra);
-      const before = byCli.get(agent.cli);
-      if (!before) { byCli.set(agent.cli, rows); continue; }
-      const names = new Set(before.map(one => one.name));
-      byCli.set(agent.cli, [...before, ...rows.filter(one => !names.has(one.name))]);
-    }
-    return sharedSlashRows([...byCli].map(([cli, rows]) => ({ label: AGENT_CLI_BY_ID[cli]?.name ?? cli, rows })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, face, seen]);
+  return useMemo(() => slashRowsFor(agents, face), [key, face, seen]);
 }
 
 /** After a command is sent: true when its answer is on the terminal screen, so the chat face should hand over to it. */

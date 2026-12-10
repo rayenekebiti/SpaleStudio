@@ -18,7 +18,7 @@ The places, every time:
 | Swarm: an agent's tile (the same tile chat), the message bar, the choice dialog | `swarm/SwarmCommandBar.tsx`, `swarm/SwarmChatPane.tsx`, `swarm/SwarmChoiceDialog.tsx` |
 | The separate agent GUI screen | `terminal/AgentSessionGui.tsx` |
 | Approvals outside a chat: the notification card and Focus | `notifications/PermissionActions.tsx`, `right-panel/FocusApprovals.tsx` |
-| The web page of the web link (SpaleStudio in a browser) | `src/web/Conversation.tsx` (outside `src/renderer/components/`) |
+| The web page of the web link (SpaleStudio in a browser) | `src/web/Conversation.tsx`, `src/web/AgentFace.tsx`, SpaleChat and Swarm in `src/web/ThreadView.tsx` (outside `src/renderer/components/`) |
 
 What is "the same thing" in those places:
 
@@ -40,11 +40,17 @@ How to follow it:
    mistake this rule exists for.
 
 The web page draws a conversation with the window's own parts (`chat/ChatTranscript.tsx`,
-`terminal/chat-composer.tsx`, `chat/HeldMessages.tsx`, `notifications/PromptAnswers.tsx`), so a change to those
-reaches it by itself. It knows an agent only through the protocol: what the protocol does not carry (the model,
-effort, agent and account chips, the `/` list, attachments) is not on the page, and its own code maps protocol
-items to chat items (`src/web/model.ts`) and draws the question card's header. A change to a message's shape or
-to a question goes there too. Run `npm run check:web-client` after a change to any part it shares.
+`terminal/chat-composer.tsx`, `terminal/tile-model-chips.tsx`, `chat/slash-menu.tsx`, `chat/HeldMessages.tsx`,
+`notifications/PromptAnswers.tsx`), so a change to those reaches it by itself. It knows an agent only through the
+protocol. Its model, effort and account chips and its `/` list come from `agent.chips`, `agent.pick` and
+`agent.commands` (`src/renderer/lib/remote-agent.ts`), which answer from the tile's own code (`terminal/tile-model.tsx`,
+`lib/cli-slash-commands.ts`, `stores/cli-accounts-store.ts`): a change to what a chip shows or picks, or to the `/`
+list, made there reaches both. Files go with `agent.attach`, kept in the project and named in the message as a file
+dropped on the terminal is. Not on the page: the agent chip (another CLI for the agent), SpaleChat's own chips,
+files and questions, and the `/` list and images of the Swarm message bar; the protocol carries none of them. Its own
+code maps protocol items to chat items (`src/web/model.ts`, SpaleChat's and a Swarm's too) and draws the question
+card's header and the account chip's list (`src/web/AgentFace.tsx`). A change to a message's shape, to a question
+or to the account chip goes there too. Run `npm run check:web-client` after a change to any part it shares.
 
 ## A model or effort control shows what the agent is really on
 
@@ -104,21 +110,39 @@ app is visited the way the ssh typed in that terminal got there (`Terminals::ssh
 
 Such a visit never asks the person anything. Where their own ssh asked for a password or a key's passphrase,
 the line typed to that question is kept for that ssh process alone (`src-tauri/src/sshtyped.rs`) and handed to
-the app's ssh only for the same question. It stays in memory: it is never written to disk or to a log, never
+the app's ssh only for the same question. It is never written to a log, never put on a command line and never
 sent to the interface, and it is dropped when that ssh ends or the other computer refuses it once. A question
 with no typed answer ends the visit before anything is tried (`sshupload::answer_askpass`).
+
+It stays in memory, with one exception the person turns on themselves (Settings > SSH, `sshKeepTyped`, off by
+default): the password of the computer an ssh was started for. Once that ssh is seen to have taken it
+(`keep_taken_answers` in `term.rs`: still running after `sshtyped::SETTLE` with no question on show) it is kept
+in the app's protected store (`secrets::typed_ssh_keep`), under the question as ssh spelled it, and dropped
+when that question comes back after the app answered it. A key's passphrase, a jump host's password, a password
+typed on the other side and a one-time code are never kept there: only `sshtyped::own_password` is.
 
 The native side notices ssh's question itself, from what the terminal shows (`sshtyped::Shown`), so an Enter
 pressed before the interface saw the question still counts. A password question counts only when it names the
 host or address that ssh was started for, a passphrase question only when its key file is on this computer. When
 the terminal's ssh is not known yet, the line waits on the terminal for a few seconds and is wiped unless the
 next look at its processes shows that ssh. Every visit made the way a terminal's ssh got there goes through one
-place, `visit_as_typed` in `src-tauri/src/term.rs`: reading the saved defaults and sending a file from the chat
-(`Terminals::ssh_upload`). A new visit of that kind goes through it too, and never builds its own ssh.
+place, `visit_as_typed` in `src-tauri/src/term.rs`: reading the saved defaults and sending a file to the agent's
+computer (`Terminals::ssh_upload`: a file dropped or pasted on its terminal, or attached on the web page). A new
+visit of that kind goes through it too, and never builds its own ssh.
+
+One step further is followed in one case: an `ssh` typed at the prompt of the place the terminal's ssh went
+(`inner` in `stores/terminal-remote-store.ts`, told to the native side at that Enter with `terminalSshInner`).
+That ssh's question for the password of the computer it goes to is then one of ssh's own, kept in memory like
+the first, and a file for the agent is sent to that computer through the first one as a jump
+(`visit_inner_with` in `term.rs`). For the second computer the visit trusts only the host key the first one
+holds for it (`sshremote::keys_known_there`): what the person's own ssh, typed there, trusted. Any other way on
+(`su`, a container, an ssh whose line was not read) leaves no computer to go through, and sending a file says
+so instead of putting it on the wrong computer (`lib/ssh-upload.ts`). `scripts/check-ssh-further.ts` holds this.
 
 These controls stand in two places: the tile chat (`terminal/tile-model.tsx`, which every tile, chat tab and
-Swarm tile shows) and SpaleChat (`chat/ChatPane.tsx`). The group room, the Swarm message bar and the Agent
-History screen have none; that screen opens `AgentSessionGui` to read saved sessions, never a running one.
+Swarm tile shows, and the web page through `agent.chips`) and SpaleChat (`chat/ChatPane.tsx`). The group room, the
+Swarm message bar and the Agent History screen have none; that screen opens `AgentSessionGui` to read saved
+sessions, never a running one.
 
 ## A terminal nobody sees keeps its size
 
@@ -141,6 +165,19 @@ matched by the folder and start time of that process (`typed_codex` in `src-taur
 there keeps it for the terminal's archive. A run typed after the launched agent ended takes that archive over
 (`session_history::witness_run`); a conversation another terminal holds is never taken, and a run whose
 conversation is not known yet is never answered with an earlier run's.
+
+Nothing the app starts outlives it, so an ssh is typed again. A terminal that was inside an ssh the person typed
+by hand keeps how that ssh reached its computer (`sshTyped` on the session: host, user, port, key, jump and
+config file, read from the ssh process by `Terminals::ssh_reach_of`; nothing secret), the folder its prompt
+showed and the agent running there. After a restart `App.tsx` types that ssh again (`openTypedSshSession` in
+`lib/ssh-open.ts`). At its password question the native side types the kept password itself
+(`Terminals::answer_ssh_typed`): only into that terminal's own ssh, only at the question for the computer it was
+started for, once per ssh process. The interface never holds it. With keeping off, or nothing kept for that
+computer, the terminal waits at the question. The agent is continued the way its CLI continues its last
+conversation (`continuedAgentLine` in `lib/ssh-computers.ts`: its own word and flags after the command, with a
+fresh start as the fallback), and only in a folder the prompt gave as a whole path. No prompt shows that folder
+once the agent draws its screen, so the tile keeps it while the agent runs (`notePromptSeen` in
+`lib/ssh-launch.ts`). `scripts/check-ssh-typed-restore.ts` holds the interface half.
 
 ## Everything outside the window speaks one protocol
 
@@ -182,6 +219,15 @@ A test that ends processes ends only its own: ones it started and holds, or ones
 walk by parent id is not proof, because a process id is used again and a stranger whose parent ended long ago
 looks like a child; a real child is never older than its parent (the tree probe in `term.rs` checks this link by
 link). The same holds for files and registry values: a test works in a scratch folder, never in the person's own.
+
+## A secret typed in a terminal is not a command
+
+A line typed where the terminal does not show typing (ssh's and sudo's password, a key's passphrase, a one-time
+code, a token) never goes into the command history, its counters or anything else the app writes down.
+`src/renderer/lib/typed-secret.ts` decides at every Enter (`terminal/TerminalPanel.tsx`): a line the terminal
+did not show where it was typed is not kept, and neither is one typed after a question that asks for a secret in
+so many words, shown or not. Anything new that records what a person types in a terminal asks it first.
+`scripts/check-typed-secret.ts` holds this.
 
 ## Before calling a change done
 

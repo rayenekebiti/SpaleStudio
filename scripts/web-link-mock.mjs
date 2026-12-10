@@ -27,11 +27,34 @@ const LIST_MOST = 5000;
 const PROJECT = 'C:\\work\\shop-app';
 const TOOLS = 'C:\\work\\tools';
 const now = () => new Date().toISOString();
+const ATTACH_PART = 2_097_150;
+const ATTACH_MOST = 20 * 1024 * 1024;
+
+// agent.commands: the "/" rows the tile's composer has for each CLI (terminalSlashRows in lib/cli-slash-commands.ts:
+// the CLI's own table, then what this computer adds, such as a project's own command). A few of them, in that shape.
+const slashRow = (name, detail, rest = {}) => ({ id: `/${name}`, title: `/${name}`, name, detail, ...rest, insert: `/${name} ` });
+const COMMAND_ROWS = {
+  claude: [
+    slashRow('clear', 'Start a new conversation with empty context', { hint: '[name]', aliases: ['reset', 'new'] }),
+    slashRow('compact', 'Summarize the conversation to free up context', { hint: '[instructions]' }),
+    slashRow('context', 'Show what is using the context window', { hint: '[all]', shows: 'terminal' }),
+    slashRow('effort', 'Set the effort level, or show it', { hint: '[level|auto|status]', shows: 'picker' }),
+    slashRow('model', 'Switch the model', { hint: '[model]', shows: 'picker' }),
+    slashRow('deploy-shop', 'Deploy the shop to the test server'),
+  ],
+  codex: [
+    slashRow('compact', 'Summarize the conversation to stay under the context limit'),
+    slashRow('model', 'Choose the model and reasoning effort', { hint: '[model]', shows: 'picker' }),
+    slashRow('review', 'Review my current changes and find issues', { shows: 'terminal' }),
+  ],
+};
 
 // ---------------------------------------------------------------- the scripted computer
 
 function scripted() {
   const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const levels = (ids, fallback) => ids.map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1), ...(id === fallback ? { isDefault: true } : {}) }));
+  const chatItem = (seq, id, kind, text, minutes) => ({ seq, id, turnId: null, kind, title: null, detail: null, status: null, text, exitCode: null, createdAt: Date.now() - minutes * 60_000, streaming: false, attachments: [] });
   const session = (id, name, cliId, kind, workspaceId, cwd, state, extra = {}) => ({
     id, historyKey: kind === 'agent' ? `hist-${id}` : null, name, cliId, kind, cwd, workspaceId, swarm: null, started: true,
     state, activity: null, question: null, questionDetail: null, choices: [], createdAt: at(40), ...extra,
@@ -83,6 +106,62 @@ function scripted() {
     },
     typed: {},
     conversations: {},
+    // What app.info names: the part before the first dot of every method the window answers (remoteFeatures).
+    features: ['agent', 'app', 'board', 'browser', 'chat', 'create', 'files', 'git', 'language', 'media', 'memory', 'programs', 'screen', 'sessions', 'swarm', 'terminal', 'workspaces'],
+    // agent.chips, as lib/remote-agent.ts answers it for each agent: what its tile's chips show and offer.
+    chips: {
+      's-max': {
+        cli: 'claude', supported: true, picker: false, queued: false, model: 'claude-sonnet-5', effort: 'high',
+        models: [
+          { id: 'claude-opus-5', label: 'Opus 5', detail: 'For the hardest work', efforts: levels(['low', 'medium', 'high', 'max'], 'high') },
+          { id: 'claude-sonnet-5', label: 'Sonnet 5', isDefault: true, efforts: levels(['low', 'medium', 'high', 'max'], 'high') },
+        ],
+        efforts: levels(['low', 'medium', 'high', 'max'], 'high'),
+        account: { chosen: 'own', accounts: [
+          { id: 'own', name: 'Claude Code login', kind: 'login', isDefault: true },
+          { id: 'acct-work', name: 'Work', kind: 'apiKey', isDefault: false },
+        ] },
+      },
+      's-ivy': {
+        cli: 'codex', supported: true, picker: false, queued: false, model: 'gpt-6-codex', effort: 'medium',
+        models: [{ id: 'gpt-6-codex', label: 'GPT-6 Codex', isDefault: true, efforts: levels(['low', 'medium', 'high'], 'medium') }],
+        efforts: levels(['low', 'medium', 'high'], 'medium'),
+        account: { chosen: 'own', accounts: [{ id: 'own', name: 'Codex login', kind: 'login', isDefault: true }] },
+      },
+    },
+    /** What the chips typed into each agent (`/model …`), in order. */
+    chipCommands: {},
+    /** Files that reached each agent's computer through agent.attach. */
+    attached: [],
+    uploads: new Map(),
+    // SpaleChat, as `overview` lists it (the native ChatThreadSummary) and as its items are kept.
+    chats: [{
+      provider: 'claude', cwd: PROJECT, model: null, effort: null, mode: 'ask', plan: false, id: 'c-notes', title: 'Release notes', status: 'idle',
+      nativeSessionId: null, createdAt: Date.now() - 3_600_000, updatedAt: Date.now() - 600_000, hasContent: true, lastError: null,
+      usage: { inputTokens: 1200, outputTokens: 300, costUsd: null }, activeTurnId: null, pendingApprovals: 0,
+    }],
+    chatItems: {
+      'c-notes': [
+        chatItem(1, 'ci1', 'user', 'Draft the release notes for 2.0.', 50),
+        chatItem(2, 'ci2', 'assistant', 'Here is a first draft:\n\n- A **total** on the cart page\n- Faster checkout', 49),
+      ],
+    },
+    // Swarms, as safeSwarm (automation-contract.ts) gives them, with their messages (SwarmMessage) and each agent's session.
+    swarms: [{
+      workspaceId: 'sw-checkout', name: 'Checkout', rootPath: PROJECT, goal: 'Make checkout work end to end.', status: 'active', createdAt: Date.now() - 7_200_000,
+      agents: [
+        { id: 'ag-lead', label: 'Lead', role: 'coordinator', agentType: 'claude', model: 'claude-sonnet-5', effort: 'high', status: 'running', activityText: 'Planning', sessionId: 's-max' },
+        { id: 'ag-build', label: 'Builder', role: 'builder', agentType: 'codex', model: 'gpt-6-codex', effort: 'medium', status: 'idle', sessionId: null },
+      ],
+      goals: [{ id: 'g1', title: 'Checkout works', status: 'active' }],
+      tasks: [],
+      messages: [
+        // The app keeps who wrote and who it is for by label ('@operator', '@all', an agent's label), not by agent id.
+        { id: 'sm1', fromAgentId: '@operator', toAgentId: '@all', content: 'Start with the payment form.', timestamp: Date.now() - 3_000_000, type: 'message' },
+        { id: 'sm2', fromAgentId: 'Lead', toAgentId: 'Builder', content: 'Build the payment form in **src/pay.ts**.', timestamp: Date.now() - 2_900_000, type: 'message' },
+        { id: 'sm3', fromAgentId: 'Builder', toAgentId: '@operator', content: 'The form is in; tests pass.', timestamp: Date.now() - 2_000_000, type: 'worker_done' },
+      ],
+    }],
     /** How long an agent works on a message before it answers. */
     replyMs: 500,
     files,
@@ -279,7 +358,36 @@ export async function startWebLinkMock({ dist, port = 0, token = MOCK_TOKEN, pin
     return session;
   };
   const workspacesOut = () => state.workspaces.map((w) => ({ ...w, sessionIds: state.sessions.filter((s) => s.workspaceId === w.id).map((s) => s.id) }));
-  const changed = (session) => toSessionWatchers({ kind: 'session', session: { ...session } });
+  const changed = (session) => { toSessionWatchers({ kind: 'session', session: { ...session } }); sendWaitingPick(session); };
+  const toEveryone = (event) => { for (const conn of conns) if (conn.proved) push(conn, event); };
+  const agentNamed = (id) => {
+    const session = sessionNamed(id);
+    if (session.kind !== 'agent') throw new Error('That session is a terminal, not an agent.');
+    return session;
+  };
+  const chipsOf = (session) => {
+    const own = state.chips[session.id];
+    if (!own) return { cli: session.cliId ?? '', supported: false, picker: false, queued: false, model: '', effort: '', models: [], efforts: [], account: null };
+    const { waiting, ...chips } = own;
+    return JSON.parse(JSON.stringify(chips));
+  };
+  const chatNamed = (id) => {
+    const chat = state.chats.find((c) => c.id === id);
+    if (!chat) throw new Error('That conversation is not here any more.');
+    return chat;
+  };
+  const swarmNamed = (id) => {
+    const swarm = state.swarms.find((s) => s.workspaceId === id);
+    if (!swarm) throw new Error('That Swarm is not here any more.');
+    return swarm;
+  };
+  const safeName = (name) => {
+    const leaf = String(name).split(/[\\/]/).pop() ?? '';
+    let clean = [...leaf].map((c) => (/[A-Za-z0-9._-]/.test(c) ? c : '-')).join('').replace(/-{2,}/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+    if (clean.length > 80) clean = clean.slice(clean.length - 80).replace(/^[-.]+/, '');
+    if (!clean || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(clean)) clean = `file${clean ? `-${clean}` : ''}`;
+    return clean;
+  };
   const transcriptChanged = (sessionId) => toSessionWatchers({ kind: 'transcript', sessionId, cursor: '' });
   const addItem = (sessionId, item) => { state.transcripts[sessionId] ??= []; state.transcripts[sessionId].push({ at: now(), ...item }); transcriptChanged(sessionId); };
   const later = (ms, run) => setTimeout(run, ms);
@@ -350,7 +458,7 @@ export async function startWebLinkMock({ dist, port = 0, token = MOCK_TOKEN, pin
   const commitInfo = (c) => ({ hash: c.hash, shortHash: c.hash.slice(0, 7), author: c.author, email: 'me@example.invalid', date: new Date(Date.now() - c.minutes * 60_000).toISOString(), message: c.message, refs: '' });
 
   const methods = {
-    'app.info': () => ({ version: '1.8.83', computer: 'lab-pc', user: 'me', platform: 'windows', protocol: 1, features: ['sessions', 'terminal', 'git', 'files'] }),
+    'app.info': () => ({ version: '1.8.83', computer: 'lab-pc', user: 'me', platform: 'windows', protocol: 1, features: state.features }),
     'language.get': () => ({ language, active: language, available: ['en', 'zh-CN'], system: 'en' }),
     'workspaces.list': () => ({ workspaces: workspacesOut() }),
     'sessions.list': () => ({ sessions: state.sessions.map((s) => ({ ...s })) }),
@@ -563,7 +671,146 @@ export async function startWebLinkMock({ dist, port = 0, token = MOCK_TOKEN, pin
       for (const key of [...state.files.keys()]) if (key === file || key.startsWith(`${file}/`)) state.files.delete(key);
       return { ok: true };
     },
+
+    // ---------------------------------------------------------- the agent's chat face (lib/remote-agent.ts)
+    'agent.chips': (p) => chipsOf(agentNamed(p.sessionId)),
+    'agent.pick': (p) => {
+      const session = agentNamed(p.sessionId);
+      const chips = chipsOf(session);
+      const chip = String(p.chip ?? '');
+      if (session.state === 'ended') throw new Error('That session has ended.');
+      if (chip === 'account') {
+        if (!chips.account) throw new Error(`${session.cliId === 'codex' ? 'Codex' : 'Claude Code'} has no accounts to choose from in SpaleStudio.`);
+        if (!chips.account.accounts.some((one) => one.id === p.id)) throw new Error('That account is not in the list agent.chips gives.');
+        state.chips[session.id].account.chosen = p.id;
+        return { ...chipsOf(session), terminal: false };
+      }
+      if (chip !== 'model' && chip !== 'effort') throw new Error('chip is "model", "effort" or "account".');
+      if (!chips.supported) throw new Error(`The model of ${session.cliId} is not chosen from SpaleStudio.`);
+      const own = state.chips[session.id];
+      let command;
+      if (chips.picker) command = chip === 'model' ? '/models' : '/variants';
+      else {
+        const id = String(p.id ?? '').trim();
+        const listed = chip === 'model' ? [chips.model, ...chips.models.map((one) => one.id)] : chips.efforts.map((one) => one.id);
+        if (!id || !listed.includes(id)) throw new Error(chip === 'model' ? 'That model is not in the list agent.chips gives.' : 'That level is not in the list agent.chips gives.');
+        if (chips[chip] === id) return { ...chipsOf(session), terminal: false };
+        own[chip] = id;
+        if (chip === 'model') own.efforts = own.models.find((one) => one.id === id)?.efforts ?? own.efforts;
+        command = chip === 'model' ? `/model ${id}` : session.cliId === 'codex' ? `/model --reasoning=${id}` : `/effort ${id}`;
+      }
+      // Typed into the agent at once when it is free, else when its turn ends (sessions.watch tells that).
+      const send = () => { (state.chipCommands[session.id] ??= []).push(command); own.queued = false; };
+      if (session.state === 'idle') { send(); return { ...chipsOf(session), terminal: !!chips.picker }; }
+      own.queued = true;
+      own.waiting = send;
+      return { ...chipsOf(session), terminal: false };
+    },
+    'agent.commands': (p) => {
+      const session = agentNamed(p.sessionId);
+      return { cli: session.cliId, rows: COMMAND_ROWS[session.cliId] ?? [] };
+    },
+    'agent.attach': (p, conn) => {
+      if (typeof p.data !== 'string') throw new Error('data is the file in base64.');
+      if (p.data.length > ATTACH_PART / 3 * 4) throw new Error('A part of a file is at most 2097150 bytes.');
+      const data = p.data;
+      if (data.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error('data is the file in base64.');
+      const parts = p.parts === undefined ? 1 : Number(p.parts);
+      const part = p.part === undefined ? 0 : Number(p.part);
+      const bytes = Buffer.from(data, 'base64').length;
+      if (!Number.isInteger(parts) || parts < 1 || parts > Math.ceil(ATTACH_MOST / ATTACH_PART) || !Number.isInteger(part) || part < 0 || part >= parts) throw new Error('part and parts number the pieces of one file, from 0.');
+      if (bytes > ATTACH_PART) throw new Error('A part of a file is at most 2097150 bytes.');
+      if (part < parts - 1 && bytes !== ATTACH_PART) throw new Error('Every part of a file but its last is 2097150 bytes.');
+      let upload;
+      let uploadId = String(p.upload ?? '');
+      if (part === 0) {
+        const session = agentNamed(p.sessionId);
+        if (session.state === 'ended') throw new Error('That session has ended.');
+        const name = String(p.name ?? '').trim();
+        if (!name) throw new Error('Give the file a name.');
+        upload = { conn: conn.id, sessionId: session.id, name, parts, next: 0, data: [], bytes: 0 };
+        uploadId = crypto.randomUUID();
+        state.uploads.set(uploadId, upload);
+      } else {
+        upload = state.uploads.get(uploadId);
+        if (!upload || upload.conn !== conn.id || upload.sessionId !== p.sessionId) throw new Error('That file is not on its way any more. Send it again.');
+      }
+      if (part !== upload.next || parts !== upload.parts) { state.uploads.delete(uploadId); throw new Error('The parts of that file came out of order. Send it again.'); }
+      upload.data.push(data); upload.bytes += bytes; upload.next += 1;
+      if (upload.bytes > ATTACH_MOST) { state.uploads.delete(uploadId); throw new Error('Each attachment must be 20 MiB or smaller.'); }
+      if (upload.next < upload.parts) return { upload: uploadId, received: upload.next };
+      state.uploads.delete(uploadId);
+      const session = agentNamed(upload.sessionId);
+      // Kept in the agent's project, in a folder Git leaves alone, under a name any computer takes.
+      const at = `${session.cwd}\\.spale\\web-files\\${crypto.randomBytes(6).toString('hex')}\\${safeName(upload.name)}`;
+      state.attached.push({ sessionId: session.id, path: at, size: upload.bytes, sha1: crypto.createHash('sha1').update(Buffer.from(upload.data.join(''), 'base64')).digest('hex') });
+      return { path: at, insert: /[\s&()[\]{}^=;!'+,`~]/.test(at) ? `"${at}"` : at, there: false, name: upload.name, size: upload.bytes };
+    },
+
+    // ---------------------------------------------------------- SpaleChat and Swarm (remote-control.ts)
+    overview: () => ({
+      swarms: state.swarms.map(({ messages, ...swarm }) => ({ ...swarm, agents: swarm.agents.map(({ sessionId, ...agent }) => agent) })),
+      chats: state.chats.map((chat) => ({ ...chat })),
+    }),
+    'chat.read': (p) => {
+      const chat = chatNamed(p.id);
+      return { id: chat.id, title: chat.title, provider: chat.provider, status: chat.status, items: (state.chatItems[chat.id] ?? []).slice(-100).map((item) => ({ id: item.id, kind: item.kind, text: item.text.slice(0, 8000), title: item.title ?? null, at: item.createdAt, streaming: !!item.streaming })) };
+    },
+    'chat.send': (p) => {
+      const chat = chatNamed(p.id);
+      const text = String(p.text ?? '');
+      if (!text.trim()) throw new Error('Write something to send.');
+      const items = (state.chatItems[chat.id] ??= []);
+      const n = state.seq++;
+      items.push({ seq: items.length + 1, id: `cu${n}`, turnId: `turn${n}`, kind: 'user', title: null, detail: null, status: null, text, exitCode: null, createdAt: Date.now(), streaming: false, attachments: [] });
+      Object.assign(chat, { status: 'running', activeTurnId: `turn${n}`, updatedAt: Date.now() });
+      toEveryone({ kind: 'chat' });
+      later(state.replyMs, () => {
+        items.push({ seq: items.length + 1, id: `ca${n}`, turnId: `turn${n}`, kind: 'assistant', title: null, detail: null, status: null, text: `Noted: ${text}`, exitCode: null, createdAt: Date.now(), streaming: false, attachments: [] });
+        Object.assign(chat, { status: 'idle', activeTurnId: null, updatedAt: Date.now() });
+        toEveryone({ kind: 'chat' });
+      });
+      return { ok: true, turnId: `turn${n}` };
+    },
+    'swarm.read': (p) => {
+      const swarm = swarmNamed(p.id);
+      return { ...swarm, agents: swarm.agents.map((agent) => ({ ...agent, sessionId: agent.sessionId ?? null })), messages: swarm.messages.slice(-100).map((m) => ({ ...m, content: m.content.slice(0, 8000) })) };
+    },
+    'swarm.send': (p) => {
+      const swarm = swarmNamed(p.id);
+      const wanted = String(p.target ?? '') || 'all';
+      const target = wanted === 'all' ? '@all' : swarm.agents.find((a) => a.id === wanted || a.label === wanted)?.label;
+      if (!target) throw new Error('No agent of that name in this Swarm.');
+      const text = String(p.text ?? '');
+      if (!text.trim()) throw new Error('Write something to send.');
+      const to = target === '@all' ? swarm.agents : swarm.agents.filter((a) => a.label === target);
+      swarm.messages.push({ id: `sm${state.seq++}`, fromAgentId: '@operator', toAgentId: target, content: text.trim(), timestamp: Date.now(), type: 'message' });
+      toEveryone({ kind: 'swarm' });
+      return { delivery: to.map((a) => ({ label: a.label, state: a.status === 'running' ? 'busy' : 'typed' })) };
+    },
+    'swarm.stop': (p) => {
+      const swarm = swarmNamed(p.id);
+      swarm.status = 'idle';
+      for (const agent of swarm.agents) agent.status = 'done';
+      toEveryone({ kind: 'swarm' });
+      const { messages, ...safe } = swarm;
+      return { ...safe, agents: safe.agents.map(({ sessionId, ...agent }) => agent) };
+    },
+    'swarm.resume': (p) => {
+      const swarm = swarmNamed(p.id);
+      swarm.status = 'active';
+      for (const agent of swarm.agents) agent.status = 'running';
+      toEveryone({ kind: 'swarm' });
+      const { messages, ...safe } = swarm;
+      return { ...safe, agents: safe.agents.map(({ sessionId, ...agent }) => agent) };
+    },
   };
+
+  /** A chip pick that waited for the agent's turn to end goes out once it is free, as the window's chips send it. */
+  function sendWaitingPick(session) {
+    const own = state.chips[session.id];
+    if (session.state === 'idle' && own?.waiting) { const send = own.waiting; delete own.waiting; send(); }
+  }
 
   function answer(conn, method, params) {
     const run = methods[method];
@@ -597,6 +844,8 @@ export async function startWebLinkMock({ dist, port = 0, token = MOCK_TOKEN, pin
     connected: () => [...conns].filter((c) => c.proved).length,
     /** How many times a page has opened /link. */
     opened: () => nextConn - 1,
+    /** Changes what an agent's chips show (agent.chips), as the window working it out again would. */
+    setChips(sessionId, patch) { Object.assign(state.chips[sessionId], patch); },
     /** The language SpaleStudio on "that computer" speaks (language.get). */
     setLanguage(code) { language = code; },
     reset() { state = scripted(); wrong = []; lockedUntil = 0; language = 'en'; },

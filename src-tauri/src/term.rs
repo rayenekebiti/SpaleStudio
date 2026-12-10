@@ -560,6 +560,95 @@ fn visit_with<T>(typed: &crate::sshtyped::Typed, remote: &crate::terminal_runtim
     done
 }
 
+/// How the app's own ssh reaches a computer the person went on to from the one a terminal's ssh is on, with an
+/// `ssh` typed there: through that first computer, as one more jump after any it was itself reached through.
+#[cfg(windows)]
+fn inner_reach(reach: &serde_json::Value, inner: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let text = |value: &serde_json::Value, key: &str| value[key].as_str().unwrap_or("").trim().to_string();
+    let (host, user, port) = (text(reach, "host"), text(reach, "user"), reach["port"].as_u64().unwrap_or(0));
+    let hop = format!("{}{}{}", if user.is_empty() { String::new() } else { format!("{user}@") },
+        if host.contains(':') { format!("[{host}]") } else { host }, if port > 0 { format!(":{port}") } else { String::new() });
+    let before = text(reach, "jump");
+    Ok(serde_json::json!({
+        "id": "", "host": text(inner, "host"), "user": text(inner, "user"), "port": inner["port"].as_u64().unwrap_or(0),
+        "keyFile": reach["keyFile"], "configFile": reach["configFile"],
+        "jump": if before.is_empty() { hop } else { format!("{before},{hop}") },
+    }))
+}
+
+/// A visit by the app's own ssh to a computer the person went on to from the one a terminal's ssh is on (`inner`:
+/// the `ssh` they typed there). It goes through that first computer, trusts for the second one only the host key
+/// the first one holds for it, and answers ssh's questions with what the person typed in this terminal: to their
+/// own ssh, and on the other side to the ssh they started there. A password the second computer refuses is
+/// dropped. Nothing of it outlives that ssh.
+#[cfg(windows)]
+fn visit_inner_with<T>(typed: &crate::sshtyped::Typed, remote: &crate::terminal_runtime::Remote, key_file: &str, inner: &serde_json::Value,
+    visit: impl FnOnce(&crate::sshremote::Destination) -> Result<T, String>) -> Result<T, String> {
+    let reach = ssh_reach(remote, key_file)?;
+    let answers = typed.answers(&remote.process_id);
+    let through = crate::sshremote::Destination::from(&reach)?.with_typed(answers.clone());
+    let further = inner_reach(&reach, inner)?;
+    let host = further["host"].as_str().unwrap_or("").to_string();
+    let keys = crate::sshremote::keys_known_there(&through, &host, further["port"].as_u64().map(|port| port as u16).filter(|port| *port > 0))?;
+    if keys.is_empty() { return Err("The computer in between holds no host key for the one the agent is on, so SpaleStudio cannot tell it is the same computer.".into()); }
+    let folder = crate::core::user_data_path().join("ssh-known");
+    std::fs::create_dir_all(&folder).map_err(|_| "SpaleStudio could not write in its own folder.".to_string())?;
+    let file = folder.join(format!("{}.hosts", crate::core::new_uuid()));
+    std::fs::write(&file, keys.join("\n") + "\n").map_err(|_| "SpaleStudio could not write in its own folder.".to_string())?;
+    let there = crate::sshremote::Destination::from(&further).map(|there| there.with_typed(answers).with_known_hosts(file.clone()));
+    let done = there.and_then(|there| visit(&there));
+    let _ = std::fs::remove_file(&file);
+    if done.as_ref().is_err_and(|error| crate::sshremote::refused(error)) { typed.forget_for(&remote.process_id, &host); }
+    done
+}
+
+/// Where answers typed to ssh are kept for after a restart. The app's own is its protected store, and only
+/// when the person turned that on in Settings > SSH.
+pub(crate) trait KeptTyped {
+    fn on(&self) -> bool;
+    fn keep(&self, question: &str, answer: &str);
+    fn forget(&self, question: &str);
+}
+struct TypedStore;
+impl KeptTyped for TypedStore {
+    fn on(&self) -> bool { keeps_typed_ssh() }
+    fn keep(&self, question: &str, answer: &str) {
+        if crate::secrets::typed_ssh_keep(question, answer) {
+            // A version before 1.8.85 may have written this very line into the command history.
+            crate::data::forget_history_lines(&[answer.to_string()]);
+        }
+    }
+    fn forget(&self, question: &str) { crate::secrets::typed_ssh_forget(question); }
+}
+
+/// Whether what is typed at ssh's password question is kept after the app is closed: off unless the person
+/// turned it on.
+pub fn keeps_typed_ssh() -> bool {
+    // Asked at every look at the terminals while an answer waits: the settings file is read at most every few seconds.
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, on)) = *last { if at.elapsed() < Duration::from_secs(3) { return on; } }
+    let on = crate::core::read_settings(crate::data::current_user_id()).get("sshKeepTyped").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    *last = Some((Instant::now(), on));
+    on
+}
+
+/// One look at the terminals' sshs, for what was typed to them. A kept answer the app gave back that its ssh
+/// asks for again was refused, and is dropped from the store. An answer an ssh has taken (`Typed::settled`) is
+/// kept for after a restart when it is the password of the computer that ssh went to (`sshtyped::own_password`)
+/// and the person chose to keep those.
+fn keep_taken_answers(typed: &crate::sshtyped::Typed, asking: &HashMap<String,(String,u64)>,
+    went_to: &HashMap<String,(Option<String>,Option<String>)>, wait: Duration, store: &dyn KeptTyped) {
+    for question in typed.asked_again(asking) { store.forget(&question); }
+    // While keeping is off an answer goes on waiting: turned on later, it is kept without being typed again.
+    if !typed.waiting() || !store.on() { return; }
+    for answer in typed.settled(asking, wait) {
+        let Some((host, address)) = went_to.get(&answer.process) else { continue };
+        let ssh = crate::sshtyped::Ssh { process: &answer.process, host: host.as_deref(), address: address.as_deref() };
+        if crate::sshtyped::own_password(&answer.question, &ssh) { store.keep(&answer.question, &answer.text); }
+    }
+}
+
 /// The ssh process this terminal was last seen in, while that process is still running.
 fn own_ssh(s: &Session) -> Option<crate::terminal_runtime::Remote> {
     let remote = s.runtime.last.as_ref()?.remote.clone().flatten()?;
@@ -1032,6 +1121,9 @@ impl Terminals {
         let mut runs=Vec::new();
         // The ssh processes typed in the terminals, when every terminal's could be told.
         let mut typed_sshs=Some(Vec::new());
+        // ssh's own question each terminal's ssh has on show now, and the computer each of those sshs went to.
+        let mut asking: HashMap<String,(String,u64)> = HashMap::new();
+        let mut went_to: HashMap<String,(Option<String>,Option<String>)> = HashMap::new();
         let rows: Vec<_> = map.values_mut().map(|s| {
             let ended = s.ended || s.live.as_ref().is_some_and(|l| !l.alive.load(Ordering::SeqCst));
             let expected = s.cli_id.as_deref().or(s.resource_provider.as_deref());
@@ -1056,7 +1148,11 @@ impl Terminals {
             if let Some(launch) = &state.launch { row["launch"] = serde_json::json!(launch); }
             match &state.remote {
                 None => typed_sshs=None,
-                Some(Some(remote)) => if let Some(known)=typed_sshs.as_mut() { known.push(remote.process_id.clone()); },
+                Some(Some(remote)) => {
+                    if let Some(known)=typed_sshs.as_mut() { known.push(remote.process_id.clone()); }
+                    if let Some(on_show)=s.shown.lock().unwrap_or_else(|e| e.into_inner()).asking() { asking.insert(remote.process_id.clone(), on_show.clone()); }
+                    went_to.insert(remote.process_id.clone(), (remote.host.clone(), remote.address.clone()));
+                }
                 Some(None) => {}
             }
             if fresh {
@@ -1070,6 +1166,7 @@ impl Terminals {
         // What was typed to an ssh that has ended goes with it.
         if let Some(alive)=typed_sshs { crate::sshtyped::typed().keep_only(&alive); }
         for answer in attached { crate::sshtyped::typed().remember(answer); }
+        keep_taken_answers(crate::sshtyped::typed(), &asking, &went_to, crate::sshtyped::SETTLE, &TypedStore);
         for (id,running) in bus_tiles { crate::agentbus::observe(&id,running); }
         for (id,archive) in boundaries {
             if crate::terminal_continuity::disable_resume(&archive).is_ok() {
@@ -1158,13 +1255,70 @@ impl Terminals {
         Ok(serde_json::json!(true))
     }
 
+    /// The terminal's own ssh is asking for the password of the computer it was started for, and the person
+    /// chose to keep what they type there (Settings > SSH): types back what was kept for exactly that question.
+    /// It is for a terminal the app reopened into an ssh the person had typed by hand. Each ssh process is
+    /// answered once; a question that comes back means the kept answer was refused, and it is dropped
+    /// (`keep_taken_answers`). Any other question is left to the person: a passphrase, a jump host's password, a
+    /// one-time code.
+    pub fn answer_ssh_typed(&self, id: &str) -> Result<serde_json::Value, String> {
+        self.answer_ssh_typed_from(id, &|question| if keeps_typed_ssh() { crate::secrets::typed_ssh_kept(question) } else { None })
+    }
+
+    pub(crate) fn answer_ssh_typed_from(&self, id: &str, kept: &dyn Fn(&str) -> Option<String>) -> Result<serde_json::Value, String> {
+        self.runtime_states_with(true);
+        let (remote, question, since) = {
+            let map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let session = map.get(id).ok_or("This terminal no longer exists.")?;
+            let remote = session.runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten()
+                .ok_or("This terminal is not inside an ssh.")?;
+            let shown = session.shown.lock().unwrap_or_else(|e| e.into_inner());
+            let Some((question, since)) = shown.asking().cloned() else { return Ok(serde_json::json!(false)) };
+            (remote, question, since)
+        };
+        let ssh = crate::sshtyped::Ssh { process: &remote.process_id, host: remote.host.as_deref(), address: remote.address.as_deref() };
+        if !crate::sshtyped::own_password(&question, &ssh) { return Ok(serde_json::json!(false)); }
+        let Some(text) = kept(&question) else { return Ok(serde_json::json!(false)) };
+        static ANSWERED: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+        {
+            let mut answered = ANSWERED.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+            if answered.len() >= 256 { answered.clear(); }
+            if !answered.insert(format!("{id}#{}", remote.process_id)) { return Ok(serde_json::json!(false)); }
+        }
+        // The app answers this one itself: what it types is not something a person typed now.
+        if let Some(session) = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
+            let shown = session.shown.lock().unwrap_or_else(|e| e.into_inner());
+            if shown.asking().is_none_or(|(now, at)| *now != question || *at != since) { return Ok(serde_json::json!(false)); }
+            session.typed.unask(&shown);
+        }
+        crate::sshtyped::typed().remember_given(crate::sshtyped::Answer { process: remote.process_id.clone(), question, text: text.clone() }, since);
+        self.write(id, &format!("{text}\r"));
+        Ok(serde_json::json!(true))
+    }
+
+    /// How this terminal's own ssh got to its computer, for opening the same ssh again after a restart: the
+    /// address, user and port it was started for, and its key, jump host and config file when it named them.
+    /// Nothing in it is secret; a terminal that is in no ssh has none.
+    pub fn ssh_reach_of(&self, id: &str) -> serde_json::Value {
+        let remote = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
+            .and_then(|s| s.runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten());
+        let Some(reach) = remote.and_then(|remote| ssh_reach(&remote, "").ok()) else { return serde_json::Value::Null };
+        serde_json::json!({ "host": reach["host"], "user": reach["user"], "port": reach["port"],
+            "keyFile": reach["keyFile"], "jump": reach["jump"], "configFile": reach["configFile"] })
+    }
+
     /// Sends files to the computer this terminal's ssh is on, the way that ssh got there (`visit_as_typed`).
-    pub fn ssh_upload(&self, id: &str, slug: &str, key_file: &str, paths: Vec<String>) -> Result<serde_json::Value, String> {
+    /// With `inner`, the computer the person went on to from there with an `ssh` typed on it, the files go to
+    /// that one, where the agent is (`visit_inner_with`).
+    pub fn ssh_upload(&self, id: &str, slug: &str, key_file: &str, paths: Vec<String>, inner: &serde_json::Value) -> Result<serde_json::Value, String> {
         self.runtime_states_with(true);
         let remote = self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id)
             .ok_or("This terminal no longer exists.")?
             .runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten()
             .ok_or("This terminal is not inside an ssh.")?;
+        if inner["host"].as_str().is_some_and(|host| !host.trim().is_empty()) {
+            return visit_inner_with(crate::sshtyped::typed(), &remote, key_file, inner, |there| crate::sshupload::upload(there, &paths));
+        }
         visit_as_typed(&remote, key_file, slug, |there| crate::sshupload::upload(there, &paths))
     }
 
@@ -1182,6 +1336,21 @@ impl Terminals {
         // Already answered by an Enter while it was on show: the line typed next is for whatever comes after it.
         if session.typed.answered(&question, &session.shown.lock().unwrap_or_else(|e| e.into_inner())) { return serde_json::json!(false); }
         session.typed.ask(process.to_string(), question);
+        serde_json::json!(true)
+    }
+
+    /// The person typed an `ssh` to `host` at the prompt of the computer this terminal's own ssh (`process`) went
+    /// to; an empty `host` says they are back from it. That ssh's question for the password of `host` then
+    /// counts as one of ssh's own, so an Enter pressed before the interface saw the question still keeps the line
+    /// for the app's visit to that computer (`visit_inner_with`).
+    pub fn ssh_went_on(&self, id: &str, process: &str, host: &str) -> serde_json::Value {
+        let host = host.trim();
+        if host.len() > 255 || host.starts_with('-') || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-[]".contains(&b)) { return serde_json::json!(false); }
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(session) = map.get_mut(id) else { return serde_json::json!(false) };
+        let own = session.runtime.last.as_ref().and_then(|state| state.remote.clone()).flatten().is_some_and(|remote| remote.process_id == process);
+        if !own { return serde_json::json!(false); }
+        session.typed.went_on(process.to_string(), host.to_string());
         serde_json::json!(true)
     }
 
@@ -2772,6 +2941,9 @@ mod identity_tests {
     #[test]
     fn authenticated_turn_accounting_does_not_require_an_archive() {
         let terminals = Arc::new(Terminals::for_component_test());
+        // The bus keeps one identity per terminal id for the whole test program, and every test's first terminal
+        // is `t1`: one created beside this test would replace the identity stamped here. An id of its own.
+        terminals.next.store(7_305_113, Ordering::SeqCst);
         let created = terminals.create(&serde_json::json!({"resourceProvider":"codex","_resourceWindow":"owner"})).unwrap();
         let id = created["id"].as_str().unwrap();
         crate::agentbus::begin_generation(id, "fixture-turn-accounting");
@@ -3342,7 +3514,7 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
         assert_eq!(terminals.ssh_asked(&id, &process, "me@lab-pc's password: "), false);
         // Asked again, with that ssh already seen: kept under it at once, with no look in between.
         std::fs::write(cwd.join("again"), "").unwrap();
-        asking(Some(first));
+        let (_, second) = asking(Some(first));
         terminals.write(&id, "hunter3\r");
         assert_eq!(kept(), vec![("me@lab-pc's password:".to_string(), "hunter3".to_string())]);
         terminals.write(&id, "a later line\r");
@@ -3352,6 +3524,41 @@ save();fs.writeFileSync('ready','yes');process.stdin.resume();
         terminals.disconnect_ssh(&id).unwrap();
         wait("the tracker to see the second ssh gone", &|| row()["remote"].is_null());
         assert!(kept().is_empty(), "kept after its ssh ended");
+
+        // A terminal the app opened again into that ssh after a restart: its question for the password of the
+        // computer it was started for is answered with what was kept for exactly that question, once.
+        std::fs::remove_file(cwd.join("again")).unwrap();
+        terminals.write(&id, &format!("\"{}\" -o \"ProxyCommand=cmd /d /c {}\" -p 2222 me@lab-pc\r", ssh.display(), cwd.join("ask.cmd").display()));
+        let (question, third) = asking(Some(second));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let process = loop {
+            let seen = row();
+            if seen["remote"]["host"] == "lab-pc" { if let Some(process) = seen["remote"]["processId"].as_str() { break process.to_string(); } }
+            assert!(Instant::now() < deadline, "the tracker did not see the third ssh: {seen}");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let kept = || crate::sshtyped::typed().answers(&process);
+        assert_eq!(terminals.answer_ssh_typed_from(&id, &|_| None).unwrap(), false, "nothing kept for it: the question is left to the person");
+        assert!(kept().is_empty());
+        let asked_for = std::cell::RefCell::new(Vec::new());
+        let from_before = |question: &str| { asked_for.borrow_mut().push(question.to_string()); Some("kept-pass".to_string()) };
+        assert_eq!(terminals.answer_ssh_typed_from(&id, &from_before).unwrap(), true);
+        assert_eq!(*asked_for.borrow(), vec![question.clone()], "asked for exactly the question on show");
+        assert_eq!(kept(), vec![(question.clone(), "kept-pass".to_string())], "held for the app's own visits like a typed one");
+        assert_eq!(terminals.answer_ssh_typed_from(&id, &from_before).unwrap(), false, "each ssh is answered once");
+        terminals.write(&id, "a later line\r");
+        assert_eq!(kept().len(), 1, "what the app typed is not a person's answer");
+        let states = terminals.runtime_states().to_string();
+        assert!(!states.contains("kept-pass"), "nothing of it reaches the interface: {states}");
+        // The other computer refuses it and ssh asks again: what was kept was wrong, and no visit tries it.
+        std::fs::write(cwd.join("again"), "").unwrap();
+        asking(Some(third));
+        terminals.runtime_states();
+        assert!(kept().is_empty(), "a refused answer was still held");
+        assert_eq!(terminals.answer_ssh_typed_from("no such terminal", &from_before).is_err(), true);
+        terminals.disconnect_ssh(&id).unwrap();
+        wait("the tracker to see the third ssh gone", &|| row()["remote"].is_null());
+        assert_eq!(terminals.answer_ssh_typed_from(&id, &from_before).is_err(), true, "a terminal in no ssh is answered nothing");
         println!("launch and ssh fixture: both halves ran, with a real ssh process, and an answer typed before the app looked was kept");
         terminals.close_and_flush(&id).unwrap();
     }
@@ -4653,6 +4860,80 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
 mod ssh_reach_tests {
     use super::*;
     use crate::terminal_runtime::Remote;
+
+    #[test]
+    fn a_computer_one_ssh_further_is_reached_through_the_first_and_only_its_refused_password_is_dropped() {
+        let reach = serde_json::json!({"id":"","host":"lab-pc","user":"me","port":2222,"keyFile":"C:\\keys\\id_lab","jump":"","configFile":"C:\\cfg\\lab"});
+        let inner = serde_json::json!({"host":"inner-pc","user":"root","port":2200});
+        assert_eq!(inner_reach(&reach, &inner).unwrap(), serde_json::json!({
+            "id":"","host":"inner-pc","user":"root","port":2200,"keyFile":"C:\\keys\\id_lab","configFile":"C:\\cfg\\lab","jump":"me@lab-pc:2222"}));
+        // The first computer was itself reached through one: the new jump comes after it. An IPv6 address is bracketed.
+        let through_gate = serde_json::json!({"id":"","host":"fe80::7","user":"","port":0,"keyFile":"","jump":"me@gate-pc","configFile":""});
+        assert_eq!(inner_reach(&through_gate, &serde_json::json!({"host":"inner-pc"})).unwrap()["jump"], "me@gate-pc,[fe80::7]");
+        // An address that ssh could read as an option is refused where the visit is built.
+        assert!(crate::sshremote::Destination::from(&inner_reach(&reach, &serde_json::json!({"host":"-oProxyCommand=calc"})).unwrap()).is_err());
+
+        // The second computer refuses: only what was typed for it is dropped, the first computer's answer stays.
+        let typed = crate::sshtyped::Typed::default();
+        let answer = |question: &str, text: &str| crate::sshtyped::Answer { process: "41:7".into(), question: question.into(), text: text.into() };
+        typed.remember(answer("me@lab-pc's password:", "outer"));
+        typed.remember(answer("root@inner-pc's password:", "inner"));
+        typed.forget_for("41:7", "INNER-PC");
+        assert_eq!(typed.answers("41:7"), vec![("me@lab-pc's password:".to_string(), "outer".to_string())]);
+        typed.forget_for("41:7", "no-such-pc");
+        typed.forget_for("1:1", "lab-pc");
+        assert_eq!(typed.answers("41:7").len(), 1);
+    }
+
+    #[test]
+    fn only_a_taken_password_of_the_computer_its_ssh_went_to_is_kept_after_a_restart() {
+        #[derive(Default)]
+        struct Store { on: bool, kept: Mutex<Vec<(String, String)>>, forgotten: Mutex<Vec<String>> }
+        impl KeptTyped for Store {
+            fn on(&self) -> bool { self.on }
+            fn keep(&self, question: &str, answer: &str) { self.kept.lock().unwrap().push((question.into(), answer.into())); }
+            fn forget(&self, question: &str) { self.forgotten.lock().unwrap().push(question.into()); }
+        }
+        let typed = crate::sshtyped::Typed::default();
+        let answer = |process: &str, question: &str, text: &str| crate::sshtyped::Answer { process: process.into(), question: question.into(), text: text.into() };
+        typed.remember(answer("41:7", "me@lab-pc's password:", "hunter2"));
+        typed.remember(answer("41:7", "me@jump-pc's password:", "the jump host's"));
+        typed.remember(answer("41:7", "enter passphrase for key 'c:\\keys\\id_ed25519':", "a passphrase"));
+        typed.remember(answer("52:9", "me@other-pc's password:", "refused there"));
+        let went_to: HashMap<String, (Option<String>, Option<String>)> = HashMap::from([
+            ("41:7".to_string(), (Some("lab-pc".to_string()), Some("10.1.2.3".to_string()))),
+            ("52:9".to_string(), (Some("other-pc".to_string()), None)),
+        ]);
+        // The second ssh is asking again: its answer was not taken.
+        let asking = HashMap::from([("52:9".to_string(), ("me@other-pc's password:".to_string(), 4u64))]);
+
+        // Keeping is off: nothing is written, and the answers go on waiting.
+        let off = Store::default();
+        keep_taken_answers(&typed, &asking, &went_to, Duration::ZERO, &off);
+        assert!(off.kept.lock().unwrap().is_empty());
+        // Not long enough yet.
+        let on = Store { on: true, ..Default::default() };
+        keep_taken_answers(&typed, &asking, &went_to, Duration::from_secs(60), &on);
+        assert!(on.kept.lock().unwrap().is_empty());
+        // Taken: only the password of the computer that ssh went to. Not a jump host's, not a passphrase, and not
+        // one whose ssh is asking again.
+        keep_taken_answers(&typed, &asking, &went_to, Duration::ZERO, &on);
+        assert_eq!(*on.kept.lock().unwrap(), vec![("me@lab-pc's password:".to_string(), "hunter2".to_string())]);
+        keep_taken_answers(&typed, &asking, &went_to, Duration::ZERO, &on);
+        assert_eq!(on.kept.lock().unwrap().len(), 1, "kept once");
+        // That second ssh went on after a newer answer: kept then.
+        typed.remember(answer("52:9", "me@other-pc's password:", "right this time"));
+        keep_taken_answers(&typed, &HashMap::new(), &went_to, Duration::ZERO, &on);
+        assert_eq!(on.kept.lock().unwrap().last(), Some(&("me@other-pc's password:".to_string(), "right this time".to_string())));
+
+        // An answer the app gave back from the store that is asked for again was refused: dropped from the store.
+        typed.remember_given(answer("63:2", "me@lab-pc's password:", "stale"), 3);
+        keep_taken_answers(&typed, &HashMap::from([("63:2".to_string(), ("me@lab-pc's password:".to_string(), 3u64))]), &went_to, Duration::ZERO, &on);
+        assert!(on.forgotten.lock().unwrap().is_empty(), "still the line that was answered");
+        keep_taken_answers(&typed, &HashMap::from([("63:2".to_string(), ("me@lab-pc's password:".to_string(), 5u64))]), &went_to, Duration::ZERO, &off);
+        assert_eq!(*off.forgotten.lock().unwrap(), vec!["me@lab-pc's password:".to_string()], "dropped even when keeping was turned off since");
+        assert!(typed.answers("63:2").is_empty());
+    }
 
     #[test]
     fn a_visit_to_an_unsaved_computer_goes_the_way_its_terminals_ssh_went() {

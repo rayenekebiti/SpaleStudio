@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import type { Terminal } from '@xterm/xterm';
 import type { AgentLaunch } from '../../../../shared/types';
 import { terminalInstances, useTerminalStore } from '../../../stores/terminal-store';
-import { notePromptPlace, noteRemoteSeen, observeTerminalRemotes, terminalRemote, useTerminalRemoteStore, type TerminalRemoteEntry } from '../../../stores/terminal-remote-store';
+import { noteInnerSsh, notePromptPlace, noteRemoteSeen, observeTerminalRemotes, terminalRemote, useTerminalRemoteStore, type TerminalRemoteEntry } from '../../../stores/terminal-remote-store';
 import { isAgentCli, remoteCommand, remoteFromCommandLine, remoteFromPrompt, remoteFromTitle, shellPrompt, type RemoteSeen } from '../../../lib/terminal-remote';
-import { nameTileForRemote, noteRemoteAgent, remoteAgentEnded, sshLaunchLostSight, sshLaunchPending, sshLaunchSettled, useSshLaunchStore } from '../../../lib/ssh-launch';
+import { nameTileForRemote, notePromptSeen, noteRemoteAgent, remoteAgentEnded, sshLaunchLostSight, sshLaunchPending, sshLaunchSettled, useSshLaunchStore } from '../../../lib/ssh-launch';
 import { writeTerminal } from '../../../lib/terminal-input';
 import { agentOfCommand, keepRemoteLaunch } from '../../../lib/agent-launch';
-import { isPasswordQuestion } from '../../../lib/ssh-computers';
+import { isPasswordQuestion, parseDestination } from '../../../lib/ssh-computers';
 import { useAgentScreenStore } from '../../../lib/agent-screen';
 
 // An agent started over ssh by a command that could not be read (an alias, a script, a prompt nothing here
@@ -182,7 +182,7 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
       if (!Array.isArray(snapshots)) return;
       observeTerminalRemotes(snapshots, useTerminalStore.getState().sessions.map((session) => session.id));
     } catch { return; }
-    noteRemoteSeen(id, entry.remote.processId, seen);
+    notePromptSeen(id, entry.remote.processId, seen);
     nameTileForRemote(id);
   };
   const arm = () => {
@@ -200,9 +200,12 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
   const noticeQuestion = () => {
     const entry = terminalRemote(id);
     if (!entry || term.buffer.active.type !== 'normal') return;
-    if (entry.seen.host || entry.seen.user || entry.seen.folder) return;
     const line = cursorLine(term).trim();
     if (!isPasswordQuestion(line)) return;
+    // Once the far side has shown anything, a question comes from there, and a password typed to a program on
+    // another computer is not kept. One case is: the ssh the person typed there, asking for the password of the
+    // computer that ssh goes to. It lets the app send a file to an agent on that computer.
+    if ((entry.seen.host || entry.seen.user || entry.seen.folder) && !asksForInner(line, entry.inner?.host)) return;
     const mark = [entry.remote.processId, term.buffer.active.baseY + term.buffer.active.cursorY, line].join('#');
     if (mark === questioned) return;
     questioned = mark;
@@ -285,6 +288,12 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
         if (shown) notePromptPlace(id, entry.remote.processId, shown);
         const found = agentOfCommand(`${before}${pasted}`.trim());
         if (found) started(found.cli, found.launch, '');
+        else {
+          // An ssh typed at the place this terminal's ssh went: where the person goes on to.
+          const typed = `${before}${pasted}`.trim();
+          const inner = /^ssh\s/.test(typed) ? parseDestination(typed) : null;
+          if (inner) noteInnerSsh(id, entry.remote.processId, { host: inner.host, ...(inner.user ? { user: inner.user } : {}), ...(inner.port ? { port: inner.port } : {}) });
+        }
       } else if (mark && !useSshLaunchStore.getState().cliBySession[id]) {
         // A prompt none of the patterns knows. What was typed after the place the line was begun at is the
         // command, and only when what stands before it is a shell's prompt: never output, a program's question, a
@@ -313,6 +322,14 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
       if (tracked.get(id)?.term === term) tracked.delete(id);
     },
   });
+}
+
+/** Whether `line` is ssh's own question for the password of `host`: `me@lab-pc's password:` or `(me@lab-pc) Password:`. */
+export function asksForInner(line: string, host: string | undefined): boolean {
+  if (!host) return false;
+  const who = /^(\S+)'s password:$/i.exec(line.trim())?.[1] ?? /^\((\S+)\) .{0,200}password:$/i.exec(line.trim())?.[1];
+  const named = who?.slice(who.lastIndexOf('@') + 1).replace(/^\[|\]$/g, '');
+  return !!who && who.includes('@') && named?.toLowerCase() === host.toLowerCase();
 }
 
 export function untrackTerminalCwd(id: string): void {

@@ -16,6 +16,7 @@ import { remoteStudioMethods } from './remote-studio';
 import { remoteFeatures } from './remote-studio-model';
 import { remoteGitMethods } from './remote-git';
 import { projectFolder, remoteFileMethods, type ProjectFolder } from './remote-files';
+import { remoteAgentMethods } from './remote-agent';
 import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
 import { offscreenSerializer, offscreenTerminal } from './offscreen-screens';
 import { detectShellsOnce } from './detected-shells';
@@ -246,6 +247,7 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
   ...remoteStudioMethods(sendTo),
   ...remoteGitMethods({ folder: requireProjectFolder }),
   ...remoteFileMethods({ folder: requireProjectFolder }),
+  ...remoteAgentMethods({ folder: requireProjectFolder }),
 };
 
 let installed = false;

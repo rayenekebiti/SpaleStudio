@@ -5,8 +5,16 @@ import type { RemoteSeen } from '../lib/terminal-remote';
 /** What a prompt shows of where it is: its host and user, either of which may be missing. */
 export interface PromptPlace { host?: string; user?: string }
 
+/** A computer the person went on to with an `ssh` typed at the prompt of the place their terminal's ssh went. */
+export interface InnerSsh { host: string; user?: string; port?: number }
+
 export interface TerminalRemoteEntry {
   remote: TerminalRemote;
+  /**
+   * The `ssh` typed last at the first place's prompt, until a prompt of that place shows again: where the person
+   * went on to, when it was by ssh. A file for an agent there is sent to that computer, through the first.
+   */
+  inner?: InnerSsh;
   /** What the far side has shown so far, each part the latest one shown. */
   seen: RemoteSeen;
   /** What the first prompt read under this ssh showed of where it is: the place the ssh itself went. */
@@ -69,8 +77,24 @@ export function notePromptPlace(id: string, processId: string, shown: PromptPlac
   const place: PromptPlace = { ...(shown.host ? { host: shown.host } : {}), ...(shown.user ? { user: shown.user } : {}) };
   const first = entry.first ?? place;
   const elsewhere = lower(place.host) !== lower(first.host) || lower(place.user) !== lower(first.user);
-  if (entry.first && !!entry.elsewhere === elsewhere) return;
-  useTerminalRemoteStore.setState((state) => ({ byId: { ...state.byId, [id]: { ...entry, first, elsewhere } } }));
+  // Back at the first place: whatever ssh was typed there before has ended.
+  const inner = elsewhere ? entry.inner : undefined;
+  if (entry.first && !!entry.elsewhere === elsewhere && entry.inner === inner) return;
+  useTerminalRemoteStore.setState((state) => ({ byId: { ...state.byId, [id]: { ...entry, first, elsewhere, inner } } }));
+  if (entry.inner && !inner) tellInner(id, processId, '');
+}
+
+/** The native side hears of it at once: it then knows that ssh's password question before the interface sees it. */
+function tellInner(id: string, processId: string, host: string): void {
+  try { void window.spalestudio.terminalSshInner?.(id, processId, host)?.catch(() => { }); } catch { }
+}
+
+/** An `ssh` to `inner` was typed at the prompt of the place the terminal's own ssh (`processId`) went. */
+export function noteInnerSsh(id: string, processId: string, inner: InnerSsh): void {
+  const entry = terminalRemote(id);
+  if (!entry || entry.remote.processId !== processId || entry.elsewhere) return;
+  useTerminalRemoteStore.setState((state) => ({ byId: { ...state.byId, [id]: { ...entry, inner } } }));
+  tellInner(id, processId, inner.host);
 }
 
 export function noteRemoteSeen(id: string, processId: string, seen: RemoteSeen): void {

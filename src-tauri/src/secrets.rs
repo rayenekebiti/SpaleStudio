@@ -148,6 +148,91 @@ pub fn ssh_password_for(slug: &str, host: Option<&str>, user: Option<&str>) -> O
     saved["password"].as_str().filter(|p| !p.is_empty()).map(String::from)
 }
 
+/// What a person typed at ssh's own password question, kept for after a restart when they chose that in
+/// Settings > SSH. It lives in this store under a name of its own: no name the interface or a plugin can ask for
+/// (`known`) reaches it, and `offerable` never lists it. The key is the question as ssh spelled it, which names
+/// the user and the computer; the value is given back only natively, to that same question (`sshtyped`).
+const TYPED_SSH_PREFIX: &str = "spaleTypedSsh:";
+const TYPED_SSH_MOST: usize = 64;
+
+fn typed_ssh_usable(question: &str, answer: &str) -> bool {
+    !question.is_empty() && question.len() <= 400 && !question.chars().any(char::is_control)
+        && !answer.is_empty() && answer.len() <= 1024 && !answer.chars().any(char::is_control)
+}
+
+/// Puts the answer in `map`. `Some(true)` when the map changed, `Some(false)` when it already held it, `None`
+/// when it cannot be kept: an answer that is not one line, or one more computer than the store keeps.
+fn typed_ssh_keep_in(map: &mut serde_json::Map<String, Value>, question: &str, answer: &str) -> Option<bool> {
+    if !typed_ssh_usable(question, answer) { return None; }
+    let key = format!("{TYPED_SSH_PREFIX}{question}");
+    if map.get(&key).and_then(Value::as_str) == Some(answer) { return Some(false); }
+    if !map.contains_key(&key) && map.keys().filter(|k| k.starts_with(TYPED_SSH_PREFIX)).count() >= TYPED_SSH_MOST { return None; }
+    map.insert(key, json!(answer));
+    Some(true)
+}
+
+fn typed_ssh_questions_in(map: &serde_json::Map<String, Value>) -> Vec<String> {
+    map.iter().filter(|(_, value)| value.as_str().is_some_and(|v| !v.is_empty()))
+        .filter_map(|(key, _)| key.strip_prefix(TYPED_SSH_PREFIX)).map(String::from).collect()
+}
+
+fn typed_ssh_change(change: impl FnOnce(&mut serde_json::Map<String, Value>) -> Option<bool>) -> bool {
+    if !encryption_available() { return false; }
+    let Ok(_guard) = SECURE_WRITE_LOCK.lock() else { return false };
+    let mut map = match core::read_secure_store() {
+        Some(map) => map,
+        None if core::secure_store_exists() => return false,
+        None => serde_json::Map::new(),
+    };
+    match change(&mut map) { Some(true) => write_store(&map), Some(false) => true, None => false }
+}
+
+pub fn typed_ssh_keep(question: &str, answer: &str) -> bool {
+    typed_ssh_change(|map| typed_ssh_keep_in(map, question, answer))
+}
+
+pub fn typed_ssh_kept(question: &str) -> Option<String> {
+    if question.is_empty() || !encryption_available() { return None; }
+    core::read_secure_store()?.get(&format!("{TYPED_SSH_PREFIX}{question}"))?.as_str().map(String::from).filter(|v| !v.is_empty())
+}
+
+/// Every ssh password in `map`: the ones saved with a computer and the ones typed and kept.
+fn ssh_passwords_in(map: &serde_json::Map<String, Value>) -> Vec<String> {
+    let saved = storage_key(SSH_PASSWORD_PREFIX);
+    let mut found: Vec<String> = map.iter().filter_map(|(key, value)| {
+        let text = value.as_str()?;
+        if key.starts_with(TYPED_SSH_PREFIX) { return Some(text.to_string()); }
+        if !key.starts_with(&saved) { return None; }
+        serde_json::from_str::<Value>(text).ok()?["password"].as_str().map(String::from)
+    }).filter(|password| !password.trim().is_empty()).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Every ssh password this store holds. For one use, on this computer only: taking them out of the command
+/// history, where versions before 1.8.85 wrote a line typed at ssh's question (`data::forget_history_lines`).
+pub fn ssh_passwords() -> Vec<String> {
+    if !encryption_available() { return Vec::new(); }
+    core::read_secure_store().map(|map| ssh_passwords_in(&map)).unwrap_or_default()
+}
+
+/// The questions an answer is kept for, as ssh spelled them: they name a user and a computer, nothing secret.
+pub fn typed_ssh_questions() -> Vec<String> {
+    core::read_secure_store().map(|map| typed_ssh_questions_in(&map)).unwrap_or_default()
+}
+
+/// Forgets the answer kept for one question, or every one of them when `question` is empty.
+pub fn typed_ssh_forget(question: &str) -> bool {
+    if !core::secure_store_exists() { return true; }
+    typed_ssh_change(|map| {
+        let before = map.len();
+        if question.is_empty() { map.retain(|key, _| !key.starts_with(TYPED_SSH_PREFIX)); }
+        else { map.remove(&format!("{TYPED_SSH_PREFIX}{question}")); }
+        Some(map.len() != before)
+    })
+}
+
 pub fn offerable() -> Vec<String> {
     let Some(store) = core::read_secure_store() else { return Vec::new() };
     let mut names: Vec<String> = store
@@ -164,6 +249,46 @@ pub fn offerable() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ssh_passwords_the_store_holds_are_the_saved_and_the_typed_ones_only() {
+        let mut map = serde_json::Map::new();
+        map.insert(storage_key("sshPassword:lab-pc"), json!(json!({"host": "lab-pc", "user": "me", "password": "saved one"}).to_string()));
+        map.insert(storage_key("sshPassword:other-pc"), json!(json!({"host": "other-pc", "user": "", "password": ""}).to_string()));
+        map.insert(storage_key("sshPassword:broken"), json!("not json"));
+        map.insert(format!("{TYPED_SSH_PREFIX}me@lab-pc's password:"), json!("typed one"));
+        map.insert(format!("{TYPED_SSH_PREFIX}me@twin-pc's password:"), json!("typed one"));
+        map.insert(storage_key("agentKey:some-agent"), json!("an api key"));
+        map.insert(storage_key("cliAccount:work"), json!(json!({"password": "not an ssh one"}).to_string()));
+        assert_eq!(ssh_passwords_in(&map), vec!["saved one".to_string(), "typed one".to_string()]);
+        assert!(ssh_passwords_in(&serde_json::Map::new()).is_empty());
+    }
+
+    #[test]
+    fn what_was_typed_to_ssh_is_kept_under_a_name_nothing_else_can_ask_for() {
+        let mut map = serde_json::Map::new();
+        let question = "me@lab-pc's password:";
+        assert_eq!(typed_ssh_keep_in(&mut map, question, "hunter2 with a space "), Some(true), "kept as typed, spaces and all");
+        assert_eq!(map.get("spaleTypedSsh:me@lab-pc's password:"), Some(&json!("hunter2 with a space ")));
+        assert_eq!(typed_ssh_keep_in(&mut map, question, "hunter2 with a space "), Some(false), "the same answer writes nothing");
+        assert_eq!(typed_ssh_keep_in(&mut map, question, "newer"), Some(true), "a newer answer replaces the older");
+        assert_eq!(typed_ssh_questions_in(&map), vec![question.to_string()]);
+        // Not one line, empty, or too long: not kept.
+        assert_eq!(typed_ssh_keep_in(&mut map, question, "two\nlines"), None);
+        assert_eq!(typed_ssh_keep_in(&mut map, question, ""), None);
+        assert_eq!(typed_ssh_keep_in(&mut map, "", "x"), None);
+        assert_eq!(typed_ssh_keep_in(&mut map, question, &"a".repeat(1025)), None);
+        // The interface's and a plugin's names never reach it, and it is never offered to an agent.
+        assert!(!known("spaleTypedSsh:me@lab-pc's password:"));
+        assert!(!known(&format!("sshPassword:{question}")));
+        assert_eq!(status("spaleTypedSsh:me@lab-pc's password:"), json!("invalid"));
+        assert_eq!(delete("spaleTypedSsh:me@lab-pc's password:"), json!("invalid"));
+        // No more computers than the store keeps; one already kept can still change.
+        let mut full = serde_json::Map::new();
+        for n in 0..TYPED_SSH_MOST { assert_eq!(typed_ssh_keep_in(&mut full, &format!("me@pc-{n}'s password:"), "x"), Some(true)); }
+        assert_eq!(typed_ssh_keep_in(&mut full, "me@one-more's password:", "x"), None);
+        assert_eq!(typed_ssh_keep_in(&mut full, "me@pc-3's password:", "y"), Some(true));
+    }
 
     #[test]
     fn only_the_keys_this_knows_about_are_accepted() {

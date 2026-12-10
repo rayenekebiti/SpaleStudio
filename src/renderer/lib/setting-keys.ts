@@ -9,6 +9,8 @@ export const SETTING_KEYS_WINDOW_MS = 15_000;
 const typedAt = new Map<string, number>();
 /** What stands on a terminal's line so far, as far as telling a command from a message needs. */
 const typedLine = new Map<string, string>();
+/** When keys that open a CLI's model list last went to each terminal: its `/model` command, or its key chord for it. */
+const modelAt = new Map<string, number>();
 const PLAIN_CONTROL = '\r\n\t\b\u001b\u007f';
 /**
  * A key a CLI binds a setting to, as a terminal sends it after Escape: a function key with or without Shift,
@@ -33,9 +35,15 @@ export function settingKeys(sessionId: string, data: string, now = Date.now(), c
     command = true;
   } else if (CHORD_AFTER_ESCAPE.test(data) || (cli === 'opencode' && data === '\t')) {
     command = true;
+    // Alt+P is Claude Code's own key for its model list.
+    if (cli === 'claude' && (data === '\u001bp' || data === '\u001bP')) modelAt.set(sessionId, now);
   } else if (!data.startsWith('\u001b')) {
     for (const key of data) {
-      if (key === '\r' || key === '\n') { if (line.trimStart().startsWith('/')) command = true; line = ''; }
+      if (key === '\r' || key === '\n') {
+        if (line.trimStart().startsWith('/')) command = true;
+        if (/^\/models?(?:\s|$)/.test(line.trimStart())) modelAt.set(sessionId, now);
+        line = '';
+      }
       else if (key === '\u007f' || key === '\b') line = line.slice(0, -1);
       else if (key >= ' ' && line.length < 64) line += key;
     }
@@ -43,6 +51,14 @@ export function settingKeys(sessionId: string, data: string, now = Date.now(), c
   typedLine.set(sessionId, line);
   if (command || answering) typedAt.set(sessionId, now);
   return command || answering;
+}
+
+/**
+ * When the keys that change a model last went to that terminal. What a CLI wrote about its model before then (a
+ * header it draws once, at its start) may no longer be true.
+ */
+export function modelKeysAt(sessionId: string): number {
+  return modelAt.get(sessionId) ?? 0;
 }
 
 /** Whether a change of what the CLI has saved, seen at `changed`, follows such keys in that terminal closely enough to be theirs. */

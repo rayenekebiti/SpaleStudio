@@ -298,6 +298,7 @@ pub fn show_labeled(
         .background_color(hex_to_color(p.surface))
         .on_navigation(|url| dialog_document(url, cfg!(debug_assertions)))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .additional_browser_args(crate::BROWSER_ARGS)
         .initialization_script(&script)
         .build();
 

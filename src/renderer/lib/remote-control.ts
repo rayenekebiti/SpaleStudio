@@ -14,6 +14,9 @@ import { AGENT_CLIS } from '../../shared/agent-clis';
 import { remoteSessionMethods } from './remote-sessions';
 import { remoteStudioMethods } from './remote-studio';
 import { remoteFeatures } from './remote-studio-model';
+import { remoteGitMethods } from './remote-git';
+import { projectFolder, remoteFileMethods, type ProjectFolder } from './remote-files';
+import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
 import { offscreenSerializer, offscreenTerminal } from './offscreen-screens';
 import { detectShellsOnce } from './detected-shells';
 import type { SwarmAgentConfig, SwarmRole } from './swarm/types';
@@ -50,11 +53,26 @@ function knownFolders(): string[] {
     return true;
   });
 }
+// chat.create, swarm.create and session.create start work in any folder the client names, a new one included,
+// as the window lets a person do; they only need one.
 async function requireFolder(path: string): Promise<string> {
   const folder = str(path, 1000).trim();
   if (!folder) throw new Error('Choose a folder on this computer.');
   return folder;
 }
+
+/** Every folder SpaleStudio has open or has had open as a project: what git.* and files.* may work in. */
+async function projectRoots(): Promise<string[]> {
+  const listed = await Promise.resolve(methods['workspaces.list']({}, 0)).catch(() => null) as { workspaces?: Array<{ path?: string | null }> } | null;
+  const { currentWorkspace, workspaceRecovery } = useEnhancedWorkspaceStore.getState();
+  return [
+    ...(listed?.workspaces ?? []).map((workspace) => workspace.path ?? ''),
+    ...knownFolders(),
+    ...Object.values(useSwarmStore.getState().swarms).map((swarm) => swarm.rootPath),
+    ...[currentWorkspace, ...Object.values(workspaceRecovery)].flatMap((space) => [space?.explorerRootPath ?? '', space?.gitRepoPath ?? '']),
+  ].filter((path) => typeof path === 'string' && !!path.trim());
+}
+const requireProjectFolder = async (value: unknown): Promise<ProjectFolder> => projectFolder(value, await projectRoots());
 async function chatProviders() {
   const chat = useChatStore.getState();
   return chat.providers.length ? chat.providers : chat.loadProviders();
@@ -226,6 +244,8 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
 
   ...remoteSessionMethods({ push: sendTo, requireFolder, features: () => remoteFeatures(Object.keys(methods)) }),
   ...remoteStudioMethods(sendTo),
+  ...remoteGitMethods({ folder: requireProjectFolder }),
+  ...remoteFileMethods({ folder: requireProjectFolder }),
 };
 
 let installed = false;

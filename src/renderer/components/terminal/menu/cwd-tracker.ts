@@ -1,12 +1,30 @@
 import { create } from 'zustand';
 import type { Terminal } from '@xterm/xterm';
+import type { AgentLaunch } from '../../../../shared/types';
 import { terminalInstances, useTerminalStore } from '../../../stores/terminal-store';
-import { noteRemoteSeen, observeTerminalRemotes, terminalRemote, useTerminalRemoteStore } from '../../../stores/terminal-remote-store';
-import { cliFromCommand, remoteCommand, remoteFromPrompt, remoteFromTitle, type RemoteSeen } from '../../../lib/terminal-remote';
-import { nameTileForRemote, noteRemoteAgent, remoteAgentEnded, sshLaunchLostSight, sshLaunchPending, sshLaunchSettled } from '../../../lib/ssh-launch';
+import { notePromptPlace, noteRemoteSeen, observeTerminalRemotes, terminalRemote, useTerminalRemoteStore, type TerminalRemoteEntry } from '../../../stores/terminal-remote-store';
+import { isAgentCli, remoteCommand, remoteFromCommandLine, remoteFromPrompt, remoteFromTitle, shellPrompt, type RemoteSeen } from '../../../lib/terminal-remote';
+import { nameTileForRemote, noteRemoteAgent, remoteAgentEnded, sshLaunchLostSight, sshLaunchPending, sshLaunchSettled, useSshLaunchStore } from '../../../lib/ssh-launch';
 import { writeTerminal } from '../../../lib/terminal-input';
-import { noteRemoteLaunch } from '../../../lib/agent-launch';
+import { agentOfCommand, keepRemoteLaunch } from '../../../lib/agent-launch';
 import { isPasswordQuestion } from '../../../lib/ssh-computers';
+import { useAgentScreenStore } from '../../../lib/agent-screen';
+
+// An agent started over ssh by a command that could not be read (an alias, a script, a prompt nothing here
+// knows) is still told by its own screen: each CLI marks its start there (`lib/agent-screen.ts`). The tile then
+// knows which agent it holds. No command line comes with it; the model and effort are the screen's own.
+// The CLI's mark that it left ends that agent the same way, where no prompt this app knows follows it.
+useAgentScreenStore.subscribe((state, before) => {
+  if (state.byId === before.byId) return;
+  for (const [id, seen] of Object.entries(state.byId)) {
+    if (!seen.cli || before.byId[id]?.cli === seen.cli || !terminalRemote(id)) continue;
+    if (useSshLaunchStore.getState().cliBySession[id] !== seen.cli) noteRemoteAgent(id, seen.cli);
+  }
+  for (const [id, was] of Object.entries(before.byId)) {
+    if (state.byId[id] || !was.cli || sshLaunchPending(id)) continue;
+    if (useSshLaunchStore.getState().cliBySession[id] === was.cli) remoteAgentEnded(id);
+  }
+});
 
 interface CwdState {
   cwds: Record<string, string>;
@@ -91,6 +109,46 @@ function cursorLine(term: Terminal): string {
   return text;
 }
 
+/** Where the cursor stood when the person began typing a line: the end of the prompt, whatever that prompt is. */
+interface Begun { row: number; col: number }
+/** Keys that begin a line at a prompt: a character, a recalled line (Up, Down), a completion (Tab), a paste. */
+const BEGINS_LINE = /^(?:[^\x00-\x1f\x7f]|\t|\x1b\[[AB]|\x1bO[AB]|\x1b\[200~)/;
+/** A line begun where it cannot be read: no row is before the first one. */
+const NOT_READ: Begun = { row: -1, col: 0 };
+
+/**
+ * A prompt as it is shown again after its command ended: a clock in it has moved on, and a Git mark in it may say
+ * the folder has changes now (an agent edits files). Those parts do not count when the two are compared.
+ */
+function promptShape(prompt: string): string {
+  return prompt.replace(/\d+/g, '0').replace(/[✗✘✔✓●±⇡⇣↑↓*+!]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The line the cursor is on, split at the place it was begun: the prompt before it and what was typed after. Null
+ * when that place is not on this line any more (the screen was cleared, output came in between).
+ */
+function typedLine(term: Terminal, begun: Begun): { prompt: string; typed: string } | null {
+  const buffer = term.buffer.active;
+  const y = buffer.baseY + buffer.cursorY;
+  let first = y;
+  for (let rows = 0; rows < 4 && first > 0 && buffer.getLine(first)?.isWrapped; rows++) first--;
+  if (begun.row < first || begun.row > y) return null;
+  let prompt = '';
+  let typed = '';
+  for (let row = first; row <= y; row++) {
+    const line = buffer.getLine(row);
+    if (!line) return null;
+    if (row < begun.row) prompt += line.translateToString(false);
+    else if (row === begun.row) { prompt += line.translateToString(false, 0, begun.col); typed += line.translateToString(row === y, begun.col); }
+    else typed += line.translateToString(row === y);
+  }
+  return { prompt, typed };
+}
+
+/** By terminal: the ssh whose own command's agent was told to the tile, so it is told once, not again when the view is built again. */
+const sshCommandTold = new Map<string, string>();
+
 export function trackTerminalCwd(id: string, term: Terminal): void {
   const existing = tracked.get(id);
   if (existing?.term === term) return;
@@ -102,13 +160,16 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
   let titled: RemoteSeen | null = null;
   let settle: ReturnType<typeof setTimeout> | null = null;
   let heardSinceEnter: string | null = null;
+  // The prompt an agent was typed at when that prompt is none of the known ones: shown again, that agent ended.
+  let typedAt = '';
 
   const readRemote = async () => {
     const entry = terminalRemote(id);
     const line = entry && term.buffer.active.type === 'normal' ? cursorLine(term) : '';
     if (entry) sshLaunchSettled(id, line);
     const prompt = line ? remoteFromPrompt(line) : null;
-    if (prompt && !sshLaunchPending(id)) remoteAgentEnded(id);
+    if (entry && prompt) notePromptPlace(id, entry.remote.processId, prompt);
+    if ((prompt || (typedAt && promptShape(line) === typedAt)) && !sshLaunchPending(id)) { typedAt = ''; remoteAgentEnded(id); }
     const seen: RemoteSeen = { ...titled, ...prompt, ...said };
     said = {};
     titled = null;
@@ -149,6 +210,16 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
   };
   disposables.push(term.onWriteParsed(() => { if (terminalRemote(id)) { arm(); noticeQuestion(); } }));
   disposables.push(term.onTitleChange((title) => { if (terminalRemote(id)) titled = remoteFromTitle(title); }));
+  // The command given to the ssh itself (`ssh lab-pc -t codex -p work`) starts its agent with nothing typed at a
+  // prompt: the native side read it from that ssh's command line.
+  const tellSshCommand = (entry: TerminalRemoteEntry | undefined) => {
+    const remote = entry?.remote;
+    if (!remote || sshCommandTold.get(id) === remote.processId) return;
+    sshCommandTold.set(id, remote.processId);
+    if (!isAgentCli(remote.agent)) return;
+    noteRemoteAgent(id, remote.agent);
+    keepRemoteLaunch(id, remote.launch);
+  };
   let connection = terminalRemote(id)?.remote.processId;
   disposables.push({ dispose: useTerminalRemoteStore.subscribe((state) => {
     const now = state.byId[id]?.remote.processId;
@@ -156,15 +227,17 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
     connection = now;
     said = {};
     titled = null;
+    typedAt = '';
     if (now) {
       if (heardSinceEnter) noteRemoteSeen(id, now, { folder: heardSinceEnter });
+      tellSshCommand(state.byId[id]);
       arm();
       noticeQuestion();
-    } else sshLaunchLostSight(id);
+    } else { sshCommandTold.delete(id); sshLaunchLostSight(id); }
     heardSinceEnter = null;
     void refreshCwd(id, true);
   }) });
-  if (connection) arm();
+  if (connection) { tellSshCommand(terminalRemote(id)); arm(); }
 
   disposables.push(term.parser.registerOscHandler(7, (data) => {
     const cwd = parseOsc7(data);
@@ -182,16 +255,47 @@ export function trackTerminalCwd(id: string, term: Terminal): void {
   }));
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let begun: Begun | null = null;
+  const started = (cli: string, launch: AgentLaunch | undefined, prompt: string) => {
+    typedAt = prompt;
+    noteRemoteAgent(id, cli);
+    keepRemoteLaunch(id, launch);
+  };
   disposables.push(term.onData((data) => {
-    if (!data.includes('\r')) return;
+    const enter = data.indexOf('\r');
+    const entry = terminalRemote(id);
+    const remote = !!entry && term.buffer.active.type === 'normal';
+    if (!remote || data === '\x03') begun = null;
+    // A search of the shell's history (Ctrl-R) draws its own line over the prompt: that line is not read.
+    else if (data === '\x12') begun = NOT_READ;
+    else if (!begun && (enter >= 0 || BEGINS_LINE.test(data))) begun = { row: term.buffer.active.baseY + term.buffer.active.cursorY, col: term.buffer.active.cursorX };
+    if (enter < 0) return;
+    const mark = begun;
+    begun = null;
     heardSinceEnter = null;
-    if (terminalRemote(id) && term.buffer.active.type === 'normal') {
+    if (remote && entry) {
       const line = cursorLine(term);
-      const before = remoteCommand(line) ?? (remoteFromPrompt(line) ? '' : null);
-      const sent = data.slice(0, data.indexOf('\r'));
-      const command = before === null ? null : `${before}${/^[\x20-\x7e]*$/.test(sent) ? sent : ''}`.trim();
-      const cli = command ? cliFromCommand(command) : null;
-      if (cli && command) { noteRemoteAgent(id, cli); noteRemoteLaunch(id, cli, command); }
+      const sent = data.slice(0, enter);
+      const pasted = /^[\x20-\x7e]*$/.test(sent) ? sent : '';
+      const command = remoteCommand(line);
+      const shown = command === null ? remoteFromPrompt(line) : remoteFromCommandLine(line);
+      const before = command ?? (shown ? '' : null);
+      if (before !== null) {
+        // The prompt a command is typed at says where it runs, before the output after it has settled.
+        if (shown) notePromptPlace(id, entry.remote.processId, shown);
+        const found = agentOfCommand(`${before}${pasted}`.trim());
+        if (found) started(found.cli, found.launch, '');
+      } else if (mark && !useSshLaunchStore.getState().cliBySession[id]) {
+        // A prompt none of the patterns knows. What was typed after the place the line was begun at is the
+        // command, and only when what stands before it is a shell's prompt: never output, a program's question, a
+        // REPL, or the input line of an agent already running in this terminal.
+        const read = typedLine(term, mark);
+        const found = read && shellPrompt(read.prompt) ? agentOfCommand(`${read.typed}${pasted}`.trim()) : null;
+        // Where the first prompt of this ssh named its host or user, a prompt that names neither is not shown to
+        // be that place (the same rule as `notePromptPlace`): what is saved there is no word on this agent.
+        const unproven = !!entry.first?.host || !!entry.first?.user;
+        if (found && read) started(found.cli, unproven ? { ...found.launch, elsewhere: true } : found.launch, promptShape(read.prompt));
+      }
     }
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {

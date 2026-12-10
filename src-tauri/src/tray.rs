@@ -59,6 +59,24 @@ fn status() -> &'static Mutex<Status> {
 }
 
 pub static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Started with `--server`: this once with no window, whatever the settings say, and with the tray icon as the way
+/// back to it.
+pub static SERVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The main window was built hidden and has not been shown yet.
+static UNSHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn serving() -> bool { SERVING.load(std::sync::atomic::Ordering::SeqCst) }
+pub fn started_hidden() { UNSHOWN.store(true, std::sync::atomic::Ordering::SeqCst); }
+
+/// Whether the tray icon is wanted: when it is switched on, and always for a server, which has no other way back.
+fn wants_tray(settings: &Settings, serving: bool) -> bool { serving || settings.enabled }
+
+/// Whether SpaleStudio starts with no window: as a server, or straight to the tray when that is set. Either needs
+/// the tray icon, the one way back to the window.
+pub fn starts_hidden(settings: &Settings, serving: bool, tray: bool) -> bool { tray && (serving || settings.start_minimized) }
+
+/// Whether closing the main window leaves SpaleStudio running in the tray rather than quitting it.
+pub fn hides_on_close(settings: &Settings, serving: bool, tray: bool) -> bool { tray && (serving || settings.minimize_to_tray_on_close) }
 
 pub struct Settings {
     pub enabled: bool,
@@ -94,15 +112,35 @@ mod automation_settings_tests {
         let settings=settings_from(&serde_json::json!({"minimizeToTrayOnClose":true,"startMinimized":true,"startOnStartup":true}));
         assert!(settings.minimize_to_tray_on_close&&settings.start_minimized&&settings.start_on_startup);
     }
+
+    #[test]
+    fn a_server_starts_with_no_window_keeps_its_tray_and_stays_when_closed_whatever_the_settings_say(){
+        let plain=settings_from(&serde_json::json!({"enabled":false}));
+        // Started normally with nothing set: a window, no tray, and closing it quits.
+        assert!(!wants_tray(&plain,false)&&!starts_hidden(&plain,false,false)&&!hides_on_close(&plain,false,false));
+        // With `--server`: the tray is there though switched off, no window, and closing the window keeps it running.
+        assert!(wants_tray(&plain,true)&&starts_hidden(&plain,true,true)&&hides_on_close(&plain,true,true));
+        // Without a tray icon there is no way back to a hidden window: it starts with one after all.
+        assert!(!starts_hidden(&plain,true,false)&&!hides_on_close(&plain,true,false));
+        // The three settings that make a server of it do the same on every start.
+        let kept=settings_from(&serde_json::json!({"minimizeToTrayOnClose":true,"startMinimized":true,"startOnStartup":true}));
+        assert!(wants_tray(&kept,false)&&starts_hidden(&kept,false,true)&&hides_on_close(&kept,false,true));
+    }
 }
 
 pub fn exists(app: &AppHandle) -> bool {
     app.tray_by_id(TRAY_ID).is_some()
 }
 
+/// Shows the main window. One started hidden opens maximized the first time, as it does when started normally.
+fn show(w: &tauri::Window) {
+    if w.label() == "main" && UNSHOWN.swap(false, std::sync::atomic::Ordering::SeqCst) { let _ = w.maximize(); }
+    let _ = w.show();
+}
+
 pub fn raise(app: &AppHandle) {
     if let Some(w) = app.get_window("main") {
-        let _ = w.show();
+        show(&w);
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
@@ -156,7 +194,7 @@ pub fn init(app: &AppHandle) -> bool {
                     } else {
                         for label in targets {
                             if let Some(w) = app.get_window(&label) {
-                                let _ = w.show();
+                                show(&w);
                                 let _ = w.unminimize();
                                 if let Err(error) = w.close() {
                                     crate::logline(&format!("[tray] guarded window close failed: {error}"));
@@ -196,7 +234,7 @@ pub fn destroy(app: &AppHandle) {
 }
 
 pub fn apply_settings(app: &AppHandle) {
-    if settings().enabled {
+    if wants_tray(&settings(), serving()) {
         init(app);
     } else {
         destroy(app);

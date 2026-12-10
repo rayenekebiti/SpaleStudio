@@ -578,6 +578,17 @@ fn encode_cursor(mut value: Value, bind: &str, kind: &str) -> String {
 fn message(role: &str, text: &str, position: u64, index: usize) -> Value {
     json!({"id":format!("{position}:{index}"),"role":role,"text":text_preview(text)})
 }
+/// The rows of one record with the time the CLI wrote it (milliseconds since 1970, by the clock of the computer it
+/// ran on), when it says one: an answer can then be told from one given before the agent's process now running
+/// started. Nothing a chat shows is changed.
+fn timed(mut rows: Vec<Value>, at: i64) -> Vec<Value> {
+    if at > 0 {
+        for row in &mut rows {
+            row["time"] = json!(at);
+        }
+    }
+    rows
+}
 fn content_text(value: &Value) -> String {
     if let Some(s) = value.as_str() {
         return text_preview(s);
@@ -957,7 +968,7 @@ fn read_with(homes: &Homes, input: &Value) -> Result<Value> {
                     if recorded.is_some_and(|recorded| recorded != id) {
                         return Err("CLI record belongs to another session.".into());
                     }
-                    messages(&v, provider, start)
+                    timed(messages(&v, provider, start), timestamp(v.get("timestamp")))
                 }
                 Err(_) => Vec::new(),
             }
@@ -1177,7 +1188,7 @@ fn sql_read_new(conn:&rusqlite::Connection,input:&Value,id:&str,meta:&(String,St
     let bind=binding("opencode",id,None);let cursor=decode_cursor(input,&bind,"sql-session-message")?;
     let mut seq=numeric(&cursor,"s",0,i64::MAX as u64)? as i64;let mut mid=cursor["m"].as_str().unwrap_or("").to_string();let mut part=numeric(&cursor,"p",0,1025)? as usize;let mut witness=cursor["h"].as_str().unwrap_or("").to_string();
     if mid.len()>128||!mid.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||(part>0&&witness.is_empty())||!witness.is_empty()&&(witness.len()!=64||!witness.bytes().all(|b|b.is_ascii_hexdigit())){return Err("Invalid OpenCode history cursor.".into())}
-    let mut stmt=conn.prepare("SELECT seq,substr(id,1,129),substr(type,1,65),substr(CAST(data AS BLOB),1,262145) FROM session_message WHERE session_id=?1 AND ((seq,id)>(?2,?3) OR (?4>0 AND (seq,id)=(?2,?3))) ORDER BY seq,id LIMIT 129").map_err(|_|"Unsupported OpenCode session_message schema.")?;
+    let mut stmt=conn.prepare("SELECT seq,substr(id,1,129),substr(type,1,65),substr(CAST(data AS BLOB),1,262145),time_created FROM session_message WHERE session_id=?1 AND ((seq,id)>(?2,?3) OR (?4>0 AND (seq,id)=(?2,?3))) ORDER BY seq,id LIMIT 129").map_err(|_|"Unsupported OpenCode session_message schema.")?;
     let mut rows=stmt.query(rusqlite::params![id,seq,mid,if witness.is_empty(){0}else{1}]).map_err(|_|"OpenCode history is unavailable.")?;
     let(mut out,mut used,mut scanned,mut read_bytes,mut more)=(Vec::new(),0,0,0,false);
     let parted=sql_table(conn,"session_part")?;
@@ -1189,7 +1200,8 @@ fn sql_read_new(conn:&rusqlite::Connection,input:&Value,id:&str,meta:&(String,St
         let mut hash=Sha256::new();hash.update(kind.as_bytes());hash.update(&raw);let revision:String=hash.finalize().iter().map(|b|format!("{b:02x}")).collect();
         if !witness.is_empty()&&(row_seq!=seq||row_id!=mid||revision!=witness){return Err("OpenCode message changed between preview pages; reopen the conversation.".into())}
         let raw=if parted&&kind=="assistant"{sql_with_parts(conn,id,&row_id,raw)}else{raw};
-        let items=sql_new_items(&kind,&raw,&row_id);if part>items.len(){return Err("Invalid OpenCode message-part cursor.".into())}
+        let written=row.get::<_,Option<i64>>(4).ok().flatten().unwrap_or(0);
+        let items=timed(sql_new_items(&kind,&raw,&row_id),written);if part>items.len(){return Err("Invalid OpenCode message-part cursor.".into())}
         let mut next=part;
         for item in items.into_iter().skip(part){let cost=serde_json::to_vec(&item).map_err(|_|"History could not be encoded.")?.len()+1;if out.len()>=MAX_MESSAGES||used+cost>PAGE_CONTENT_BYTES{more=true;break}used+=cost;out.push(item);next+=1;}
         if more{seq=row_seq;mid=row_id;part=next;witness=revision;break}
@@ -1297,7 +1309,7 @@ fn sql_read_from(conn:&rusqlite::Connection,input:&Value,id:&str)->Result<Value>
                 _ => {}
             }
         }
-        if let Some(item) = item {
+        if let Some(item) = item.and_then(|item| timed(vec![item], row_at).pop()) {
             let cost = serde_json::to_vec(&item)
                 .map_err(|_| "History could not be encoded.")?
                 .len()
@@ -1600,6 +1612,25 @@ mod tests {
         assert_eq!(marker, vec![json!({"id":"7:0","role":"system","text":"","model":"gpt-6.2-astra","effort":"xhigh"})]);
         assert!(messages(&json!({"type":"turn_context","payload":{"cwd":"D:/fixture"}}), "codex", 8).is_empty());
         assert!(messages(&turn, "claude", 9).is_empty());
+    }
+    #[test]
+    fn each_row_says_when_the_cli_wrote_it() {
+        let s = Scratch::new();
+        let at = |stamp: &str, mut row: Value| { row["timestamp"] = json!(stamp); row };
+        s.log("codex", A, &[
+            at("2026-11-01T10:00:00.250Z", json!({"type":"turn_context","payload":{"cwd":"D:/fixture","model":"gpt-6.2-astra","effort":"high"}})),
+            at("2026-11-01T10:00:01Z", codex("user", "Go")),
+            codex("assistant", "Done"),
+        ]);
+        let page = read_with(&s.homes, &json!({"provider":"codex","id":A})).unwrap();
+        let rows = page["messages"].as_array().unwrap();
+        assert_eq!(rows.iter().map(|row| row.get("time").cloned()).collect::<Vec<_>>(),
+            vec![Some(json!(1_793_527_200_250i64)), Some(json!(1_793_527_201_000i64)), None], "a record with no time says none");
+        assert_eq!(visible(&page), vec![("system".into(), "".into()), ("user".into(), "Go".into()), ("assistant".into(), "Done".into())]);
+        let s = Scratch::new();
+        s.log("claude", A, &[at("2026-11-01T11:00:00.000+01:00", json!({"type":"assistant","sessionId":A,"cwd":"D:/fixture","message":{"role":"assistant","model":"claude-fable-5-2","content":"Done"}}))]);
+        let page = read_with(&s.homes, &json!({"provider":"claude","id":A})).unwrap();
+        assert_eq!(page["messages"][0]["time"], json!(1_793_527_200_000i64), "a time with an offset is the same moment");
     }
     #[test]
     fn codex_uses_latest_native_title_and_avoids_event_duplicates() {

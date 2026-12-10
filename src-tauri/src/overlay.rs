@@ -45,6 +45,7 @@ pub fn create(app: &tauri::AppHandle, init_script: &str) -> bool {
         .inner_size(WIDTH, height)
         .position(x, y)
         .on_navigation(|url| crate::ipc_security::app_document(url, cfg!(debug_assertions)))
+        .additional_browser_args(crate::BROWSER_ARGS)
         .initialization_script(init_script)
         .build();
 

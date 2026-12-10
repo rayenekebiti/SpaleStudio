@@ -9,6 +9,7 @@ import { isPasswordQuestion, isQuestion, remoteCommandLine } from './ssh-compute
 import { remoteFromPrompt } from './terminal-remote';
 import { writeTerminal } from './terminal-input';
 import { cliReportCode } from './cli-report-code';
+import { forgetAgentScreen } from './agent-screen';
 import { forgetRemoteLaunch, noteRemoteLaunch } from './agent-launch';
 
 export interface SshLaunch {
@@ -126,12 +127,15 @@ export function remoteAgentEnded(id: string): void {
   forgetRemoteLaunch(id);
   const ssh = useTerminalStore.getState().sessions.find((s) => s.id === id)?.ssh;
   if (ssh?.cli) setTileSsh(id, { computer: ssh.computer });
-  if (!(id in useSshLaunchStore.getState().cliBySession)) return;
-  useSshLaunchStore.setState((state) => {
-    const next = { ...state.cliBySession };
-    delete next[id];
-    return { cliBySession: next };
-  });
+  if (id in useSshLaunchStore.getState().cliBySession) {
+    useSshLaunchStore.setState((state) => {
+      const next = { ...state.cliBySession };
+      delete next[id];
+      return { cliBySession: next };
+    });
+  }
+  // Last, once the tile no longer holds the agent: what its screen said was that agent's.
+  forgetAgentScreen(id);
 }
 
 export function sshLaunchPending(id: string): boolean {

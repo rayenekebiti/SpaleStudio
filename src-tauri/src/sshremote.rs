@@ -39,6 +39,18 @@ impl Destination {
         if self.slug.is_empty() { return None; }
         crate::secrets::ssh_password_for(&self.slug, Some(&self.host), (!self.user.is_empty()).then_some(self.user.as_str()))
     }
+    /// What the person typed to the questions of the ssh this visit follows (`sshtyped`).
+    pub(crate) fn with_typed(mut self, typed: Vec<(String, String)>) -> Self { self.typed = typed; self }
+    /// Whether this visit answers ssh with what was typed, rather than with a password saved here or not at all:
+    /// only then is a refusal a reason to drop what was typed.
+    pub(crate) fn hands_typed(&self) -> bool { !self.typed.is_empty() && self.secret().is_none() }
+    /// The sftp that visits this computer; every file visit, the chat's upload included, starts here.
+    pub(crate) fn sftp(&self) -> Result<Command, String> {
+        Ok(match &self.direct {
+            Some(server) => { let mut direct = crate::sshkey::openssh("sftp"); direct.arg("-D").arg(server); direct }
+            None => { let mut over_ssh = self.command("sftp", "-P")?; over_ssh.arg(self.target()); over_ssh }
+        })
+    }
     fn command(&self, tool: &str, port_flag: &str) -> Result<Command, String> {
         let mut command = crate::sshkey::openssh(tool);
         command.arg("-oStrictHostKeyChecking=yes").arg("-oNumberOfPasswordPrompts=1").arg("-oConnectTimeout=15");
@@ -75,7 +87,7 @@ const REFUSED: &str = "That computer did not let SpaleStudio in";
 /// Whether an error from here says the other computer turned the app away at its door.
 pub fn refused(error: &str) -> bool { error.starts_with(REFUSED) }
 
-fn last_said(stderr: &str) -> String {
+pub(crate) fn last_said(stderr: &str) -> String {
     // sftp ends on "Connection closed" whatever turned it away: the reason is on a line before that one. A
     // sign-in that was refused names the ways it tried ("Permission denied (publickey,password)."); a file that
     // may not be read says "Permission denied" with nothing after it, and is not this.
@@ -149,10 +161,7 @@ fn sftp(destination: &Destination, script: &str) -> Result<String, String> {
 }
 
 fn sftp_run(destination: &Destination, script: &str, limit: Duration) -> Result<(String, String), String> {
-    let mut command = match &destination.direct {
-        Some(server) => { let mut direct = crate::sshkey::openssh("sftp"); direct.arg("-D").arg(server); direct }
-        None => { let mut over_ssh = destination.command("sftp", "-P")?; over_ssh.arg(destination.target()); over_ssh }
-    };
+    let mut command = destination.sftp()?;
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }
@@ -263,12 +272,10 @@ pub fn cli_defaults(computer: &Value, cli: &str, profile: &str) -> Result<Value,
 /// The same on a computer that is not saved here, where ssh's own questions are answered with what the person
 /// typed to them in the terminal whose ssh is being followed there.
 pub fn cli_defaults_as_typed(computer: &Value, cli: &str, profile: &str, typed: Vec<(String, String)>) -> Result<Value, String> {
-    let mut destination = Destination::from(computer)?;
-    destination.typed = typed;
-    cli_defaults_at(&destination, cli, profile)
+    cli_defaults_at(&Destination::from(computer)?.with_typed(typed), cli, profile)
 }
 
-fn cli_defaults_at(computer: &Destination, cli: &str, profile: &str) -> Result<Value, String> {
+pub(crate) fn cli_defaults_at(computer: &Destination, cli: &str, profile: &str) -> Result<Value, String> {
     let mut files: Vec<String> = crate::clidefaults::files_there(cli).iter().map(|file| file.to_string()).collect();
     if files.is_empty() { return Err("That agent keeps no settings that can be read.".into()); }
     files.extend(crate::clidefaults::profile_file_there(cli, profile));
@@ -566,6 +573,15 @@ mod tests {
         let handed = handed.expect("the answers go with the call");
         assert_eq!(crate::sshtyped::answer_to(&handed, "me@lab-pc's password: ").as_deref(), Some("hunter2"));
         assert_eq!(crate::sshtyped::answer_to(&handed, "root@lab-pc's password: "), None);
+        assert!(lab.hands_typed());
+        // A file sent from the chat goes by the same sftp, with the same answers.
+        let (args, handed) = said(&lab.sftp().unwrap());
+        assert!(args.contains(&"-oBatchMode=no".to_string()), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["-P", "2222"]) && args.last().map(String::as_str) == Some("me@lab-pc"), "{args:?}");
+        assert!(handed.is_some_and(|handed| crate::sshtyped::answer_to(&handed, "me@lab-pc's password: ").as_deref() == Some("hunter2")));
+        let lab = lab.with_typed(Vec::new());
+        assert!(!lab.hands_typed());
+        assert!(said(&lab.sftp().unwrap()).0.contains(&"-oBatchMode=yes".to_string()));
 
         assert!(refused(&last_said("me@lab-pc: Permission denied (publickey,password).")));
         // sftp says why on the line before its last one.

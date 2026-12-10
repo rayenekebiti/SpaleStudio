@@ -10,6 +10,7 @@ import { captureMemory } from '../lib/memory/capture';
 import { trackTerminalClose } from '../lib/terminal-close';
 import { writeTerminal } from '../lib/terminal-input';
 import { terminalNamedLike } from '../lib/terminal-names';
+import { forgetAgentScreen } from '../lib/agent-screen';
 interface TerminalStore {
   sessions: TerminalSession[];
   activeId: string | null;
@@ -168,6 +169,8 @@ function retireTerminalSessions(state: TerminalStore, targets: readonly Terminal
   if (!removed.length) return state;
   const ids = new Set(removed.map(session => session.id));
   for (const session of removed) {
+    // After this change of the store is done: what follows from it reads the store.
+    queueMicrotask(() => forgetAgentScreen(session.id));
     if (session.type === 'agent' && session.agentId && session.cwd) {
       window.spalestudio.updateAgent(session.agentId, { lastCwd: session.cwd } as any).catch(() => {});
     }

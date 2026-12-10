@@ -131,6 +131,8 @@ export interface SshCardNetwork {
 }
 /** Whether Claude Code here takes what the person writes from spx on their phone as their own request. */
 export interface PhoneTrustStatus { claude: boolean; on: boolean; keptOff: boolean }
+/** SpaleStudio in a browser: `link` holds the key in its fragment and is set only while the listener runs. */
+export interface WebLinkStatus { on: boolean; running: boolean; port: number | null; link: string | null; pages: number; error: string | null }
 export interface SshHostStatus {
   server: { installed: boolean; running: boolean; automatic: boolean };
   rules: Array<{ name: string; remote: string; wide?: boolean }>;
@@ -175,6 +177,9 @@ export interface TerminalRemote {
   user?: string | null;
   port?: number | null;
   address?: string | null;
+  /** The agent the command given to this ssh starts on the other computer (`ssh lab-pc -t codex -p work`), and what that command named for it. */
+  agent?: string | null;
+  launch?: AgentLaunch;
 }
 
 export interface TerminalRuntimeSnapshot {
@@ -190,9 +195,11 @@ export interface TerminalRuntimeSnapshot {
 
 /**
  * What an agent's command line named for its run, of the things a chat face shows: the Codex profile it was
- * started on (`codex -p work`), and a model or effort given to it there.
+ * started on (`codex -p work`), and a model or effort given to it there. `elsewhere`: it was started where its
+ * saved settings are not (through `sudo`, or with `HOME` or `CODEX_HOME` set for it). `started`: when the process
+ * of an agent on this computer started, in milliseconds since 1970 by this computer's clock.
  */
-export interface AgentLaunch { profile?: string; model?: string; effort?: string }
+export interface AgentLaunch { profile?: string; model?: string; effort?: string; elsewhere?: boolean; started?: number }
 
 export interface TerminalSession {
   launchState?: 'starting' | 'queued' | 'failed';
@@ -1487,6 +1494,7 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   remoteControlReply?: (conn: number, message: Record<string, unknown>) => Promise<boolean>;
   remoteControlNotify?: (event: Record<string, unknown>) => Promise<boolean>;
   remoteControlInfo?: () => Promise<{ computer: string | null; user: string | null }>;
+  remotePathsReal?: (paths: string[]) => Promise<Array<{ path: string; real: string | null; exists: boolean; directory: boolean; file: boolean; link: boolean; wide: boolean }>>;
   deskPrograms?: () => Promise<{ programs: Array<{ pid: number; name: string; title: string; windows: string[]; path: string | null; self: boolean }> }>;
   deskInstalled?: (query: string) => Promise<{ programs: Array<{ name: string; path: string }>; total: number }>;
   deskLaunch?: (target: string) => Promise<{ ok: boolean; name: string }>;
@@ -1525,6 +1533,10 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   terminalHostAutoStart?: (on: boolean) => Promise<{ running: boolean; opens: boolean; admin: boolean; autoStart: boolean }>;
   phoneTrustStatus?: () => Promise<PhoneTrustStatus>;
   phoneTrustSet?: (on: boolean) => Promise<PhoneTrustStatus>;
+  webLinkStatus?: () => Promise<WebLinkStatus>;
+  webLinkSet?: (on: boolean) => Promise<WebLinkStatus>;
+  /** A new key: every page that is connected is dropped and the old link stops working. */
+  webLinkNewKey?: () => Promise<WebLinkStatus>;
   terminalSshUpload?: (id: string, computerId: string, keyFile: string, paths: string[]) => Promise<{ paths: string[] }>;
   terminalHasChild: (id: string) => Promise<boolean>;
   terminalRuntimeStates?: () => Promise<TerminalRuntimeSnapshot[]>;

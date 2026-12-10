@@ -4,10 +4,11 @@ import { parseHandoff } from './tile-handoff-format';
 
 /**
  * `set` is on a row with no text: what a `/model` or `/effort` typed to the CLI set, in the CLI's own reply to it.
- * The effort is a level's id; the model is the name the CLI gave it, which is not always an id.
+ * The effort is a level's id; the model is the name the CLI gave it, which is not always an id. `time` is when
+ * the CLI wrote the row (milliseconds since 1970), when its record says.
  */
 export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string;
-  set?: { model?: string; effort?: string; saved?: boolean } };
+  set?: { model?: string; effort?: string; saved?: boolean }; time?: number };
 
 const INJECTED = new Set([
   'environment_context', 'user_instructions', 'INSTRUCTIONS', 'permissions instructions', 'permissions_instructions',
@@ -134,12 +135,26 @@ export function modelNamed(models: readonly { id: string; label: string }[], nam
   return found?.id ?? name.trim();
 }
 
-export function modelInUse(messages: readonly HistoryMessage[]): ModelInUse | null {
+/**
+ * `started` is when the agent's process now running started (`AgentLaunch.started`). A row written before it says
+ * what an earlier run was on: a CLI started again, on the same conversation or not, runs on what its command line
+ * and its saved settings say. Rows are in the order the CLI wrote them, so a row that says no time of its own is
+ * older too when a row after it was written before the start; otherwise it counts, as every row does when the
+ * start is not known.
+ */
+export function modelInUse(messages: readonly HistoryMessage[], started?: number): ModelInUse | null {
   let setModel: string | undefined;
   let setEffort: string | undefined;
   let newest: string | undefined;
   const since = (): Pick<ModelInUse, 'setModel' | 'setEffort'> => ({ ...(setModel ? { setModel } : {}), ...(setEffort ? { setEffort } : {}) });
-  for (let index = messages.length - 1; index >= 0; index--) {
+  let from = 0;
+  if (started && Number.isFinite(started)) {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const time = messages[index].time;
+      if (typeof time === 'number' && time < started) { from = index + 1; break; }
+    }
+  }
+  for (let index = messages.length - 1; index >= from; index--) {
     const { model, effort, id, set } = messages[index];
     if (set && !model) {
       if (!set.model && !set.effort) continue;

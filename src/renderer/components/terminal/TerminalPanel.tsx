@@ -12,6 +12,7 @@ import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent } from '../
 import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, terminalComposerAt, type AgentGuiInputPorts } from '../../lib/agent-session-input';
 import { loadRecall, recallDown, recallUp, recalledText } from '../../lib/terminal-recall';
 import { watchBusy } from '../../lib/agent-bus-hold';
+import { unwatchAgentScreen, watchAgentScreen } from '../../lib/agent-screen';
 import { getAgentCli, idlePatternFor } from '../../../shared/agent-clis';
 import { useNotificationStore } from '../../stores/notification-store';
 import { useResourceStore } from '../../stores/resource-store';
@@ -567,6 +568,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     guardTerminalViewport(term, containerRef.current);
     const releaseTail = followTerminalTail(term, containerRef.current);
     terminalInstances.set(session.id, term);
+    watchAgentScreen(session.id, term, { replaying: () => replayingInput.current });
     terminalSerializeAddons.set(session.id, serializeAddon);
     const searchResultsListener = searchAddon.onDidChangeResults(result => {
       setSearchResults(result);
@@ -1498,6 +1500,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         xtermScreen.removeEventListener('touchend', onTouchEnd);
         xtermScreen.removeEventListener('touchcancel', onTouchEnd);
       }
+      unwatchAgentScreen(session.id, term);
       if (terminalInstances.get(session.id) === term) terminalInstances.delete(session.id);
       if (terminalSerializeAddons.get(session.id) === serializeAddon) terminalSerializeAddons.delete(session.id);
       if (termRef.current === term) { termRef.current = null; fitAddonRef.current = null; searchAddonRef.current = null; }

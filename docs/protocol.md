@@ -1,0 +1,431 @@
+# The SpaleStudio remote protocol
+
+This is how something outside SpaleStudio's window talks to a running SpaleStudio: a phone app, another
+SpaleStudio that links to this computer over ssh, and the web page of web access. It is written from the code; when
+the two disagree, the code is right and this file is out of date.
+
+SpaleStudio's own window does not use this protocol. The window calls the native side directly
+(`window.spalestudio.*`, the Tauri commands in `src-tauri/src/main.rs`). Everything outside the window goes through
+the protocol, and the protocol answers by calling those same native calls and stores the window uses, so a request
+does what the same action does in the window.
+
+Where it lives:
+
+| Part | Code |
+| --- | --- |
+| The control channel, its token and the browser relay | `src-tauri/src/terminal_host.rs` |
+| The other end, when SpaleStudio links to another computer | `src-tauri/src/remote_link.rs` |
+| The method table, requests in and replies out | `src/renderer/lib/remote-control.ts` (`installRemoteControl`) |
+| Sessions, workspaces and `app.info` | `src/renderer/lib/remote-sessions.ts`, types in `remote-sessions-model.ts` |
+| Swarms, Boards, Memory, the Browser, programs, media, the screen | `src/renderer/lib/remote-studio.ts`, results shaped in `remote-studio-model.ts` |
+| Git | `src/renderer/lib/remote-git.ts` |
+| Project files and the folder rule | `src/renderer/lib/remote-files.ts`, paths resolved by `src-tauri/src/remote_paths.rs` |
+
+## Transports
+
+### The control channel (over ssh)
+
+While SpaleStudio runs it listens on `127.0.0.1` at a port the system picks, and writes
+`%APPDATA%\spalestudio\terminal-host.json`:
+
+```json
+{ "port": 50123, "token": "<64 hex characters>", "pid": 1234 }
+```
+
+The token is 32 random bytes in hex, made anew each time SpaleStudio starts. Nothing listens on any other address:
+a client on another computer reaches the port through ssh. `remote_link.rs` does it this way:
+
+1. Read `AppData/Roaming/spalestudio/terminal-host.json` over ssh, as the person who runs SpaleStudio there.
+2. Open an ssh local forward to that port and connect to it.
+3. Send one line, the hello: `{"token":"<token>","mode":"control"}` and a newline. It must come within 10 seconds
+   and be at most 4096 bytes.
+4. From then on, both sides send JSON messages, one per line.
+
+A wrong token closes the connection without an answer. The token is compared in constant time.
+
+If SpaleStudio is not running there, `remote_link.rs` starts it with the scheduled task
+`\SpaleStudio\Open SpaleStudio` (`schtasks /run`) and waits up to 90 seconds for it, but only when
+`terminal-host-settings.json` there allows starting it from other computers (Settings > SSH > This computer).
+
+The same port also serves two things that are not this protocol: a hello without `"mode":"control"` opens a
+terminal (a shell in a pseudo-terminal, sent as binary frames), and `GET /devtools/browser/<seat>` lets an agent in
+such a terminal use the Browser of the computer it was opened from, relayed through the control channel (see
+"Browser relay" below).
+
+A request line may be at most 4 MiB. A longer line is not read as a request and gets no answer. Replies and pushes
+have no such limit on this channel.
+
+### The web link (web access)
+
+Web access is off until it is turned on in Settings. Then SpaleStudio serves a web page on `127.0.0.1:47657`, or the
+next free port up to `47677`, over HTTP/1.1:
+
+- `GET /` is the page (`web.html` of the renderer build, made from `src/web/`); its files are other files of that
+  build (`GET /assets/<file>`). These need no token, no path leaves the build folder, and no other `.html` of the
+  build is served.
+- `GET /link` is a WebSocket (RFC 6455). The page sends one text frame `{"token":"<64 hex>"}` within 10 seconds.
+  The answer is `{"ok":true,"computer":"<name>","user":"<name>","version":"<x.y.z>"}`, or
+  `{"ok":false,"error":"<sentence>"}` and the socket closes with code 4401.
+- After that, every text frame is one protocol message, a JSON object of at most 4 MiB, in both directions, exactly
+  as a line is on the control channel. A larger message from the page closes the socket with code 1009; a larger
+  reply is replaced by `{"id":<n>,"error":"That message is too large for SpaleStudio."}`, and a larger push is
+  dropped.
+- SpaleStudio pings every 25 seconds and drops a page that has said nothing for 60 seconds (code 1001).
+- At most 8 pages are linked at once. Turning web access off closes them with 1001, "New link" with 4401.
+
+The listener (`src-tauri/src/web_link.rs`) answers nothing itself: each page that has proven itself is joined to
+the control channel above as one more client, so a page and a computer linked over ssh reach the same method table.
+Whether web access is on, and its key, are kept in `%APPDATA%\spalestudio\web-link.json`, readable by the person
+who runs SpaleStudio and nobody else. The key is never written to a log.
+
+From another device the page is reached through ssh, as everything else is: `ssh -N -L 47657:127.0.0.1:47657
+<person>@<computer>`, then the same link opened there.
+
+The web token is also 32 random bytes in hex, made when web access is first turned on; "New link" in Settings makes a
+new one and drops every page that is connected. The link SpaleStudio shows is `http://127.0.0.1:<port>/#k=<token>`.
+The page keeps `k` in `localStorage` under `spale.web.key` and takes it out of the address; with no key it says where
+to get the link.
+
+SpaleStudio refuses a request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`, and a `/link` whose
+`Origin` is not the page's own. It compares the token in constant time, and after five wrong tokens within a minute
+it closes `/link` to everyone for a minute. The page is sent with
+`Content-Security-Policy: default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` for `web.html`.
+
+### With no window
+
+SpaleStudio answers the protocol from its own page, so it has to be running; it does not have to be on show.
+Started with `--server`, or with "Keep running as a server" on in Settings > System, it runs with its window
+hidden and its icon in the tray, starts when the person signs in to Windows, and keeps running when the window is
+closed. Both transports work the same then. It still needs that person's signed-in Windows session: it is not a
+Windows service, and nothing answers before sign-in.
+
+## How a client proves itself
+
+By knowing the token, and nothing else. On the control channel the token is in a file only the person who runs
+SpaleStudio can read, so being able to read it over ssh is the proof: whoever can log in over ssh as that person can
+already do anything that person can. On the web link the token is in the link that Settings shows on this computer.
+After the hello, every request is the owner's own; there are no further permissions per method.
+
+## Messages
+
+A request:
+
+```json
+{ "id": 7, "method": "files.read", "params": { "folder": "C:\\Projects\\app", "path": "src/main.ts" } }
+```
+
+`id` is any JSON value other than `null`, chosen by the client and given back in the reply. A message without an
+`id` or without a `method` string is ignored. `params` may be left out; it is then `{}`.
+
+A reply is one of:
+
+```json
+{ "id": 7, "result": { "path": "src/main.ts", "size": 120, "modifiedAt": 1765360000000, "text": "..." } }
+{ "id": 7, "error": "That path leads out of the folder." }
+```
+
+A `result` is never left out: a method that returns nothing answers `null`. An `error` is one plain sentence meant
+for a person, always in English, the way it is written in the code. A client that shows it may translate it: the
+interface's own translations (`src/renderer/locales/`) hold these sentences, and SpaleStudio as a client translates a
+sentence when it is exactly one it knows. A client may also compare it exactly, as below. Replies may come in another
+order than the requests were sent.
+
+A method this SpaleStudio does not have is answered `{"id":…,"error":"This SpaleStudio does not do that."}`. That is
+how an older SpaleStudio answers a newer client, so a client can try a method and fall back. When the window has not
+started yet (the method table is not installed), the native side answers `"This SpaleStudio cannot answer that."`.
+
+### Pushes
+
+SpaleStudio also sends messages nobody asked for in that moment, as `{"event":{…}}`. Every push has a `kind`:
+
+| `kind` | Sent to | When |
+| --- | --- | --- |
+| `swarm` | every connection | a Swarm changed; at most once every 600 ms; read it again with `swarm.list` or `swarm.get` |
+| `chat` | every connection | a SpaleChat conversation changed; at most once every 600 ms |
+| `terminal`, `terminal-data` | a connection watching that terminal | see `terminal.watch` |
+| `session`, `transcript`, `session-closed` | a connection watching sessions | see `sessions.watch` |
+| `screen` | a connection watching the screen | see `screen.watch` |
+
+### Watching
+
+The `*.watch` methods start pushes for the connection that asked. A watch ends by itself 45 seconds after it was
+last asked for, so a client that wants to keep watching calls the same `*.watch` again, every 20 to 30 seconds. A
+watch also ends when the connection closes, or with the matching `*.unwatch`.
+
+### Browser relay
+
+On the control channel only. When an agent in a terminal opened from another computer opens the Browser,
+SpaleStudio sends `{"browser":{"conn":<n>,"open":true,"client":<ssh port>,"head":"<HTTP request head>"}}` to every
+linked controller. The controller that will serve it answers `{"browser":{"conn":<n>,"accept":true}}`; from then on
+the bytes go both ways as `{"browser":{"conn":<n>,"data":"<base64>"}}`, and either side ends it with
+`{"browser":{"conn":<n>,"close":true}}`. A `browser` message is never a request and gets no reply.
+
+## Versions and features
+
+`app.info` says what this SpaleStudio is and what it can do:
+
+```json
+{ "version": "1.8.83", "computer": "lab-pc", "user": "me", "platform": "windows", "protocol": 1,
+  "features": ["app", "board", "browser", "chat", "create", "files", "git", "language", "media", "memory",
+               "programs", "screen", "sessions", "swarm", "terminal", "workspaces"] }
+```
+
+`features` is made from the method table itself (`remoteFeatures` in `remote-studio-model.ts`): the part of every
+method name before its first dot, with `session` counted as `sessions`. A group is listed only when the window
+really answers methods in it, so a client can hide what an older SpaleStudio does not have. `protocol` changes only
+when a message changes shape in a way an older client would misread.
+
+## Methods
+
+Grouped as the code groups them. Parameters not named are ignored. Text parameters are cut to a sane length
+(usually 20 000 characters, less where noted).
+
+### Basics (`remote-control.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `hello` | — | `{ name: string \| null, at: number }`: this computer's name and the time in ms |
+| `overview` | — | `{ swarms, chats }`: every Swarm as `safeSwarm` (`automation-contract.ts`) without messages, and the SpaleChat conversations |
+| `language.get` | — | `LanguageStatus` (`src/renderer/lib/language.ts`): `{ language, active, available, system }` |
+| `language.set` | `{ language }`: a code from `available`, or `system` | `LanguageStatus` |
+| `create.options` | — | `{ providers: {id, name}[], folders: string[], roles: string[], clis: {id, name}[], shells: {id, label, default}[] }`: what `chat.create`, `swarm.create` and `session.create` accept |
+
+### SpaleChat (`remote-control.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `chat.create` | `{ provider?, cwd, title?, text? }` | `{ id }`. `cwd` is any folder; `text`, when given, is sent as the first message |
+| `chat.read` | `{ id }` | `{ id, title, provider, status, items }`, the newest 100 items as `{ id, kind, text, title, at, streaming }` |
+| `chat.send` | `{ id, text }` | what the native `chatThreads('send')` answers |
+
+### Swarm (`remote-control.ts` and `remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `swarm.list` | — | `{ swarms }`, each as `swarmSummary` (`remote-studio-model.ts`) |
+| `swarm.get` | `{ id }` | `swarmDetail`: the summary with goals, tasks and the newest 100 messages |
+| `swarm.create` | `{ name?, goal, rootPath, agents: {label, role?, agentType, model?}[] }` (at most 8 agents) | `{ id }` |
+| `swarm.start` | `{ id }` | `swarmSummary`, after resuming every agent |
+| `swarm.read` | `{ id }` | `safeSwarm` with each agent's `sessionId` and the newest 100 messages |
+| `swarm.send` | `{ id, target?, text }`: `target` is `all` (the default), an agent's id or its label | `{ delivery }` |
+| `swarm.stop` | `{ id }` | `safeSwarm`, after a graceful stop that keeps progress |
+| `swarm.resume` | `{ id }` | `safeSwarm` |
+
+### Terminals (`remote-control.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `terminal.list` | — | an array of `{ id, name, type, cliId, isActive }` |
+| `terminal.watch` | `{ sessionId }` | `true`, then pushes (below) |
+| `terminal.unwatch` | `{ sessionId }` | `true` |
+| `terminal.write` | `{ sessionId, data }`: at most 8000 characters, typed as is | `true` |
+
+`terminal.watch` first pushes `{kind:"terminal", sessionId, screen, cols, rows}`, the whole screen with up to 500
+lines of scrollback as terminal text, then `{kind:"terminal-data", sessionId, data, cols, rows}` with what the
+terminal printed since, at most every 40 ms. When more than 1 MiB is waiting, a new `terminal` push replaces it.
+
+### Sessions and workspaces (`remote-sessions.ts`)
+
+Types are in `src/renderer/lib/remote-sessions-model.ts`.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `app.info` | — | see "Versions and features" |
+| `workspaces.list` | — | `{ workspaces: RemoteWorkspace[] }`: `{ id, name, path, sessionIds }`; `path` is the folder all of a workspace's terminals stand in, else a Swarm's folder, else `null` |
+| `sessions.list` | — | `{ sessions: RemoteSession[] }` |
+| `session.transcript` | `{ sessionId, after?, limit? }`: `limit` 1 to 200, 60 when left out; `after` is a `cursor` from an earlier page | `RemoteTranscriptPage`: `{ items: RemoteItem[], cursor, more, reset, truncated }` |
+| `session.send` | `{ sessionId, text }` | `{ ok: true }`; refused while the agent is asking something |
+| `session.answer` | `{ sessionId, answer }`: `yes`, `no`, `always`, or one of the session's `choices` | `{ ok: true }` |
+| `session.interrupt` | `{ sessionId }` | `{ ok: true }`: Escape to an agent, Ctrl+C to a shell |
+| `session.create` | `{ kind?: "agent" \| "terminal", cli?, shell?, workspaceId?, cwd?, name?, model?, effort?, prompt? }` | `{ sessionId }` |
+| `session.close` | `{ sessionId }` | `{ ok: true }` |
+| `sessions.watch` | — | `{ ok: true }`, then pushes (below) |
+| `sessions.unwatch` | — | `{ ok: true }` |
+
+`sessions.watch` looks every second. It pushes `{kind:"session", session}` for each session whose `RemoteSession`
+changed, `{kind:"transcript", sessionId, cursor}` when a session's transcript has something new (read it with
+`session.transcript`), and `{kind:"session-closed", sessionId}` when one is gone.
+
+### Boards (`remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `board.list` | — | `{ boards, summary }`: each board as `boardList` makes it (`remote-studio-model.ts`); `summary` is `BoardSummary` (`src/shared/types.ts`) or `null` |
+| `board.get` | `{ id }` | `{ id, name, columns }`, columns as `boardColumns` makes them |
+| `board.add` | `{ boardId, title, status? }`: `status` is a column id or title, `todo` when left out | `{ card: BoardTask }` |
+| `board.update` | `{ cardId, title }` | `{ ok: true, title }` |
+| `board.move` | `{ cardId, status }` | `{ ok: true, status }` |
+| `board.delete` | `{ cardId }` | `{ ok: true }` |
+
+### Memory (`remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `memory.graph` | `{ limit? }`: 300 when left out, at most 2000 | `memoryGraphView`: `{ nodes, edges, hubs, total, truncated, partial }` |
+| `memory.note` | `{ id }` | `{ id, title, hub, file, markdown, words, links, backlinks, updatedAt, partial }` |
+| `memory.search` | `{ query, limit? }`: 20 when left out, at most 100 | `{ query, hits: {id, title, hub, file, score, snippet, updatedAt}[], partial }` |
+
+### Browser (`remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `browser.tabs` | — | `{ workspace, tabs: {id, url, title, loading, active}[], pages }` |
+| `browser.open` | `{ url }` | the same as `browser.tabs` without `pages` |
+| `browser.navigate` | `{ url, tabId? }` | the same |
+| `browser.close` | `{ tabId }` | the same |
+| `browser.read` | `{ tabId? }` | the page as text, from the native `browserPhonePage` |
+| `browser.screenshot` | `{ tabId?, maxWidth? }`: 1280 when left out, at most 3840 | `{ jpeg: base64, width, height }` |
+| `browser.click` | `{ tabId?, selector?, text?, x?, y? }` | what the page answers |
+| `browser.type` | `{ tabId?, selector?, target?, text, submit? }`: `target` names the field by its text | what the page answers |
+
+### Programs and media (`remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `programs.list` | — | `{ programs: {pid, name, title, windows, path, self}[] }` |
+| `programs.installed` | `{ query? }` | `{ programs: {name, path}[], total }` |
+| `programs.launch` | `{ name }` or `{ path }` from `programs.installed` | `{ ok, name }` |
+| `programs.close` | `{ pid }` | `{ ok, asked }` |
+| `media.players` | — | `{ players, current, spotifyRunning }` |
+| `media.state` | `{ player? }` | `{ player }`, the current one when left out |
+| `media.control` | `{ player?, action }`: `play`, `pause`, `toggle`, `next`, `previous`, `volumeUp`, `volumeDown` or `mute` | what the native side answers |
+
+### Screen (`remote-studio.ts`)
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `screen.capture` | `{ monitor?, maxWidth? }`: 1280 when left out, at most 3840 | `{ jpeg: base64, width, height, monitor, monitors }` |
+| `screen.watch` | `{ fps?, monitor?, maxWidth? }`: `fps` at most 2, 1 when left out | `{ ok: true }`, then `{kind:"screen", jpeg, width, height, monitor, monitors}` pushes |
+| `screen.unwatch` | — | `{ ok: true }` |
+| `screen.input` | `{ action, monitor?, x?, y?, text?, keys?, amount? }` | `{ ok, monitor?, x?, y? }` |
+| `screen.live.ready` | — | `SunshineStatus` (`src/shared/types.ts`), after making Sunshine ready |
+| `screen.live.pair` | `{ pin, name, known? }` | `{ ok, name }` |
+
+`screen.input` actions are `move`, `click`, `double`, `right`, `scroll`, `down`, `up`, `type` and `key`. `x` and `y` are
+fractions of the screen from 0 to 1, both or neither (neither acts where the pointer is). `amount` is wheel notches
+for `scroll`, from -100 to 100 and not 0. `text` is at most 2000 characters; `keys` is like `ctrl+c`.
+
+### Git (`remote-git.ts`)
+
+Every Git method takes `folder` and follows the folder rule below. The types are in `src/shared/types.ts`; they are
+what the window's Git panel gets from the same native calls.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `git.status` | `{ folder }` | `{ repo: string \| null, status: GitRepoStatus \| null }`: `repo` is the root of the repository that holds the folder, both `null` when there is none |
+| `git.diff` | `{ folder, path, staged? }` | `{ diff: GitFileDiff \| null }` |
+| `git.diffText` | `{ folder, staged?, paths? }` | `GitDiffTextResult`, at most 2 MiB of diff |
+| `git.log` | `{ folder, limit? }`: 50 when left out, at most 500 | `{ commits: GitCommitInfo[] }` |
+| `git.commitDetail` | `{ folder, oid }` | `GitCommitDetail` |
+| `git.branches` | `{ folder }` | `{ branches: GitBranch[] }` |
+| `git.stage` | `{ folder, paths }`: a list, or the word `"all"` | `GitActionResult` |
+| `git.unstage` | `{ folder, paths: string[] }` | `GitActionResult` |
+| `git.discard` | `{ folder, paths: string[] }` | `GitActionResult`; the files go back to what was last committed |
+| `git.commit` | `{ folder, message }` | `GitActionResult`, with `hash` |
+| `git.push` | `{ folder }` | `GitActionResult` |
+| `git.pull` | `{ folder }` | `GitActionResult`; fast-forward only |
+| `git.fetch` | `{ folder }` | `GitActionResult`; every remote, pruned |
+| `git.switch` | `{ folder, branch }` | `GitActionResult` |
+| `git.createBranch` | `{ folder, name, checkout? }` | `GitActionResult` |
+
+A Git action (`git.stage` to `git.createBranch`) that runs but fails is not an error reply: it is a
+`GitActionResult` with `success: false` and Git's own words in `error`, as the window shows it. An error reply means
+the request was refused before Git ran, or, for the methods that read, that Git could not answer.
+
+Each file in `status.files` is `{ path, name, status, area, isSensitive, risk }`. `status` is Git's own two letters
+for that file, not a word: the first is the staged side and the second the working folder's (`M.`, `.M`, `A.`,
+`.D`, `R.`), `??` for a file not tracked yet and `UU` for a conflict. `area` is `staged`, `unstaged`, `untracked` or
+`conflict`. A file is listed once: under `staged` when anything of it is staged, even when more of it has changed
+since. (`GitFileStatus` and `GitFileArea` in `src/shared/types.ts` name words the native side does not send here.)
+
+Paths in Git requests are the repository's own: relative to `repo`, with `/`, the way `git.status` and every other
+Git result names them. When the folder is the repository's root, which is the usual case, that is the same as
+relative to the folder. Each path must still lead to a place inside `folder`. A path with `[` in it is given to Git
+as itself, not as a pattern.
+
+What the folder limits, when it is below the repository's root: `git.stage` with `"all"` stages that folder's changes
+only, and `git.diffText` without `paths` shows that folder's changes only. Committing, pushing, pulling, fetching and
+switching branches act on the whole repository, as they do in the window.
+
+Refused: `git.push` with `force: true` (there is no forced push from another computer); `git.switch` to anything that
+`git.branches` does not list, either by its name or, for a remote branch, by the name after the remote (so a file's
+name never reaches `git checkout`); a branch name Git would not take; a commit without a message; more than 1000
+paths at once; and any Git method in a repository whose root is a drive or the home folder.
+
+### Project files (`remote-files.ts`)
+
+Every files method takes `folder` and follows the folder rule below. `path` is relative to the folder, with `/`
+between names; `""` (or leaving it out, where that is allowed) is the folder itself. Paths in results are written the
+same way.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `files.list` | `{ folder, path? }` | `{ path, entries: FileEntry[] }`, and `truncated: true, total` when there are more than 5000 entries |
+| `files.read` | `{ folder, path }` | `{ path, size, modifiedAt, text?: string, binary?: true, tooLarge?: true }` |
+| `files.write` | `{ folder, path, text, modifiedAt? }` | `{ ok: true, modifiedAt }` |
+| `files.create` | `{ folder, path, directory? }` | `{ ok: true }` |
+| `files.rename` | `{ folder, path, to }`: `to` is a path relative to the folder | `{ ok: true }` |
+| `files.delete` | `{ folder, path }` | `{ ok: true }` |
+
+- `files.list` lists everything in the folder, folders first and then by name, as the file explorer does.
+  `FileEntry` is declared in `src/shared/types.ts`; its `path` here is relative to the folder. Hidden entries carry
+  `isHidden: true` and entries the explorer hides by default (such as `node_modules` and `.git`) carry
+  `isIgnored: true`, so the client decides what to show. At most 5000 entries are sent.
+- `files.read` sends the text of a text file of at most 2 MiB. A larger file has `tooLarge: true` and no text. A file
+  that is not text (an image, an archive, bytes that are not UTF-8 or that hold a NUL) has `binary: true` and no text.
+  `modifiedAt` is in milliseconds; keep it for `files.write`.
+- `files.write` writes the whole file, at most 2 MiB of UTF-8, to a temporary file first and then in its place, as the
+  editor saves. With `modifiedAt` it is refused when the file changed since it was read
+  (`The file changed since it was read. Read it again before writing.`); without it, it writes regardless, and makes
+  the file when it is not there. The folder it goes in must exist. The result's `modifiedAt` is the new one.
+- `files.create` makes an empty file, or a folder with `directory: true`. It is refused when something with that name
+  is already there; it never picks another name.
+- `files.rename` renames, or moves into another folder of the project, or both. It is refused when something is
+  already at `to`, when a folder would go into itself, and when the folder `to` goes into is not there.
+- `files.delete` does what the file explorer's delete does: the file or folder goes to the Recycle Bin.
+
+Refused by every files method: changing anything inside `.git` (`files.read` and `files.list` may look); deleting or
+renaming the folder itself, any project folder SpaleStudio has open, or a folder that holds one; deleting a folder
+that is a Git repository of its own.
+
+### The folder rule
+
+`folder` is a full path on a drive of this computer, like `C:\Projects\app`. It must be a folder SpaleStudio has open
+or has had open as a project, or a folder inside one. Those are:
+
+- the folders `workspaces.list` gives (the folder a workspace's terminals all stand in, or its Swarm's folder);
+- the folder the file explorer has open, and the recent Space folders (`create.options` lists both as `folders`);
+- each Swarm's `rootPath`;
+- each open Space's explorer folder and Git folder.
+
+A drive, the home folder, the folder above it and the system folders never count as a project folder, even when one
+of the lists above names one. A folder is compared the way Windows compares paths: case does not matter, `/` and `\`
+are the same, a separator at the end, `.` and `..` are taken out, and two spellings of the same folder (through a
+link or a junction) are the same folder: both sides are resolved to where they really are on disk
+(`remote_paths.rs`).
+
+A `path` may not leave the folder by any spelling. Refused: `..` anywhere, a `/` or `\` at the start, a drive letter, a
+colon anywhere (so no alternate data streams), names Windows reads as devices (`nul`, `con.txt`, `com1`), names that end
+in a dot or a space (Windows would drop it and reach another file), wildcard characters, control characters. A link or
+junction inside the folder is followed to where it really leads: one that stays inside the folder is fine, one that
+leads out of it is refused (`That path leads out of the folder.`).
+
+### Sizes
+
+| What | Most |
+| --- | --- |
+| A request on the control channel | 4 MiB per line |
+| A message on the web link | 4 MiB, both ways |
+| `files.read` text | 2 MiB of file |
+| `files.write` text | 2 MiB of UTF-8 |
+| `files.list` entries | 5000 |
+| `git.diffText` diff | 2 MiB (the native side cuts it and says `truncated`) |
+| `git.log` commits | 500 |
+| Paths in one Git request | 1000 |
+
+A message is larger than the text it carries, because JSON escapes quotes, line ends and control characters: 2 MiB
+of an ordinary text file is a little over 2 MiB as a message, and the 4 MiB of one message leaves room for a text
+where every second character needs escaping. A text denser in such characters than that does not fit. Such a
+`files.write` does not arrive and nothing is written (the web link closes with 1009, the control channel gives no
+answer); such a `files.read` reply reaches a page as the error above.

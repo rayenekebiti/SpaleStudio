@@ -328,36 +328,60 @@
     };
   };
 
+  // A call the native side answers later, with an event that carries the call's own id.
+  const slow = (name, args) => new Promise((resolve) => {
+    const id = name + ':' + (++callId);
+    const off = subscribe('call:done', (m) => {
+      if (!m || m.id !== id) return;
+      off();
+      resolve(m.result);
+    });
+    const preview=name==='androidStartStreamMirror'||name==='androidStartScreenMirror';
+    const subscribed=preview?frameChannel:null;
+    Promise.resolve(subscribed?.ready).then(()=>{
+      if(preview&&(!subscribed||subscribed!==frameChannel)){off();resolve({success:false,error:'Preview cancelled'});return;}
+      return call(name,[...args,id]);
+    }).catch(()=>{off();resolve(null);});
+  });
+
+  // What `window.spalestudio.<name>(...args)` does, for every name.
+  const bridgeCall = (name, args) => {
+    if (name === 'jslog') return log(...args);
+    if (name in SYNC) return SYNC[name](...args);
+    if (name === 'onTerminalData' || name === 'onTerminalExit') return subscribeTerminal(name === 'onTerminalExit', args[0]);
+    if (name === 'onAndroidStreamFrame') return subscribeFrame(args[0]);
+    if (/^on[A-Z]/.test(name)) return subscribe(name, args[0]);
+    if (ASYNC.has(name)) return slow(name, args);
+    return call(name, args);
+  };
+
+  // The protocol's one way in (docs/protocol.md, "The window's calls"). A method the page answers goes to the
+  // page, which hands over its answerer and the names it answers once it is up (`installRemoteControl`); any
+  // other `bridge.<name>` is the call of that name, its arguments in `args`. The window's own requests and those
+  // of a client outside it both come through here; an outside one carries the number of its connection, so what
+  // the page pushes goes back over it, and was let through beforehand by `src/renderer/lib/remote-bridge.ts`.
+  let pageAnswers = null;
+  let pageMethods = new Set();
+  const request = (method, params, conn) => {
+    if (pageMethods.has(method)) return pageAnswers(method, params || {}, conn);
+    if (typeof method === 'string' && method.startsWith('bridge.')) {
+      return bridgeCall(method.slice(7), params && Array.isArray(params.args) ? params.args : []);
+    }
+    return Promise.reject(new Error(pageAnswers ? 'This SpaleStudio does not do that.' : 'SpaleStudio is still starting.'));
+  };
+
   const handler = {
     get(_t, name) {
       if (typeof name !== 'string') return undefined;
       if (name === 'then' || name === 'toJSON') return undefined;
-      if (name === 'jslog') return log;
-      if (name in SYNC) return SYNC[name];
-      if (name === 'onTerminalData' || name === 'onTerminalExit') {
-        return (cb) => subscribeTerminal(name === 'onTerminalExit', cb);
+      if (name === 'request') return request;
+      if (name === 'answerRequests') {
+        return (answer, names) => {
+          pageAnswers = typeof answer === 'function' ? answer : null;
+          pageMethods = new Set(pageAnswers && Array.isArray(names) ? names : []);
+        };
       }
-      if (name === 'onAndroidStreamFrame') return subscribeFrame;
-      if (/^on[A-Z]/.test(name)) {
-        return (cb) => subscribe(name, cb);
-      }
-      if (ASYNC.has(name)) {
-        return (...args) => new Promise((resolve) => {
-          const id = name + ':' + (++callId);
-          const off = subscribe('call:done', (m) => {
-            if (!m || m.id !== id) return;
-            off();
-            resolve(m.result);
-          });
-          const preview=name==='androidStartStreamMirror'||name==='androidStartScreenMirror';
-          const subscribed=preview?frameChannel:null;
-          Promise.resolve(subscribed?.ready).then(()=>{
-            if(preview&&(!subscribed||subscribed!==frameChannel)){off();resolve({success:false,error:'Preview cancelled'});return;}
-            return call(name,[...args,id]);
-          }).catch(()=>{off();resolve(null);});
-        });
-      }
-      return (...args) => call(name, args);
+      return (...args) => request('bridge.' + name, { args });
     },
     has() { return true; },
   };

@@ -179,14 +179,21 @@ fresh start as the fallback), and only in a folder the prompt gave as a whole pa
 once the agent draws its screen, so the tile keeps it while the agent runs (`notePromptSeen` in
 `lib/ssh-launch.ts`). `scripts/check-ssh-typed-restore.ts` holds the interface half.
 
-## Everything outside the window speaks one protocol
+## The window and everything outside it speak one protocol
 
-SpaleStudio's own window calls the native side directly (`window.spalestudio.*`). Everything else (the phone,
-another SpaleStudio linked over ssh, the web page) speaks the one protocol written down in `docs/protocol.md`,
-answered in `src/renderer/lib/remote-control.ts`. A new client never gets a second way in: the web link
-(`src-tauri/src/web_link.rs`) only carries protocol messages between a page and the control channel
-(`terminal_host.rs`), and answers nothing itself.
+There is one protocol, written down in `docs/protocol.md`, and one way into it: `request` in
+`src-tauri/src/window_init.js`. A call the window makes by name (`window.spalestudio.boardSummary()`) is that
+protocol's method `bridge.boardSummary`; the phone, another SpaleStudio linked over ssh and the web page send the
+same messages over a socket, answered in `src/renderer/lib/remote-control.ts`. A new client never gets a second
+way in: the web link (`src-tauri/src/web_link.rs`) only carries protocol messages between a page and the control
+channel (`terminal_host.rs`), and answers nothing itself.
 
+- The window makes every `bridge.` call. A client outside the window makes only the ones listed in
+  `src/renderer/lib/remote-bridge.ts`: calls that only read and take no path. A call that changes something, takes
+  a path, holds a secret or belongs to the window's frame is never added there; the change is given a method of
+  its own that makes it the way the window does, through the window's stores. `scripts/check-remote-bridge.ts`
+  holds both halves.
+- The window's calls are never made around `request` (no second `invoke('bridge', …)` in the page).
 - A method added, changed or removed is written into `docs/protocol.md` in the same change, with its limits, and
   a feature name is added to `app.info` when a client has to know whether it is there.
 - A method that takes a `folder` works only in a folder SpaleStudio knows as a project

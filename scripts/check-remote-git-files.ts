@@ -236,6 +236,19 @@ async function main() {
   const waiting = new Map<unknown, (reply: Reply) => void>();
   api.onRemoteRequest = (callback: typeof handler) => { handler = callback; return () => { }; };
   api.remoteControlReply = async (_conn: number, message: Reply) => { const done = waiting.get(message.id); if (done) { waiting.delete(message.id); done(message); } return true; };
+  // The protocol's one way in, in the order src-tauri/src/window_init.js keeps (check-remote-bridge.ts runs that
+  // script itself): the page's own methods, then a call by name.
+  let pageAnswers: ((method: string, params: Params, conn?: number) => unknown) | null = null;
+  let pageMethods = new Set<string>();
+  const through: Array<[string, number | undefined]> = [];
+  api.answerRequests = (answer: typeof pageAnswers, names?: string[]) => { pageAnswers = answer; pageMethods = new Set(answer && names ? names : []); };
+  api.request = (method: string, params?: Params, conn?: number) => {
+    through.push([method, conn]);
+    if (pageMethods.has(method)) return pageAnswers!(method, params ?? {}, conn);
+    if (method.startsWith('bridge.')) return api[method.slice(7)](...((params?.args as unknown[] | undefined) ?? []));
+    return Promise.reject(new Error('This SpaleStudio does not do that.'));
+  };
+  api.boardSummary = async () => ({ projects: 2, open: 5, inFlight: 1 });
   const storage = new Map<string, string>([['spale.recent-space-folders', JSON.stringify([home, proj2, at('home', 'proj', 'nested'), at('home', 'proj', 'deep', 'inner-project')])]]);
   const localStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); }, removeItem: (k: string) => { storage.delete(k); } };
   (globalThis as { window?: unknown }).window = {
@@ -296,6 +309,25 @@ async function main() {
     check('app.info lists git and files among its features', ['git', 'files'].every((f) => info.result?.features?.includes(f)), info.result?.features);
     const older = await ask('git.rebase', { folder: proj });
     check('a method this SpaleStudio does not have gets the plain refusal an older one gives', older.error === 'This SpaleStudio does not do that.', older);
+  }
+
+  // The window's calls, asked from outside (docs/protocol.md, "The window's calls").
+  {
+    const info = await ask('app.info');
+    check('app.info lists the window\'s calls among its features', info.result?.features?.includes('bridge') === true, info.result?.features);
+    check('a request from outside comes through the one request, with its connection', through.some(([method, conn]) => method === 'app.info' && conn === 7), through.slice(-3));
+    const calls = await ask('bridge.calls');
+    check('bridge.calls names the calls open to a client outside the window', Array.isArray(calls.result?.calls) && calls.result.calls.includes('boardSummary') && !calls.result.calls.includes('gitCommit'), calls);
+    const read = await ask('bridge.boardSummary');
+    check('a call that only reads is answered', read.result?.open === 5 && through.some(([method]) => method === 'bridge.boardSummary'), read);
+    const before = through.length;
+    for (const closed of ['gitCommit', 'fsReadFile', 'terminalCreate', 'sshKeyPrivate', 'webLinkNewKey', 'remoteControlReply', 'saveSettings']) {
+      const refused = await ask(`bridge.${closed}`, { args: [] });
+      check(`bridge.${closed} stays with the window`, refused.error === "Only SpaleStudio's own window makes that call.", refused);
+    }
+    const path = await ask('bridge.boardTasksGet', { args: [proj] });
+    check('a call from outside never takes a path', /never a path/.test(String(path.error)), path);
+    check('a refused call never reaches the request', through.length === before, through.slice(before));
   }
 
   // The folder rule.

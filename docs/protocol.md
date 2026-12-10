@@ -4,10 +4,12 @@ This is how something outside SpaleStudio's window talks to a running SpaleStudi
 SpaleStudio that links to this computer over ssh, and the web page of web access. It is written from the code; when
 the two disagree, the code is right and this file is out of date.
 
-SpaleStudio's own window does not use this protocol. The window calls the native side directly
-(`window.spalestudio.*`, the Tauri commands in `src-tauri/src/main.rs`). Everything outside the window goes through
-the protocol, and the protocol answers by calling those same native calls and stores the window uses, so a request
-does what the same action does in the window.
+SpaleStudio's own window speaks it too. A call the window makes by name (`window.spalestudio.boardSummary()`) is
+the method `bridge.boardSummary` of this protocol, and the window and every client outside it come in through one
+place: `request` in `src-tauri/src/window_init.js`. The window is the client with no socket between: its requests
+are made in the page that answers them. What a client outside the window may ask of those calls is narrower than
+what the window may; see "The window's calls" below. The other methods answer by calling the same native calls
+and stores the window uses, so a request does what the same action does in the window.
 
 Where it lives:
 
@@ -16,6 +18,7 @@ Where it lives:
 | The control channel, its token and the browser relay | `src-tauri/src/terminal_host.rs` |
 | The other end, when SpaleStudio links to another computer | `src-tauri/src/remote_link.rs` |
 | The method table, requests in and replies out | `src/renderer/lib/remote-control.ts` (`installRemoteControl`) |
+| The one way in, and the window's calls a client outside the window may make | `src-tauri/src/window_init.js` (`request`), `src/renderer/lib/remote-bridge.ts` |
 | Sessions, workspaces and `app.info` | `src/renderer/lib/remote-sessions.ts`, types in `remote-sessions-model.ts` |
 | An agent's chips, its `/` list and files sent to it | `src/renderer/lib/remote-agent.ts` |
 | Swarms, Boards, Memory, the Browser, programs, media, the screen | `src/renderer/lib/remote-studio.ts`, results shaped in `remote-studio-model.ts` |
@@ -168,8 +171,8 @@ the bytes go both ways as `{"browser":{"conn":<n>,"data":"<base64>"}}`, and eith
 
 ```json
 { "version": "1.8.83", "computer": "lab-pc", "user": "me", "platform": "windows", "protocol": 1,
-  "features": ["agent", "app", "board", "browser", "chat", "create", "files", "git", "language", "media", "memory",
-               "programs", "screen", "sessions", "swarm", "terminal", "workspaces"] }
+  "features": ["agent", "app", "board", "bridge", "browser", "chat", "create", "files", "git", "language", "media",
+               "memory", "programs", "screen", "sessions", "swarm", "terminal", "workspaces"] }
 ```
 
 `features` is made from the method table itself (`remoteFeatures` in `remote-studio-model.ts`): the part of every
@@ -181,6 +184,48 @@ when a message changes shape in a way an older client would misread.
 
 Grouped as the code groups them. Parameters not named are ignored. Text parameters are cut to a sane length
 (usually 20 000 characters, less where noted).
+
+### The window's calls (`remote-bridge.ts`, `window_init.js`)
+
+Every call the native side answers by name (`bridge_sync` in `src-tauri/src/main.rs`) is a method of this protocol:
+
+```json
+{ "id": 3, "method": "bridge.boardTasksGet", "params": { "args": ["project-1"] } }
+```
+
+`args` are the call's own arguments, in order; left out, there are none. The result is what the call gives.
+A name the page answers itself (`bridge.calls`) is the page's method, for the window and for a client outside it
+alike: the page's own methods come first.
+
+| Who asks | What it may ask |
+| --- | --- |
+| The window (`window.spalestudio.<name>(...)`, the same as `window.spalestudio.request('bridge.<name>', { args })`) | every call, and every other method of this file (`window.spalestudio.request('sessions.list')`); what such a method pushes comes to the window as the DOM event `spalestudio:protocol-event`, the push in `detail` |
+| A client outside the window | the calls `bridge.calls` lists |
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `bridge.calls` | — | `{ calls: string[], mostArgs: 4, mostText: 200 }`: the names a client outside the window may put after `bridge.` |
+| `bridge.<name>` | `{ args? }` | what the call gives |
+
+The calls open to a client outside the window only read: settings, recent projects and workspaces, the terminals
+and agents as the native side sees them, command history and snippets, notes, study, the Board, Memory, the
+Android devices, the toolchains and shells found on this computer. Their `args` are at most 4 values, each a
+boolean, a number, `null` or a text of at most 200 characters with no `/`, `\`, `:` or control character in it:
+never a path, so these calls cannot reach outside what the folder rule allows. Any other call is refused with
+`Only SpaleStudio's own window makes that call.`, before anything runs.
+
+Left to the window on purpose:
+
+- A call that changes something. The window keeps what it shows in its own stores; a terminal started or a
+  workspace saved behind them would leave the window showing what is no longer true. Changes are made with the
+  methods below, which make them the way the window does.
+- A call that takes a path (files, Git, ssh): `files.*` and `git.*` do that work under the folder rule.
+- A call that holds or hands out a secret or the access to this computer (keys, passwords, the web link's key,
+  pairing), and a call about the window itself (its frame, dialogs, floating panels, the tray, the clipboard).
+
+A call added to the native side is a `bridge.` method from that moment; it is open to a client outside the window
+only once it is on the list in `remote-bridge.ts`, and `scripts/check-remote-bridge.ts` refuses a name there that
+changes something, takes a path or touches a secret.
 
 ### Basics (`remote-control.ts`)
 

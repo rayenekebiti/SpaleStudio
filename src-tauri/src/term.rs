@@ -2790,9 +2790,38 @@ mod procwalk {
         out
     }
 
+    /// A program that only hands the terminal on to a shell or to what the person asked it to run.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn passes_on(exe: &str) -> bool {
+        matches!(exe, "cmd.exe" | "powershell.exe" | "pwsh.exe" | "bash.exe" | "sh.exe" | "zsh.exe" | "fish.exe" | "nu.exe"
+            | "git-bash.exe" | "winpty.exe" | "sudo.exe" | "env.exe")
+    }
+
+    /// The processes that say where a terminal is, innermost first: the shells under its own, and the program the
+    /// innermost shell runs. What that program starts in turn is left out. An agent's git or a build's compiler
+    /// works in a folder of its own choosing (Codex syncs its plugins inside its own folder as it starts), and the
+    /// terminal is not there. Each row is a process, its parent and its program's name in lower case.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(super) fn placing(rows: &[(u32, u32, String)], root: u32) -> Vec<u32> {
+        let Some(own) = rows.iter().find(|row| row.0 == root) else { return Vec::new() };
+        let mut out: Vec<(u32, usize)> = Vec::new();
+        let mut frontier: Vec<(u32, usize, bool)> = vec![(root, 0, passes_on(&own.2))];
+        let mut seen = std::collections::HashSet::new();
+        while let Some((pid, depth, onward)) = frontier.pop() {
+            if !seen.insert(pid) || !onward { continue; }
+            for row in rows.iter().filter(|row| row.1 == pid && row.0 != pid && row.2 != "conhost.exe") {
+                out.push((row.0, depth + 1));
+                frontier.push((row.0, depth + 1, passes_on(&row.2)));
+            }
+        }
+        out.sort_by(|a, b| b.1.cmp(&a.1));
+        out.into_iter().map(|(pid, _)| pid).collect()
+    }
+
     #[cfg(windows)]
     pub fn deepest_cwd(shell_pid: u32) -> Option<String> {
-        for (pid, _, _) in descendants(shell_pid) {
+        let rows: Vec<(u32, u32, String)> = win::snapshot().into_iter().map(|p| (p.pid, p.parent, p.exe)).collect();
+        for pid in placing(&rows, shell_pid) {
             if let Some(cwd) = win::cwd_of(pid) {
                 return Some(cwd);
             }
@@ -2855,6 +2884,23 @@ mod identity_tests {
         child.wait().unwrap();
         assert_eq!(cli_folder(&format!("{pid}:{generation}")), None, "a process that left has no folder");
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_terminal_is_placed_by_its_shells_and_the_program_they_run_not_by_that_programs_tools() {
+        let rows = |list: &[(u32, u32, &str)]| list.iter().map(|(pid, parent, exe)| (*pid, *parent, exe.to_string())).collect::<Vec<_>>();
+        // Codex typed in a shell, syncing its plugins with git inside its own folder as it starts.
+        assert_eq!(procwalk::placing(&rows(&[(1, 0, "cmd.exe"), (2, 1, "codex.exe"), (3, 2, "git.exe"), (9, 1, "conhost.exe")]), 1), vec![2]);
+        // An agent runs its commands through a shell of its own: that shell is the agent's tool too.
+        assert_eq!(procwalk::placing(&rows(&[(1, 0, "cmd.exe"), (2, 1, "node.exe"), (3, 2, "bash.exe"), (4, 3, "git.exe")]), 1), vec![2]);
+        // The agent the app started is the terminal's own process: nothing under it places the terminal.
+        assert_eq!(procwalk::placing(&rows(&[(1, 0, "codex.exe"), (2, 1, "powershell.exe"), (3, 2, "git.exe")]), 1), Vec::<u32>::new());
+        // Shells inside shells are followed to the innermost, and to what it runs.
+        assert_eq!(procwalk::placing(&rows(&[(1, 0, "cmd.exe"), (2, 1, "powershell.exe"), (3, 2, "cmd.exe"), (4, 3, "python.exe"), (5, 4, "cl.exe")]), 1), vec![4, 3, 2]);
+        assert_eq!(procwalk::placing(&rows(&[(1, 0, "cmd.exe"), (2, 1, "git-bash.exe"), (3, 2, "bash.exe")]), 1), vec![3, 2]);
+        // A process that is its own parent, or a terminal that has gone, ends the walk.
+        assert_eq!(procwalk::placing(&rows(&[(1, 1, "cmd.exe"), (2, 1, "ssh.exe")]), 1), vec![2]);
+        assert_eq!(procwalk::placing(&rows(&[(2, 1, "cmd.exe")]), 1), Vec::<u32>::new());
     }
 
     #[test]

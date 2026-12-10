@@ -107,7 +107,7 @@ function scripted() {
     typed: {},
     conversations: {},
     // What app.info names: the part before the first dot of every method the window answers (remoteFeatures).
-    features: ['agent', 'app', 'board', 'browser', 'chat', 'create', 'files', 'git', 'language', 'media', 'memory', 'programs', 'screen', 'sessions', 'swarm', 'terminal', 'workspaces'],
+    features: ['agent', 'app', 'board', 'bridge', 'browser', 'chat', 'create', 'files', 'git', 'language', 'media', 'memory', 'programs', 'screen', 'sessions', 'swarm', 'terminal', 'workspaces'],
     // agent.chips, as lib/remote-agent.ts answers it for each agent: what its tile's chips show and offer.
     chips: {
       's-max': {

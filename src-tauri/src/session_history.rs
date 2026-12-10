@@ -599,6 +599,66 @@ fn adopt_manual_at(path: &Path, archive: &str, cli: &str, native: &str, lineage:
 pub fn adopt_manual(archive: &str, cli: &str, native: &str, lineage: &[String]) -> Result<(), String> {
     adopt_manual_at(&path(), archive, cli, native, lineage)
 }
+/// The conversation a running agent process was seen to hold, kept for the archive of the terminal it runs in.
+/// Unlike a hook, whose sender is known only by the tile's stamp (`adopt_manual`), here the app saw the process
+/// itself as that terminal's agent and read the conversation from the agent's own files. So two things are allowed
+/// that a hook is refused:
+/// - `typed`: the run was typed into the terminal after its launched agent had ended, or into a plain terminal. It
+///   takes the archive over, with its own CLI and folder: that run is what the terminal holds now, and what it
+///   comes back with.
+/// - otherwise the launched agent itself moved to another conversation (its own resume or clear): the archive
+///   follows it.
+/// A conversation that another terminal's archive already holds is never taken.
+fn witness_run_at(path: &Path, archive: &str, cli: &str, native: &str, cwd: Option<&str>, lineage: &[String], typed: bool) -> Result<(), String> {
+    if !valid_id(archive) || cli.is_empty() || cli.len() > 96 || cli == "terminal" || native.is_empty() || native.len() > 128
+        || !native.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')) {
+        return Err("Invalid provider session identity".into());
+    }
+    if cwd.is_some_and(|cwd| cwd.is_empty() || cwd.len() > 32768 || cwd.chars().any(char::is_control)) {
+        return Err("Invalid conversation working folder".into());
+    }
+    let _guard = WRITES.lock().map_err(|_| "Session history writer unavailable")?;
+    let mut conn = open(path)?;
+    conn.busy_timeout(std::time::Duration::from_millis(400)).map_err(|e|e.to_string())?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e|e.to_string())?;
+    let provider: Option<String> = tx.query_row("SELECT provider FROM sessions WHERE id=?1",[archive],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+    let Some(provider) = provider else { return Err("The terminal archive is not registered.".into()); };
+    if !typed && provider != cli { return Err("The terminal archive belongs to a different agent.".into()); }
+    {
+        let mut stmt = tx.prepare("SELECT id FROM sessions WHERE provider=?1 AND native_id=?2 LIMIT 1025").map_err(|e|e.to_string())?;
+        let rows = stmt.query_map(params![cli,native],|r|r.get::<_,String>(0)).map_err(|e|e.to_string())?;
+        for row in rows {
+            let owner = row.map_err(|e|e.to_string())?;
+            if owner != archive && !lineage.contains(&owner) { return Err("That conversation already belongs to another terminal.".into()); }
+        }
+    }
+    tx.execute("UPDATE sessions SET provider=?2,native_id=?3,cwd=COALESCE(?4,cwd),updated_at=?5 WHERE id=?1",
+        params![archive,cli,native,cwd.filter(|_| typed),crate::core::now_ms()]).map_err(|e|e.to_string())?;
+    tx.execute("INSERT INTO continuation_bindings(archive,native_id,provenance) VALUES(?1,?2,?3)
+      ON CONFLICT(archive) DO UPDATE SET provenance=CASE WHEN excluded.provenance='manual'
+          OR continuation_bindings.native_id<>excluded.native_id THEN excluded.provenance ELSE continuation_bindings.provenance END,
+        native_id=excluded.native_id",params![archive,native,if typed {"manual"} else {"witness"}]).map_err(|e|e.to_string())?;
+    tx.commit().map_err(|e|e.to_string())
+}
+pub fn witness_run(archive: &str, cli: &str, native: &str, cwd: Option<&str>, lineage: &[String], typed: bool) -> Result<(), String> {
+    witness_run_at(&path(), archive, cli, native, cwd, lineage, typed)
+}
+/// Other terminals' sessions of this CLI that started close enough to `created` to be mistaken for a run typed
+/// then, for the search of that run's conversation by its start time. `false` when there are too many to tell.
+pub fn launch_rivals(cli: &str, created: i64, own: &str) -> (Vec<crate::provider_history::resume::Launch>, bool) {
+    use crate::provider_history::resume::Launch;
+    let read = || -> Result<(Vec<Launch>, bool), String> {
+        let conn = Connection::open_with_flags(path(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e|e.to_string())?;
+        conn.busy_timeout(std::time::Duration::from_millis(400)).map_err(|e|e.to_string())?;
+        let mut stmt = conn.prepare("SELECT id,created_at,substr(cwd,1,32768),native_id,task_titled FROM sessions WHERE provider=?1 AND id<>?4 AND created_at BETWEEN ?2 AND ?3 LIMIT 257").map_err(|e|e.to_string())?;
+        let rows = stmt.query_map(params![cli,created.saturating_sub(30000),created.saturating_add(30000),own], |r|
+            Ok(Launch { archive:r.get(0)?, created:r.get(1)?, cwd:r.get(2)?, native:r.get(3)?, prompted:r.get::<_,i64>(4)? != 0 })).map_err(|e|e.to_string())?;
+        let rivals = rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
+        let complete = rivals.len() <= 256;
+        Ok((rivals, complete))
+    };
+    read().unwrap_or((Vec::new(), false))
+}
 pub(crate) fn ensure_binding_schema(dir: &Path) -> Result<(), String> {
     open(&dir.join("agent-session-history.sqlite")).map(|_| ())
 }
@@ -822,6 +882,42 @@ mod tests {
         let db=open(&path).unwrap();
         assert_eq!(db.query_row("SELECT native_id||'/'||provenance FROM continuation_bindings WHERE archive='shell'",[],|r|r.get::<_,String>(0)).unwrap(),"typed-second/manual");
         drop(db);cleanup(&root);
+    }
+    #[test]
+    fn a_run_seen_in_a_terminal_is_kept_for_it_and_never_taken_from_another() {
+        let (path,root)=scratch();
+        register_at(&path,"launched","t1","claude","Roan","D:/fixture",100).unwrap();
+        register_at(&path,"elsewhere","t2","claude","Kai","D:/fixture",300).unwrap();
+        bind_native_at(&path,"elsewhere","claude","other-tile","hook").unwrap();
+        let lineage=vec!["launched".to_string()];
+        let row=|id:&str| open(&path).unwrap().query_row("SELECT provider,native_id,cwd FROM sessions WHERE id=?1",[id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,String>(2)?))).unwrap();
+        let bound=|id:&str| open(&path).unwrap().query_row("SELECT native_id||'/'||provenance FROM continuation_bindings WHERE archive=?1",[id],|r|r.get::<_,String>(0)).unwrap();
+        // The launched agent's own conversation, learned without a hook, and followed when that agent moves on.
+        witness_run_at(&path,"launched","claude","first",Some("E:/elsewhere"),&lineage,false).unwrap();
+        assert_eq!(row("launched"),("claude".into(),Some("first".into()),"D:/fixture".into()),"a launched agent keeps the folder it was started in");
+        assert_eq!(bound("launched"),"first/witness");
+        bind_native_at(&path,"launched","claude","first","hook").unwrap();
+        witness_run_at(&path,"launched","claude","first",None,&lineage,false).unwrap();
+        assert_eq!(bound("launched"),"first/hook","seeing the same conversation again changes nothing");
+        witness_run_at(&path,"launched","claude","after-clear",None,&lineage,false).unwrap();
+        assert_eq!(bound("launched"),"after-clear/witness");
+        assert!(witness_run_at(&path,"launched","codex","codex-run",None,&lineage,false).is_err(),"another CLI is not the launched agent");
+        assert!(witness_run_at(&path,"launched","claude","other-tile",None,&lineage,false).is_err(),"another terminal's conversation is never taken");
+        assert_eq!(row("launched").1,Some("after-clear".into()));
+        // A run typed after that agent ended takes the archive over: its CLI, its conversation, its folder.
+        witness_run_at(&path,"launched","codex","typed-codex",Some("E:/elsewhere"),&lineage,true).unwrap();
+        assert_eq!(row("launched"),("codex".into(),Some("typed-codex".into()),"E:/elsewhere".into()));
+        assert_eq!(bound("launched"),"typed-codex/manual");
+        witness_run_at(&path,"launched","claude","typed-claude",Some("F:/third"),&lineage,true).unwrap();
+        assert_eq!(row("launched"),("claude".into(),Some("typed-claude".into()),"F:/third".into()));
+        assert!(witness_run_at(&path,"launched","claude","other-tile",Some("F:/third"),&lineage,true).is_err());
+        assert!(witness_run_at(&path,"launched","claude","bad:id",None,&lineage,true).is_err());
+        assert!(witness_run_at(&path,"launched","terminal","x",None,&lineage,true).is_err());
+        assert!(witness_run_at(&path,"launched","claude","x",Some("C:/a\nb"),&lineage,true).is_err());
+        assert!(witness_run_at(&path,"absent","claude","x",None,&lineage,true).is_err());
+        assert_eq!(row("launched").1,Some("typed-claude".into()));
+        assert_eq!(row("elsewhere"),("claude".into(),Some("other-tile".into()),"D:/fixture".into()));
+        cleanup(&root);
     }
     #[test]
     fn conversation_evidence_reads_only_complete_lineage_metadata_and_acknowledged_input() {

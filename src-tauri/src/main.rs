@@ -70,6 +70,7 @@ mod terminal_diagnostics;
 mod androidnew;
 mod androidproj;
 mod androidsdk;
+mod claude_sessions;
 mod claudeapi;
 mod clip;
 mod core;

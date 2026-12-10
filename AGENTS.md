@@ -73,6 +73,21 @@ size of its tile (`geometries` in `terminal/TerminalPanel.tsx`), and a view buil
 the size it was last fitted to (`fittedSizes`). Resizing a process makes its agent draw its whole screen again, so every
 needless resize is seen as tiles jumping. `scripts/check-chat-tabs-terminal-size-browser.cjs` holds this.
 
+## A terminal comes back with what it held
+
+After the app is closed and opened again, a terminal holds what it held: the same agent, the same conversation, in
+the folder that agent was started in; or a plain shell, if a shell was left there. This is true for an agent the
+person typed by hand as much as for one the app launched: Claude Code left and started again in another folder,
+Codex typed into a terminal that was opened with Claude Code.
+
+Hooks are an add-on and may be off, so the conversation is not learned from them alone. For the process the app
+sees as a terminal's agent (`terminal_runtime`), the agent's own files say which conversation it holds: Claude
+Code's list of running sessions (`src-tauri/src/claude_sessions.rs`), and for a typed Codex its session files,
+matched by the folder and start time of that process (`typed_codex` in `src-tauri/src/term.rs`). `witness_runs`
+there keeps it for the terminal's archive. A run typed after the launched agent ended takes that archive over
+(`session_history::witness_run`); a conversation another terminal holds is never taken, and a run whose
+conversation is not known yet is never answered with an earlier run's.
+
 ## Before calling a change done
 
 - `npm run check:types`, and `npm run check:i18n` when text a person reads was added: it needs a translation in

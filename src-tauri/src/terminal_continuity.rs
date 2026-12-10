@@ -201,6 +201,14 @@ fn keep_manual_run_at(dir:&Path, archive:&str)->Result<(),String> {
     Ok(())
 }
 pub fn keep_manual_run(archive:&str)->Result<(),String> { keep_manual_run_at(&directory(),archive) }
+/// Another run was typed into the same terminal and its conversation is not known yet: the one kept for the run
+/// before it is no longer what the terminal holds, so nothing is resumed in its place until the new one is kept.
+fn forget_manual_run_at(dir:&Path, archive:&str)->Result<(),String> {
+    archive_exists(dir,archive)?;
+    open(dir)?.execute("DELETE FROM manual_runs WHERE archive_id=?1",[archive]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+pub fn forget_manual_run(archive:&str)->Result<(),String> { forget_manual_run_at(&directory(),archive) }
 
 fn resolve_at(dir: &Path, key: &str, fallback: Option<&str>) -> Result<Value, String> {
     validate_ids(key, fallback)?;
@@ -586,6 +594,34 @@ mod tests {
         assert_eq!(kept["provider"],"claude");assert_eq!(kept["nativeSessionId"],"typed-conversation");
         assert_eq!(kept["archiveIds"],json!(["launched","shell"]));
         assert!(keep_manual_run_at(&f.0,"absent").is_err());
+        // A later run typed there, not known yet: the earlier one is not resumed in its place.
+        forget_manual_run_at(&f.0,"shell").unwrap();
+        let unknown=f.resolve("key",None);
+        assert_eq!(unknown["historyBindingValid"],false);assert!(unknown["nativeSessionId"].is_null());
+        keep_manual_run_at(&f.0,"shell").unwrap();
+        assert_eq!(f.resolve("key",None)["nativeSessionId"],"typed-conversation");
+        assert!(forget_manual_run_at(&f.0,"absent").is_err());
+    }
+
+    #[test]
+    fn a_run_typed_after_the_launched_agent_takes_the_terminal_over() {
+        // Codex typed into a terminal that was opened with Claude Code, in the same run of that terminal: once its
+        // conversation is kept for the archive, the terminal comes back with Codex, not with nothing.
+        let f=Fixture::new();f.register("key",None,"opened");
+        f.catalog("opened","claude",Some("claude-conversation"),"C:\\fixture");
+        disable_resume_at(&f.0,"opened").unwrap();
+        let cut=f.resolve("key",None);
+        assert_eq!(cut["historyBindingValid"],false);assert!(cut["nativeSessionId"].is_null());
+        Connection::open(f.0.join("agent-session-history.sqlite")).unwrap()
+            .execute("UPDATE sessions SET provider='codex',native_id='codex-conversation',cwd='C:\\elsewhere' WHERE id='opened'",[]).unwrap();
+        keep_manual_run_at(&f.0,"opened").unwrap();
+        remember_cwd_at(&f.0,"key","opened","C:\\elsewhere").unwrap();
+        let kept=f.resolve("key",None);
+        assert!(kept["historyBindingValid"].is_null());
+        assert_eq!(kept["provider"],"codex");assert_eq!(kept["nativeSessionId"],"codex-conversation");
+        assert_eq!(kept["cwd"],"C:\\elsewhere");
+        assert!(validate_resume_target_at(&f.0,"key",Some("opened"),"codex","codex-conversation").is_ok());
+        assert!(validate_resume_target_at(&f.0,"key",Some("opened"),"claude","claude-conversation").is_err(),"the conversation it was opened with is no longer this terminal's");
     }
 
     #[test]

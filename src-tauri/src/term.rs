@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const SPAWN_COLS: u16 = 120;
 const SPAWN_ROWS: u16 = 30;
@@ -182,6 +182,8 @@ pub struct Session {
     gui_requests: crate::gui_input::Requests,
     execution_witness: ExecutionWitness,
     manual_conversation: Option<(String, String, String)>,
+    /// What the agent's own files have told about the run seen in this terminal (`witness_runs`).
+    run_witness: Option<RunWitness>,
     resource_provider: Option<String>,
     resource_owner: Option<String>,
     resource_ticket: Option<String>,
@@ -301,10 +303,113 @@ fn prepare_plain_shell(s: &mut Session) -> Result<(), String> {
     s.resource_window = None;
     s.gui_requests = Default::default();
     s.execution_witness = Default::default();
+    s.run_witness = None;
     s.runtime = Default::default();
     s.reset_modes = true;
     s.ended = false;
     Ok(())
+}
+
+/// The run the app sees in a terminal, and what that agent's own files have told about it so far.
+#[derive(Default)]
+struct RunWitness {
+    archive: String,
+    process: String,
+    /// The conversation kept for the terminal. Never set for a run whose conversation could not be kept.
+    native: Option<String>,
+    /// The conversation that was refused, so the refusal is said once.
+    refused: Option<String>,
+    /// The archive still holds the conversation of the run typed before this one.
+    stale: bool,
+    tries: u32,
+    next_try: Option<Instant>,
+}
+/// A terminal whose agent is to be asked about, taken while the terminals are locked and used after.
+#[derive(Clone)]
+struct RunSeen {
+    id: String,
+    archive: String,
+    key: String,
+    cli: &'static str,
+    process: String,
+    pid: u32,
+    generation: u64,
+    /// Typed into the terminal by hand, not the agent it was opened with.
+    typed: bool,
+    plain: bool,
+    stale: bool,
+    known: Option<String>,
+    claude_dir: Option<std::path::PathBuf>,
+}
+
+fn run_seen(s: &mut Session, state: &crate::terminal_runtime::State) -> Option<RunSeen> {
+    if s.ended || state.state != "agent" || s.history_key.is_empty() { return None; }
+    let cli = match state.cli_id.as_deref()? { "claude" => "claude", "codex" => "codex", _ => return None };
+    let process = state.process_id.as_deref()?;
+    let (pid, generation) = process.split_once(':')?;
+    let (pid, generation) = (pid.parse().ok()?, generation.parse().ok()?);
+    let archive = s.archive.as_ref()?.id().to_string();
+    let plain = s.kind == "terminal" && s.resource_provider.is_none();
+    // The agent this terminal was opened with is the one the app expected and has seen without a break. Any other
+    // run was typed: into a plain terminal, or after that agent had ended.
+    let typed = !s.runtime.history_valid();
+    if !typed && s.cli_id.as_deref().or(s.resource_provider.as_deref()) != Some(cli) { return None; }
+    // A Codex the app launched is found again by the time it was started; only one typed here is looked for now.
+    if cli == "codex" && !typed { return None; }
+    if !s.run_witness.as_ref().is_some_and(|w| w.archive == archive && w.process == process) {
+        // The conversation kept in this archive is an earlier typed run's, and this run has not said its own yet.
+        let stale = typed && s.run_witness.as_ref().is_some_and(|w| w.archive == archive && w.native.is_some())
+            && !s.manual_conversation.as_ref().is_some_and(|(a, p, _)| *a == archive && p == process);
+        s.run_witness = Some(RunWitness { archive: archive.clone(), process: process.into(), stale, ..Default::default() });
+    }
+    let witness = s.run_witness.as_mut()?;
+    // A Codex process holds one conversation for as long as it runs; Claude Code can move to another.
+    if cli == "codex" && witness.native.is_some() { return None; }
+    if witness.next_try.is_some_and(|at| Instant::now() < at) { return None; }
+    let stale = std::mem::take(&mut witness.stale);
+    // The terminals' states are read far more often than an agent changes its conversation.
+    witness.next_try = Some(Instant::now() + Duration::from_secs(2));
+    Some(RunSeen { id: s.id.clone(), archive, key: s.history_key.clone(), cli, process: process.into(), pid, generation,
+        typed, plain, stale, known: witness.native.clone(),
+        claude_dir: if cli == "claude" { crate::claude_sessions::config_dir(&s.extra_env) } else { None } })
+}
+
+/// The conversation of a Codex typed into a terminal: the one its own files show started in that process's folder
+/// just after that process did. Told only when exactly one fits and no other terminal's Codex could be meant.
+fn typed_codex(run: &RunSeen) -> Option<(String, String)> {
+    let cwd = cli_folder(&run.process)?;
+    // A Windows process start time counts 100 ns from 1601; the files count milliseconds from 1970.
+    let created = i64::try_from(run.generation).ok()?.checked_sub(116_444_736_000_000_000)? / 10_000;
+    if created <= 0 { return None; }
+    let (rivals, complete) = crate::session_history::launch_rivals(run.cli, created, &run.archive);
+    let launch = crate::provider_history::resume::Launch { archive: run.archive.clone(), created, cwd: cwd.clone(), native: None, prompted: true };
+    let found = crate::provider_history::resume::resolve(run.cli, None, &cwd, &[launch], &rivals, complete);
+    if found.status != "verified" { return None; }
+    found.native.zip(found.cwd)
+}
+
+/// Searches for typed Codex conversations, by process: `None` while one is running, then what it found. The search
+/// reads through Codex's session folders, so it never runs on the thread that reports the terminals' states.
+static CODEX_SEARCHES: Mutex<std::collections::BTreeMap<String, Option<Option<(String, String)>>>> = Mutex::new(std::collections::BTreeMap::new());
+
+/// What a finished search found for this run; `None` while it is still searching, to be asked again later.
+fn codex_search(run: &RunSeen) -> Option<Option<(String, String)>> {
+    let mut searches = CODEX_SEARCHES.lock().unwrap_or_else(|e| e.into_inner());
+    match searches.get(&run.process) {
+        Some(None) => None,
+        Some(Some(_)) => searches.remove(&run.process).flatten(),
+        None => {
+            // Results nobody came back for, of terminals closed meanwhile.
+            if searches.len() >= 64 { searches.retain(|_, found| found.is_none()); }
+            searches.insert(run.process.clone(), None);
+            let job = run.clone();
+            std::thread::spawn(move || {
+                let found = typed_codex(&job);
+                CODEX_SEARCHES.lock().unwrap_or_else(|e| e.into_inner()).insert(job.process.clone(), Some(found));
+            });
+            None
+        }
+    }
 }
 
 fn ordinary_shell(configured: &str) -> String {
@@ -737,6 +842,7 @@ impl Terminals {
             gui_requests: Default::default(),
             execution_witness: Default::default(),
             manual_conversation: None,
+            run_witness: None,
             resource_provider: str_of("resourceProvider").or_else(|| {
                 if is_agent {
                     cli_id.clone().or(Some("unknown".into()))
@@ -870,6 +976,7 @@ impl Terminals {
         let unavailable = crate::terminal_runtime::Processes::default();
         let mut boundaries=Vec::new();
         let mut bus_tiles=Vec::new();
+        let mut runs=Vec::new();
         // The ssh processes typed in the terminals, when every terminal's could be told.
         let mut typed_sshs=Some(Vec::new());
         let rows: Vec<_> = map.values_mut().map(|s| {
@@ -889,6 +996,7 @@ impl Terminals {
                 if let Some(archive)=s.archive.as_ref() { boundaries.push((s.id.clone(),archive.id().to_string())); }
             }
             if s.kind=="terminal" { bus_tiles.push((s.id.clone(),running_agent(s))); }
+            if let Some(run)=run_seen(s,&state) { runs.push(run); }
             let mut row = serde_json::json!({"id":s.id,"archiveId":s.archive.as_ref().map(|a|a.id()),
                 "state":state.state,"cliId":state.cli_id,"processId":state.process_id});
             if let Some(remote) = &state.remote { row["remote"] = serde_json::json!(remote); }
@@ -910,7 +1018,62 @@ impl Terminals {
                     .filter(|s|s.archive.as_ref().is_some_and(|a|a.id()==archive)) { s.runtime_boundary_saved=true; }
             }
         }
+        self.witness_runs(runs);
         serde_json::json!(rows)
+    }
+
+    /// Keeps, for each terminal, the conversation and folder of the agent seen running in it, so the terminal comes
+    /// back with what it held: the same agent, the same conversation, in the same folder. The agent's own files say
+    /// which conversation that is (`claude_sessions`, and for a typed Codex its session files), so this works with
+    /// hooks off and for an agent typed by hand: Claude Code started again in another folder after the first one
+    /// was left, or Codex in a terminal that was opened with Claude Code.
+    fn witness_runs(&self, runs: Vec<RunSeen>) {
+        for run in runs {
+            if run.stale {
+                if let Err(error) = crate::terminal_continuity::forget_manual_run(&run.archive) {
+                    crate::logline(&format!("[terminal] {}: the earlier typed conversation is still kept: {error}", run.id));
+                }
+            }
+            let found = if run.cli == "claude" {
+                run.claude_dir.as_deref().and_then(|dir| crate::claude_sessions::running_at(dir, run.pid, run.generation))
+                    .map(|running| (running.native, running.cwd))
+            } else {
+                let Some(found) = codex_search(&run) else { continue };
+                found
+            };
+            if found.as_ref().is_some_and(|(native, _)| run.known.as_deref() == Some(native)) { continue; }
+            let kept = found.as_ref().map(|(native, cwd)| self.keep_run(&run, native, cwd));
+            let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(s) = map.get_mut(&run.id) else { continue };
+            let Some(witness) = s.run_witness.as_mut().filter(|w| w.archive == run.archive && w.process == run.process) else { continue };
+            let wait = |tries: u32, first: u64, most: u64| Instant::now() + Duration::from_secs((first << tries.min(6)).min(most));
+            match (found, kept) {
+                (Some((native, _)), Some(Ok(()))) => {
+                    crate::logline(&format!("[terminal] {}: keeps the {} conversation {} in it", run.id, run.cli,
+                        if run.typed { "typed" } else { "running" }));
+                    witness.native = Some(native.clone()); witness.refused = None; witness.tries = 0;
+                    if run.plain { s.manual_conversation = Some((run.archive.clone(), run.process.clone(), native)); }
+                }
+                (Some((native, _)), Some(Err(error))) => {
+                    if witness.refused.as_deref() != Some(&native) {
+                        crate::logline(&format!("[terminal] {}: the {} conversation in it was not kept: {error}", run.id, run.cli));
+                    }
+                    witness.refused = Some(native); witness.next_try = Some(wait(witness.tries, 30, 300)); witness.tries += 1;
+                }
+                // Not written yet, or by a version that writes none: asked again, less and less often.
+                _ => { witness.next_try = Some(wait(witness.tries, if run.cli == "claude" { 2 } else { 5 }, 120)); witness.tries += 1; }
+            }
+        }
+    }
+
+    fn keep_run(&self, run: &RunSeen, native: &str, cwd: &str) -> Result<(), String> {
+        let lineage = crate::terminal_continuity::archive_ids(&run.key, Some(&run.archive))?;
+        crate::session_history::witness_run(&run.archive, run.cli, native, Some(cwd), &lineage, run.typed)?;
+        if run.typed { crate::terminal_continuity::keep_manual_run(&run.archive)?; }
+        if let Err(error) = crate::terminal_continuity::remember_cwd(&run.key, &run.archive, cwd) {
+            crate::logline(&format!("[history] working folder was not retained: {error}"));
+        }
+        Ok(())
     }
 
     pub fn answer_ssh_password(&self, id: &str, slug: &str) -> Result<serde_json::Value, String> {
@@ -3361,6 +3524,149 @@ http.createServer((req,res)=>{let body='';req.on('data',c=>body+=c);req.on('end'
         assert_eq!(saved()["nativeSessionId"],"typed-second");
         assert_eq!(saved()["latestArchiveId"],archive);
         end_stand_in(&second);
+    }
+
+    #[test]
+    fn a_terminal_keeps_the_agent_seen_in_it_from_that_agents_own_files() {
+        // No hook reports anything here. Claude Code's own list of running sessions, and Codex's session files,
+        // say which conversation the process seen in the terminal holds.
+        use std::os::windows::process::CommandExt;
+        const PROFILE: &str = "SPALE_RUN_WITNESS_TEST_PROFILE";
+        const TEST: &str = "term::conpty_tests::a_terminal_keeps_the_agent_seen_in_it_from_that_agents_own_files";
+        if std::env::var_os(PROFILE).is_none() {
+            let scratch = std::env::temp_dir().join(format!("spale-run-witness-{}",crate::core::new_uuid()));
+            for folder in ["profile","work","elsewhere","user"] { std::fs::create_dir_all(scratch.join(folder)).unwrap(); }
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact",TEST,"--nocapture","--test-threads=1"])
+                .env("APPDATA",scratch.join("profile")).env("LOCALAPPDATA",scratch.join("local"))
+                .env("USERPROFILE",scratch.join("user")).env(PROFILE,&scratch)
+                .env_remove("CLAUDE_CONFIG_DIR").env_remove("CODEX_HOME")
+                .creation_flags(0x08000000).output().unwrap();
+            assert!(child.status.success(),"isolated run witness test failed:\n{}\n{}",
+                String::from_utf8_lossy(&child.stdout),String::from_utf8_lossy(&child.stderr));
+            let _ = std::fs::remove_dir_all(&scratch);
+            return;
+        }
+        let scratch=std::path::PathBuf::from(std::env::var_os(PROFILE).unwrap());
+        assert_eq!(crate::core::app_data_root(),scratch.join("profile"));
+        let (work,elsewhere,user)=(scratch.join("work"),scratch.join("elsewhere"),scratch.join("user"));
+        crate::schema::ensure_app_database().unwrap();
+        let ping=std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_|"C:\\Windows".into())).join("System32").join("PING.EXE");
+        for name in ["claude.exe","codex.exe"] { std::fs::copy(&ping,work.join(name)).unwrap(); }
+        let terminals=Arc::new(Terminals::for_component_test());
+        let run=|id:&str,folder:&std::path::Path,cli:&str| terminals.write(id,&format!("cd /d \"{}\" && \"{}\" -n 120 127.0.0.1\r",
+            folder.display(),work.join(format!("{cli}.exe")).display()));
+        let seen=|id:&str| { terminals.runtime_states(); let map=terminals.inner.lock().unwrap();
+            map[id].runtime.last.as_ref().map(|r|(r.state.to_string(),r.cli_id.clone(),r.process_id.clone())) };
+        let wait=|label:&str,ready:&dyn Fn()->bool| {
+            let deadline=Instant::now()+Duration::from_secs(25);
+            while !ready() {
+                assert!(Instant::now()<deadline,"timed out waiting for {label}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let agent=|id:&str,cli:&str,not:Option<&str>|->String {
+            wait(&format!("{cli} in {id}"),&||seen(id).is_some_and(|(state,found,process)|state=="agent"&&found.as_deref()==Some(cli)&&process.as_deref()!=not));
+            seen(id).unwrap().2.unwrap()
+        };
+        // The stand-in is ended as a program that was closed, by its pid and only if it is still the same process.
+        let shell=|id:&str| {
+            use windows::Win32::Foundation::CloseHandle;
+            use windows::Win32::System::Threading::{OpenProcess,TerminateProcess,PROCESS_TERMINATE};
+            let process=seen(id).and_then(|(_,_,process)|process).expect("an agent to end");
+            let (pid,started)=process.split_once(':').unwrap();
+            let pid:u32=pid.parse().unwrap();
+            assert_eq!(crate::terminal_runtime::process_generation(pid).map(|g|g.to_string()).as_deref(),Some(started),"the stand-in is still that process");
+            unsafe { let handle=OpenProcess(PROCESS_TERMINATE,false,pid).expect("the stand-in's process"); TerminateProcess(handle,1).unwrap(); let _=CloseHandle(handle); }
+            wait(&format!("the shell of {id}"),&||seen(id).is_some_and(|(state,_,_)|state=="shell"));
+        };
+        let claude_says=|process:&str,native:&str,cwd:&std::path::Path| {
+            let (pid,started)=process.split_once(':').unwrap();
+            std::fs::create_dir_all(user.join(".claude").join("sessions")).unwrap();
+            std::fs::write(user.join(".claude").join("sessions").join(format!("{pid}.json")),serde_json::json!({
+                "pid":pid.parse::<u32>().unwrap(),"sessionId":native,"cwd":cwd,"procStart":started,"kind":"interactive"}).to_string()).unwrap();
+        };
+        let codex_says=|native:&str,cwd:&std::path::Path| {
+            let now=crate::core::now_iso();
+            let dir=user.join(".codex").join("sessions").join(&now[..4]).join(&now[5..7]).join(&now[8..10]);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("rollout-{}-{native}.jsonl",now[..19].replace(':',"-"))),
+                format!("{}\n",serde_json::json!({"type":"session_meta","timestamp":now,"payload":{"id":native,"cwd":cwd,"timestamp":now}}))).unwrap();
+        };
+        let same=|value:&serde_json::Value,folder:&std::path::Path| value.as_str().is_some_and(|text|
+            text.trim_end_matches('\\').eq_ignore_ascii_case(folder.to_string_lossy().trim_end_matches('\\')));
+        const FIRST: &str = "11111111-1111-4111-8111-111111111111";
+        const SECOND: &str = "22222222-2222-4222-8222-222222222222";
+        const CODEX: &str = "33333333-3333-4333-8333-333333333333";
+        const OPENED: &str = "44444444-4444-4444-8444-444444444444";
+        const AFTER: &str = "55555555-5555-4555-8555-555555555555";
+
+        // A plain terminal: Claude Code typed into it in another folder, then left, then Codex typed into it.
+        let plain=terminals.create(&serde_json::json!({"cwd":work,"background":true,"shellArgs":["/D","/Q"]})).unwrap();
+        let id=plain["id"].as_str().unwrap().to_string();
+        let key=plain["historyKey"].as_str().unwrap().to_string();
+        let _cleanup=Cleanup(terminals.clone(),vec![id.clone()]);
+        terminals.start(&id,100,30).unwrap();
+        let saved=|key:&str| crate::terminal_continuity::automation_target(key).unwrap();
+        run(&id,&elsewhere,"claude");
+        let first=agent(&id,"claude",None);
+        assert!(saved(&key)["nativeSessionId"].is_null(),"an agent that has said nothing yet is not guessed at");
+        claude_says(&first,FIRST,&elsewhere);
+        wait("the typed conversation",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==FIRST });
+        let kept=saved(&key);
+        assert_eq!(kept["provider"],"claude");
+        assert!(kept["historyBindingValid"].is_null(),"the typed run is the terminal's own once its conversation is known");
+        assert!(same(&kept["cwd"],&elsewhere),"it comes back in the folder the agent was started in: {kept}");
+        claude_says(&first,SECOND,&elsewhere);
+        wait("the conversation it moved to",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==SECOND });
+        shell(&id);
+        assert_eq!(saved(&key)["nativeSessionId"],SECOND,"leaving the agent forgets nothing");
+        run(&id,&work,"codex");
+        let codex=agent(&id,"codex",None);
+        terminals.runtime_states();
+        assert_eq!(saved(&key)["provider"],"claude","a Codex whose conversation is not known yet takes nothing over");
+        codex_says(CODEX,&work);
+        wait("the typed Codex conversation",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==CODEX });
+        let kept=saved(&key);
+        assert_eq!(kept["provider"],"codex");
+        assert!(kept["historyBindingValid"].is_null());
+        assert!(same(&kept["cwd"],&work),"{kept}");
+        shell(&id);
+        run(&id,&work,"claude");
+        agent(&id,"claude",Some(&first));
+        terminals.runtime_states();
+        assert_eq!(saved(&key)["historyBindingValid"],false,"a later run that has said nothing is not answered with the earlier run's conversation");
+        shell(&id);
+        let _=codex;
+
+        // A terminal opened for Claude Code: its conversation is learned the same way, and followed; a Codex typed
+        // after it has ended takes the terminal over.
+        let opened=terminals.create(&serde_json::json!({"cwd":work,"background":true,"cliId":"claude","shellArgs":["/D","/Q"]})).unwrap();
+        let id=opened["id"].as_str().unwrap().to_string();
+        let key=opened["historyKey"].as_str().unwrap().to_string();
+        let _cleanup2=Cleanup(terminals.clone(),vec![id.clone()]);
+        terminals.start(&id,100,30).unwrap();
+        run(&id,&work,"claude");
+        let own=agent(&id,"claude",None);
+        assert!(terminals.inner.lock().unwrap()[&id].runtime.history_valid(),"the agent it was opened for");
+        claude_says(&own,OPENED,&work);
+        wait("the opened conversation",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==OPENED });
+        assert!(saved(&key)["historyBindingValid"].is_null());
+        claude_says(&own,AFTER,&work);
+        wait("the conversation it moved to",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==AFTER });
+        shell(&id);
+        const TAKEN: &str = "66666666-6666-4666-8666-666666666666";
+        run(&id,&elsewhere,"codex");
+        agent(&id,"codex",None);
+        terminals.runtime_states();
+        assert_eq!(saved(&key)["historyBindingValid"],false,"until the typed run's conversation is known, nothing is resumed in its place");
+        codex_says(TAKEN,&elsewhere);
+        wait("the Codex that took the terminal over",&||{ terminals.runtime_states(); saved(&key)["nativeSessionId"]==TAKEN });
+        let kept=saved(&key);
+        assert_eq!(kept["provider"],"codex");
+        assert!(kept["historyBindingValid"].is_null());
+        assert!(same(&kept["cwd"],&elsewhere),"{kept}");
+        shell(&id);
     }
 
     #[test]

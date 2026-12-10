@@ -4307,7 +4307,7 @@ dependencies = [
 
 [[package]]
 name = "spale-shell"
-version = "1.8.82"
+version = "1.8.83"
 dependencies = [
  "aes-gcm",
  "ash",

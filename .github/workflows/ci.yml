@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    tags:
+      - 'v*'
+  pull_request:
+  release:
+    types:
+      - published
+      - prereleased
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  renderer-and-contracts:
+    name: Renderer & Contract Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check repository contracts
+        run: npm run check:repo-contract
+
+      - name: Type-check renderer
+        run: npm run check:types
+
+      - name: Check i18n parity
+        run: npm run check:i18n
+
+      - name: Run curated portable checks
+        run: npm run check:ci-scripts
+
+      - name: Build renderer
+        run: npm run build:renderer
+
+  rust-tests:
+    name: Rust Unit Tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify Rust toolchain version (>= 1.89)
+        shell: pwsh
+        run: |
+          $versionOutput = (rustc --version).Trim()
+          Write-Host $versionOutput
+          if ($versionOutput -notmatch 'rustc\s+(\d+)\.(\d+)\.(\d+)') {
+            throw "Unable to parse rustc version: $versionOutput"
+          }
+          $ver = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
+          if ($ver -lt [version]"1.89.0") {
+            throw "rustc >= 1.89.0 is required, found $ver"
+          }
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Run Rust tests with isolated APPDATA and LOCALAPPDATA
+        shell: pwsh
+        env:
+          APPDATA: ${{ runner.temp }}\spale-appdata
+          LOCALAPPDATA: ${{ runner.temp }}\spale-localappdata
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          cargo test --manifest-path src-tauri/Cargo.toml

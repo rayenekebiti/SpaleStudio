@@ -448,30 +448,32 @@ export function checkPackageAndCiContracts(root: string): void {
   }
 
   const ciPath = path.join(root, '.github', 'workflows', 'ci.yml');
-  if (fs.existsSync(ciPath)) {
-    const ci = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(
+    fs.existsSync(ciPath),
+    'Missing required GitHub Actions CI workflow: .github/workflows/ci.yml',
+  );
+  const ci = fs.readFileSync(ciPath, 'utf8');
 
-    const hasInlineReadPerm = /^\s*permissions:\s*\{[^}]*\bcontents:\s*read\b[^}]*\}/m.test(ci);
-    const hasBlockReadPerm = /^\s*permissions:\s*\r?\n(?:\s+#.*\r?\n)*\s+contents:\s*read\b/m.test(ci);
+  const hasInlineReadPerm = /^\s*permissions:\s*\{[^}]*\bcontents:\s*read\b[^}]*\}/m.test(ci);
+  const hasBlockReadPerm = /^\s*permissions:\s*\r?\n(?:\s+#.*\r?\n)*\s+contents:\s*read\b/m.test(ci);
+  assert.ok(
+    hasInlineReadPerm || hasBlockReadPerm,
+    '.github/workflows/ci.yml must declare permissions with contents: read',
+  );
+
+  for (const match of ci.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)) {
+    const invoked = match[1];
     assert.ok(
-      hasInlineReadPerm || hasBlockReadPerm,
-      '.github/workflows/ci.yml must declare permissions with contents: read',
+      typeof scripts[invoked] === 'string' && scripts[invoked].trim().length > 0,
+      `.github/workflows/ci.yml invokes "npm run ${invoked}", which is missing from package.json`,
     );
+  }
 
-    for (const match of ci.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)) {
-      const invoked = match[1];
-      assert.ok(
-        typeof scripts[invoked] === 'string' && scripts[invoked].trim().length > 0,
-        `.github/workflows/ci.yml invokes "npm run ${invoked}", which is missing from package.json`,
-      );
-    }
-
-    for (const requiredCmd of REQUIRED_CI_COMMANDS) {
-      assert.ok(
-        ci.includes(requiredCmd),
-        `.github/workflows/ci.yml must run "${requiredCmd}"`,
-      );
-    }
+  for (const requiredCmd of REQUIRED_CI_COMMANDS) {
+    assert.ok(
+      ci.includes(requiredCmd),
+      `.github/workflows/ci.yml must run "${requiredCmd}"`,
+    );
   }
 }
 

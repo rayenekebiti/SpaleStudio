@@ -175,6 +175,10 @@ async function main() {
     const workspace=read('src/renderer/components/workspace/WorkspaceRail.tsx');
     assert.ok(workspace.includes('createCommandSession({ cwd'));assert.ok(!workspace.includes('seedCommands'));
     const restored=read('src/renderer/App.tsx');assert.match(restored,/prepareAgentCli\(cliId(?:,|\))/);
+    // A resumed agent (typed into its shell) has its folder pre-trusted like a fresh launch: Claude never saves
+    // the home folder's trust itself, so without this it asks again after every reopen.
+    assert.ok(read('src/renderer/lib/create-terminal-session.ts').includes('autoConfirmTrust: options.cli ? true : undefined'));
+    assert.match(read('src-tauri/src/term.rs'),/\(launch\.is_some\(\) \|\| cli_id\.is_some\(\)\) && opts\.get\("autoConfirmTrust"\)/);
     checks++;
   }
   {

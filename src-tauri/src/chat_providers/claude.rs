@@ -484,6 +484,14 @@ struct ToolInfo {
     title: Option<String>,
     detail: Option<String>,
     subagent: bool,
+    /// The call's input as its row showed it while running: a file written or an edit keeps it as its text, so the
+    /// row opens on the code (`components/chat/ToolCode.tsx`), not on "The file … has been updated successfully."
+    input: Option<String>,
+}
+
+/// The tools whose input, not their output, is what their row shows once they succeeded.
+fn shows_input(name: &str) -> bool {
+    matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit")
 }
 
 struct PendingApproval {
@@ -698,6 +706,7 @@ impl Parser {
                             title: Some(name.to_string()),
                             detail: None,
                             subagent: false,
+                            input: None,
                         };
                         let mut item = tool_item(&info, String::new(), ChatItemStatus::InProgress);
                         item.streaming = true;
@@ -839,6 +848,7 @@ impl Parser {
                     let name = block["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("tool");
                     let input = &block["input"];
                     let (title, detail) = describe(name, input);
+                    let text = if input.is_null() { String::new() } else { clip(&pretty(input), TOOL_TEXT_BYTES) };
                     let info = ToolInfo {
                         item_id: format!("tool-{tool_id}"),
                         name: name.to_string(),
@@ -846,8 +856,8 @@ impl Parser {
                         title,
                         detail,
                         subagent: subagent || self.tools.get(&tool_id).is_some_and(|t| t.subagent),
+                        input: (!text.is_empty()).then(|| text.clone()),
                     };
-                    let text = if input.is_null() { String::new() } else { clip(&pretty(input), TOOL_TEXT_BYTES) };
                     out.push(Out::Emit(Emit::Item(tool_item(&info, text, ChatItemStatus::InProgress))));
                     self.tools.insert(tool_id, info);
                 }
@@ -884,6 +894,10 @@ impl Parser {
         let status = if is_error { ChatItemStatus::Failed } else { ChatItemStatus::Completed };
         let mut item = match self.tools.get(tool_id) {
             Some(info) => {
+                let text = match &info.input {
+                    Some(input) if !is_error && shows_input(&info.name) => input.clone(),
+                    _ => text,
+                };
                 let mut item = tool_item(info, text, status);
                 if truncated {
                     item.detail = Some(match &item.detail {
@@ -998,7 +1012,9 @@ fn closed_item(block: &Block, tools: &mut HashMap<String, ToolInfo>) -> Option<C
                 let (title, detail) = describe(&tool.name, &input);
                 tool.title = title;
                 tool.detail = detail;
-                clip(&pretty(&input), TOOL_TEXT_BYTES)
+                let text = clip(&pretty(&input), TOOL_TEXT_BYTES);
+                tool.input = Some(text.clone());
+                text
             };
             Some(tool_item(tool, text, ChatItemStatus::InProgress))
         }
@@ -1640,6 +1656,32 @@ mod tests {
         assert!(assistant.text.is_empty());
         assert_eq!(assistant.received_images.len(),1);
         assert!(!serde_json::to_string(assistant).unwrap().contains("iVBOR"));
+    }
+
+    #[test]
+    fn a_file_written_or_edited_keeps_its_input_unless_it_failed() {
+        let mut p = Parser::new(TURN, false);
+        let write = json!({ "file_path": "src/acme.ts", "content": "export const a = 1;\n" });
+        let edit = json!({ "file_path": "src/acme.ts", "old_string": "a = 1", "new_string": "a = 2" });
+        let lines = [
+            json!({ "type": "assistant", "message": { "id": "msg_W", "content": [
+                { "type": "tool_use", "id": "toolu_W", "name": "Write", "input": write },
+                { "type": "tool_use", "id": "toolu_E", "name": "Edit", "input": edit },
+                { "type": "tool_use", "id": "toolu_B", "name": "Bash", "input": { "command": "ls" } },
+            ] }, "parent_tool_use_id": null }).to_string(),
+            json!({ "type": "user", "message": { "role": "user", "content": [
+                { "type": "tool_result", "tool_use_id": "toolu_W", "content": "File created successfully at: src/acme.ts" },
+                { "type": "tool_result", "tool_use_id": "toolu_E", "content": "String to replace not found", "is_error": true },
+                { "type": "tool_result", "tool_use_id": "toolu_B", "content": "acme.ts" },
+            ] }, "parent_tool_use_id": null }).to_string(),
+        ]
+        .join("\n");
+        let outs = feed_all(&mut p, &lines);
+        let written = last_item(&outs, "tool-toolu_W");
+        assert_eq!((written.status, written.text.as_str()), (Some(ChatItemStatus::Completed), pretty(&write).as_str()));
+        let edited = last_item(&outs, "tool-toolu_E");
+        assert_eq!((edited.status, edited.text.as_str()), (Some(ChatItemStatus::Failed), "String to replace not found"));
+        assert_eq!(last_item(&outs, "tool-toolu_B").text, "acme.ts");
     }
 
     #[test]

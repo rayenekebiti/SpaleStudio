@@ -1,4 +1,4 @@
-import type { ChatItem } from '../../shared/chat-types';
+import type { ChatItem, ChatToolCode } from '../../shared/chat-types';
 import type { TerminalSession } from '../../shared/types';
 import type { OpenEntry, OpenKind } from '../stores/open-workspaces-store';
 import { isNegativeOption, pickAlwaysOption, pickOneTimeOption, type AgentPrompt, type AgentPromptOption } from '../../shared/agent-prompt';
@@ -25,7 +25,12 @@ export interface RemoteTool {
   status: RemoteToolStatus;
   added?: number;
   removed?: number;
+  /** What the call ran or wrote, as the tile's chat draws it when its row is opened (at most `CODE_MOST` characters). */
+  code?: ChatToolCode;
 }
+
+const CODE_MOST = 12000;
+const PAGE_MOST_BYTES = 512 * 1024;
 
 export interface RemoteItem {
   id: string;
@@ -157,8 +162,9 @@ function remoteItem(item: ChatItem, open: boolean, call: HistoryMessage | undefi
     const status: RemoteToolStatus = item.status === 'failed' ? 'error' : item.status === 'completed' ? 'ok' : open ? 'running' : 'ok';
     const counts = head ? editCounts(name, head[2] ?? '') : null;
     const output = item.text.replace(/^(?:[ \t]*\r?\n)+|\s+$/g, '');
+    const code = item.code && (item.code.text.length > CODE_MOST ? { ...item.code, text: item.code.text.slice(0, CODE_MOST), cut: true } : item.code);
     return {
-      item: { id: item.id, at, role: 'tool', tool: { name, title, ...(output ? { detail: clip(output, 4000) } : {}), status, ...(counts ?? {}) } },
+      item: { id: item.id, at, role: 'tool', tool: { name, title, ...(output ? { detail: clip(output, 4000) } : {}), status, ...(counts ?? {}), ...(code ? { code } : {}) } },
       activity: status === 'running' ? toolActivity(item.kind, name, item.kind === 'command' ? title : item.title || name, detail) : null,
     };
   }
@@ -224,6 +230,14 @@ export function transcriptPage(conversation: string, items: readonly RemoteItem[
   const latest = start < 0;
   if (latest) start = Math.max(0, items.length - limit);
   const page = items.slice(start, start + limit);
+  // A page travels as one message, and the control channel takes at most 1 MiB in one: past `PAGE_MOST_BYTES` the
+  // newest page gives up its oldest rows and a later page its newest, so no page grows near it.
+  let bytes = page.reduce((sum, item) => sum + JSON.stringify(item).length + 1, 0);
+  while (page.length > 1 && bytes > PAGE_MOST_BYTES) {
+    const dropped = latest ? page.shift() : page.pop();
+    if (latest) start += 1;
+    bytes -= JSON.stringify(dropped).length + 1;
+  }
   const end = start + page.length;
   const open = items.findIndex((item, index) => index >= start && unsettled(item));
   const settled = open >= 0 && open < end ? open : end;

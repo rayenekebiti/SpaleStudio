@@ -1,5 +1,6 @@
 import type { ChatItem } from '../../../shared/chat-types';
 import { parseHandoff } from './tile-handoff-format';
+import { toolInputCode } from '../chat/tool-code';
 
 
 /**
@@ -84,15 +85,23 @@ const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'shell', 'shell_command', '
 
 interface ToolRow { kind: 'command' | 'tool'; title: string; detail: string }
 
+const inputOf = (body: string): Record<string, unknown> | null => {
+  try { const parsed = JSON.parse(body); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>; } catch { }
+  return null;
+};
+
+/** The whole command line a command tool ran, from its input. */
+function toolCommand(name: string, body: string, input = inputOf(body)): string | undefined {
+  if (!COMMAND_TOOLS.has(name)) return undefined;
+  return commandLine(inputField(body, input, 'command')) ?? commandLine(inputField(body, input, 'cmd'));
+}
+
 export function describeTool(name: string, body: string, cwd: string | undefined): ToolRow {
-  let input: Record<string, unknown> | null = null;
-  try { const parsed = JSON.parse(body); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed as Record<string, unknown>; } catch { }
+  const input = inputOf(body);
   const text = (key: string): string | undefined => { const value = inputField(body, input, key); return typeof value === 'string' && value.trim() ? value : undefined; };
   const firstLine = (value: string) => value.split(/\r?\n/)[0].slice(0, 160);
-  if (COMMAND_TOOLS.has(name)) {
-    const command = commandLine(inputField(body, input, 'command')) ?? commandLine(inputField(body, input, 'cmd'));
-    if (command) return { kind: 'command', title: firstLine(command), detail: '' };
-  }
+  const command = toolCommand(name, body, input);
+  if (command) return { kind: 'command', title: firstLine(command), detail: '' };
   if (name === 'apply_patch') {
     const files = [...body.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)].map(match => match[1].trim());
     return { kind: 'tool', title: 'Edit', detail: files.length === 1 ? relative(files[0], cwd) : files.length ? `${files.length} files` : '' };
@@ -247,8 +256,10 @@ function buildItems(messages: readonly HistoryMessage[], cwd: string | undefined
       const call = /^Tool: ([^\n]+)(?:\n([\s\S]*))?$/.exec(message.text);
       const owner = message.callId ? calls.get(message.callId) : undefined;
       if (call && !owner) {
-        const row = describeTool(call[1].trim(), call[2] ?? '', cwd);
-        openTool = { ...base, kind: row.kind, title: row.kind === 'command' ? row.title : row.title || 'Tool', detail: row.detail, text: '', status: null };
+        const name = call[1].trim();
+        const row = describeTool(name, call[2] ?? '', cwd);
+        const code = toolInputCode(name, call[2] ?? '', row.kind === 'command' ? toolCommand(name, call[2] ?? '') : undefined);
+        openTool = { ...base, kind: row.kind, title: row.kind === 'command' ? row.title : row.title || 'Tool', detail: row.detail, text: '', status: null, ...(code ? { code } : {}) };
         items.push(openTool);
         if (message.callId) calls.set(message.callId, openTool);
         return;

@@ -154,6 +154,21 @@
 .chat-work-entry > button > .chat-work-entry__status--completed { color: var(--chat-faint); }
 .chat-work-entry__running { display: block; box-sizing: border-box; width: 11px; height: 11px; margin: 0 1px; border: 1.5px solid color-mix(in srgb, var(--chat-muted) 30%, transparent); border-top-color: var(--chat-muted); border-radius: 50%; animation: asg-spin 1s linear infinite; }
 .chat-work-entry pre { max-height: 256px; margin: 2px 0 6px; padding: 0 4px 0 23px; color: var(--chat-secondary); user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; font-family: var(--chat-mono); font-size: 11px; line-height: 1.625; }
+/* An opened tool row: its code in the same box as a code block in an answer, then its output. */
+.chat-tool-body { display: grid; gap: 6px; min-width: 0; margin: 3px 0 8px 23px; }
+.chat-work-entry .chat-tool-body > pre { margin: 0; padding: 0 4px 0 0; }
+.chat-work-entry .chat-tool-body > pre.chat-tool-output { max-height: 220px; padding: 7px 12px; border: 1px solid var(--chat-block-stroke); border-radius: 8px; background: color-mix(in srgb, var(--chat-block) 55%, transparent); }
+.chat-work-entry .chat-code--tool { margin: 0; }
+.chat-work-entry .chat-code--tool pre { max-height: 360px; margin: 0; padding: 8px 12px 10px; color: var(--chat-body); white-space: pre; overflow-wrap: normal; overflow: auto; font-size: 12px; line-height: 1.55; scrollbar-width: thin; }
+.chat-work-entry .chat-code--tool[data-wrap="true"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-code__name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-code__name em { color: var(--chat-faint); font-style: normal; }
+.chat-code__diff code { display: inline-block; min-width: 100%; }
+.chat-code--tool[data-wrap="true"] .chat-code__diff code { display: block; }
+.chat-diff-line { display: block; margin: 0 -12px; padding: 0 12px; }
+.chat-diff-line--add { background: color-mix(in srgb, var(--chat-running) 12%, transparent); color: color-mix(in srgb, var(--chat-running) 70%, var(--chat-body)); }
+.chat-diff-line--del { background: color-mix(in srgb, var(--chat-failed) 12%, transparent); color: color-mix(in srgb, var(--chat-failed) 66%, var(--chat-body)); }
+.chat-diff-line--meta { color: var(--chat-muted); }
 
 .chat-error-row { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--chat-failed) 32%, transparent); background: color-mix(in srgb, var(--chat-failed) 8%, transparent); color: var(--chat-failed); border-radius: 12px; font-size: 13px; line-height: 1.5; user-select: text; }
 .chat-error-row svg { flex: none; margin-top: 2px; }
@@ -338,12 +353,12 @@
 .chat-surface .chat-code__actions button:hover:not(:disabled), .chat-surface .chat-code__actions button[aria-pressed="true"] { background: var(--chat-hover); color: var(--chat-text); }
 .chat-code pre { margin: 0; border: 0; border-radius: 0; background: transparent; padding: 10px 12px 12px; }
 .chat-code[data-wrap="true"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-code .hljs-keyword, .chat-code .hljs-selector-tag, .chat-code .hljs-built_in, .chat-code .hljs-meta { color: color-mix(in srgb, var(--purple, var(--chat-accent)) 72%, var(--chat-body)); }
-.chat-code .hljs-string, .chat-code .hljs-attr, .chat-code .hljs-addition { color: color-mix(in srgb, var(--green, var(--chat-running)) 72%, var(--chat-body)); }
-.chat-code .hljs-number, .chat-code .hljs-literal, .chat-code .hljs-attribute { color: color-mix(in srgb, var(--chat-warning) 72%, var(--chat-body)); }
-.chat-code .hljs-title, .chat-code .hljs-function, .chat-code .hljs-type, .chat-code .hljs-class { color: color-mix(in srgb, var(--blue, var(--chat-accent)) 72%, var(--chat-body)); }
+.chat-code .hljs-keyword, .chat-code .hljs-selector-tag, .chat-code .hljs-built_in, .chat-code .hljs-meta { color: color-mix(in srgb, var(--purple, var(--chat-accent)) 92%, var(--chat-body)); }
+.chat-code .hljs-string, .chat-code .hljs-attr, .chat-code .hljs-addition { color: color-mix(in srgb, var(--green, var(--chat-running)) 92%, var(--chat-body)); }
+.chat-code .hljs-number, .chat-code .hljs-literal, .chat-code .hljs-attribute { color: color-mix(in srgb, var(--chat-warning) 92%, var(--chat-body)); }
+.chat-code .hljs-title, .chat-code .hljs-function, .chat-code .hljs-type, .chat-code .hljs-class { color: color-mix(in srgb, var(--blue, var(--chat-accent)) 92%, var(--chat-body)); }
 .chat-code .hljs-comment, .chat-code .hljs-quote { color: var(--chat-muted); font-style: normal; }
-.chat-code .hljs-variable, .chat-code .hljs-tag, .chat-code .hljs-name, .chat-code .hljs-deletion { color: color-mix(in srgb, var(--chat-failed) 62%, var(--chat-body)); }
+.chat-code .hljs-variable, .chat-code .hljs-tag, .chat-code .hljs-name, .chat-code .hljs-deletion { color: color-mix(in srgb, var(--chat-failed) 88%, var(--chat-body)); }
 
 .chat-find { position: absolute; z-index: 4; top: 12px; right: 18px; display: flex; align-items: center; gap: 1px; width: min(280px, 100% - 36px); height: 32px; padding: 0 4px 0 10px; border: 1px solid var(--chat-stroke); border-radius: 10px; background: var(--chat-composer); }
 .chat-surface .chat-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; font-size: 12px; }

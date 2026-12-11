@@ -22,6 +22,14 @@ const MAX_LIST: usize = 50;
 const MAX_SQL_OFFSET: u64 = 10000;
 const SHORTENED: &str = "\n[Preview shortened; full content remains in the CLI history.]";
 const LARGE_RECORD: &str = "[This large CLI record is omitted from the preview. Its full content remains in the original CLI history.]";
+/// A record longer than `MAX_RECORD_BYTES` (an image a tool read, a screenshot, a pasted picture) is still read whole,
+/// up to `MAX_LINE_BYTES`, but each JSON string in it is kept only to its first `LONG_STRING_BYTES`: the image's base64
+/// no longer hides the tool call, its result or the words around it. What is kept of one record stays under
+/// `MAX_SKIMMED_BYTES`; past either limit the record is still `LARGE_RECORD`.
+const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_SKIMMED_BYTES: usize = 1024 * 1024;
+const LONG_STRING_BYTES: usize = 16 * 1024;
+const CUT_MARK: &[u8] = br"\n[Preview shortened; full content remains in the CLI history.]";
 type Result<T> = std::result::Result<T, String>;
 #[path = "provider_history_resume.rs"]
 pub mod resume;
@@ -596,19 +604,25 @@ fn content_text(value: &Value) -> String {
     let mut out = String::new();
     if let Some(parts) = value.as_array() {
         for part in parts.iter().take(256) {
-            if matches!(
-                part["type"].as_str(),
-                Some("text" | "input_text" | "output_text")
-            ) {
-                if let Some(text) = part["text"].as_str() {
-                    if !out.is_empty() {
-                        out.push('\n');
-                    }
-                    out.push_str(&clean(text, MAX_TEXT_BYTES.saturating_sub(out.len()), true));
-                    if out.len() >= MAX_TEXT_BYTES {
-                        out.push_str(SHORTENED);
-                        break;
-                    }
+            // An image a tool gave back (a Read of a picture, a screenshot) is named, so the call shows as answered.
+            let image;
+            let text = match part["type"].as_str() {
+                Some("text" | "input_text" | "output_text") => part["text"].as_str(),
+                Some("image" | "input_image") => {
+                    let kind = part["source"]["media_type"].as_str().map(|s| clean(s, 64, false)).unwrap_or_default();
+                    image = if kind.is_empty() { "[Image]".to_string() } else { format!("[Image: {kind}]") };
+                    Some(image.as_str())
+                }
+                _ => None,
+            };
+            if let Some(text) = text {
+                if !out.is_empty() {
+                    out.push('\n');
+                }
+                out.push_str(&clean(text, MAX_TEXT_BYTES.saturating_sub(out.len()), true));
+                if out.len() >= MAX_TEXT_BYTES {
+                    out.push_str(SHORTENED);
+                    break;
                 }
             }
         }
@@ -841,6 +855,7 @@ fn record(
         eof: false,
         consumed: 0,
     };
+    let mut skim: Option<Skim> = None;
     while out.consumed < budget {
         let available = reader
             .fill_buf()
@@ -855,12 +870,22 @@ fn record(
             .position(|b| *b == b'\n')
             .map(|n| n + 1)
             .unwrap_or(max);
-        if !discard && out.bytes.len() < MAX_RECORD_BYTES {
-            out.bytes
-                .extend_from_slice(&available[..used.min(MAX_RECORD_BYTES - out.bytes.len())]);
-        }
-        if out.consumed + used > MAX_RECORD_BYTES {
-            out.oversized = true;
+        if !out.oversized {
+            // A record that fits is kept as the CLI wrote it; past that it is skimmed from its first byte.
+            if skim.is_none() && out.bytes.len() + used > MAX_RECORD_BYTES {
+                let mut s = Skim::default();
+                let kept = std::mem::take(&mut out.bytes);
+                s.feed(&kept, &mut out.bytes);
+                skim = Some(s);
+            }
+            match skim.as_mut() {
+                Some(s) => s.feed(&available[..used], &mut out.bytes),
+                None => out.bytes.extend_from_slice(&available[..used]),
+            }
+            if out.bytes.len() > MAX_SKIMMED_BYTES {
+                out.oversized = true;
+                out.bytes = Vec::new();
+            }
         }
         out.complete = available[used - 1] == b'\n';
         reader.consume(used);
@@ -870,7 +895,72 @@ fn record(
             break;
         }
     }
+    if !out.complete && out.consumed >= MAX_LINE_BYTES {
+        out.oversized = true;
+    }
     Ok(out)
+}
+/// Copies one JSON record, keeping each string only to its first `LONG_STRING_BYTES` and marking where it was cut.
+/// A string is cut only where a whole character or escape begins, never between the two halves of a `\u` pair, so
+/// what comes out is still valid JSON when what went in was.
+#[derive(Default)]
+struct Skim {
+    string: bool,
+    kept: usize,
+    cut: bool,
+    backslash: bool,
+    hex_left: u8,
+    code: u32,
+    high: bool,
+}
+impl Skim {
+    fn feed(&mut self, input: &[u8], out: &mut Vec<u8>) {
+        for &b in input {
+            if !self.string {
+                out.push(b);
+                if b == b'"' {
+                    *self = Skim { string: true, ..Skim::default() };
+                }
+                continue;
+            }
+            if self.hex_left > 0 {
+                self.hex_left -= 1;
+                self.code = self.code << 4 | (b as char).to_digit(16).unwrap_or(0);
+                if self.hex_left == 0 {
+                    self.high = (0xD800..0xDC00).contains(&self.code);
+                }
+            } else if self.backslash {
+                self.backslash = false;
+                if b == b'u' {
+                    self.hex_left = 4;
+                    self.code = 0;
+                } else {
+                    self.high = false;
+                }
+            } else if b == b'"' {
+                if self.cut {
+                    out.extend_from_slice(CUT_MARK);
+                }
+                out.push(b);
+                self.string = false;
+                continue;
+            } else {
+                let starts = b & 0xC0 != 0x80 && !(b == b'\\' && self.high);
+                if !self.cut && self.kept >= LONG_STRING_BYTES && starts {
+                    self.cut = true;
+                }
+                if b == b'\\' {
+                    self.backslash = true;
+                } else {
+                    self.high = false;
+                }
+            }
+            if !self.cut {
+                out.push(b);
+                self.kept += 1;
+            }
+        }
+    }
 }
 pub fn read(input: &Value) -> Result<Value> {
     read_with(&Homes::real()?, input)
@@ -935,7 +1025,9 @@ fn read_with(homes: &Homes, input: &Value) -> Result<Value> {
     let mut pending = false;
     while scanned < READ_BYTES && out.len() < MAX_MESSAGES && offset < length {
         let start = offset;
-        let row = record(&mut reader, start, READ_BYTES - scanned, skipping.is_some())?;
+        // The first record of a page may run past the page's budget: one long line (a picture) is read in one go.
+        let budget = if scanned == 0 && skipping.is_none() { MAX_LINE_BYTES } else { READ_BYTES - scanned };
+        let row = record(&mut reader, start, budget, skipping.is_some())?;
         scanned += row.consumed;
         if skipping.is_some() {
             offset = row.end;
@@ -1714,6 +1806,73 @@ mod tests {
             input["cursor"] = p["nextCursor"].clone();
         }
         assert_eq!(count, 92);
+    }
+    #[test]
+    fn pictures_in_a_record_no_longer_hide_the_call_its_result_or_the_words() {
+        let s = Scratch::new();
+        let picture = |n: usize| "iVBORw0KGgo".repeat(n);
+        let rows = vec![
+            claude("assistant", json!([{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"D:/fixture/shot.png"}}])),
+            json!({"type":"user","sessionId":A,"timestamp":"2026-09-06T00:00:01Z","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1",
+                "content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":picture(60000)}}]}]},
+                "toolUseResult":{"type":"image","file":{"base64":picture(60000),"type":"image/png"}}}),
+            claude("user", json!([{"type":"text","text":"[Image #1] what is this"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":picture(300000)}}])),
+            claude("assistant", json!("A robot.")),
+        ];
+        s.log("claude", A, &rows);
+        let mut input = json!({"provider":"claude","id":A});
+        let mut m = Vec::new();
+        for _ in 0..10 {
+            let p = read_with(&s.homes, &input).unwrap();
+            assert!(serde_json::to_vec(&p).unwrap().len() <= PAGE_BYTES);
+            assert_eq!(p["pending"], false);
+            m.extend(p["messages"].as_array().unwrap().iter().cloned());
+            if p["more"] == false {
+                break;
+            }
+            input["cursor"] = p["nextCursor"].clone();
+        }
+        assert!(!json!(m).to_string().contains("large CLI record"));
+        assert_eq!(m.len(), 5);
+        assert!(m[0]["text"].as_str().unwrap().starts_with("Tool: Read"));
+        assert_eq!((m[1]["role"].as_str(), m[1]["text"].as_str(), m[1]["callId"].as_str()), (Some("tool"), Some("[Image: image/png]"), Some("toolu_1")));
+        assert_eq!(m[2]["text"], "[Image #1] what is this");
+        assert_eq!(m[3]["text"], "[Attachment retained in the original CLI history.]");
+        assert_eq!(m[4]["text"], "A robot.");
+    }
+    #[test]
+    fn a_skimmed_record_is_still_valid_json_wherever_a_string_is_cut() {
+        let piece = "aé😀\\\"\\u00e9\\ud83d\\ude00\\n";
+        for shift in 0..piece.len() {
+            let long = format!("{}{}", &"x".repeat(shift), piece.repeat(3000));
+            let raw = format!(r#"{{"a":"{long}","b":[1,{{"c":"short"}}],"d":"{long}"}}"#);
+            let original: Value = serde_json::from_str(&raw).unwrap();
+            for chunk in [1, 7, 4096] {
+                let (mut skim, mut out) = (Skim::default(), Vec::new());
+                for part in raw.as_bytes().chunks(chunk) {
+                    skim.feed(part, &mut out);
+                }
+                let v: Value = serde_json::from_slice(&out).unwrap_or_else(|e| panic!("shift {shift}, chunk {chunk}: {e}"));
+                assert!(out.len() < 2 * LONG_STRING_BYTES + 512);
+                assert_eq!(v["b"], original["b"]);
+                for key in ["a", "d"] {
+                    let kept = v[key].as_str().unwrap();
+                    let head = kept.strip_suffix("\n[Preview shortened; full content remains in the CLI history.]").unwrap();
+                    assert!(original[key].as_str().unwrap().starts_with(head));
+                    assert!(head.len() > LONG_STRING_BYTES / 2);
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_record_too_big_even_skimmed_is_still_named_and_reading_goes_on() {
+        let s = Scratch::new();
+        let parts: Vec<Value> = (0..200).map(|n| json!({"type":"text","text":format!("{n}{}", "y".repeat(8000))})).collect();
+        s.log("claude", A, &[claude("user", json!("First")), claude("assistant", json!(parts)), claude("assistant", json!("After it."))]);
+        let p = read_with(&s.homes, &json!({"provider":"claude","id":A})).unwrap();
+        let m = p["messages"].as_array().unwrap();
+        assert_eq!(m[1]["text"], LARGE_RECORD);
+        assert_eq!(m[2]["text"], "After it.");
     }
     #[test]
     fn io_budget_boundary_is_not_mistaken_for_an_in_progress_final_record() {

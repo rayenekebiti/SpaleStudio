@@ -294,6 +294,11 @@ Types are in `src/renderer/lib/remote-sessions-model.ts`.
 | `sessions.watch` | — | `{ ok: true }`, then pushes (below) |
 | `sessions.unwatch` | — | `{ ok: true }` |
 
+A tool row in a transcript (`RemoteItem.tool`, `remote-sessions-model.ts`) may carry `code: { language, text, name?,
+cut? }`: what the call ran or wrote, as the tile's chat shows it when the row is opened (a script, a file written,
+an edit with `language: "diff"`), at most 12000 characters, `cut` when shortened. A page stays under 512 KiB of
+items: past that the newest page leaves out its oldest rows (`truncated`) and a later page its newest (`more`).
+
 `sessions.watch` looks every second. It pushes `{kind:"session", session}` for each session whose `RemoteSession`
 changed, `{kind:"transcript", sessionId, cursor}` when a session's transcript has something new (read it with
 `session.transcript`), and `{kind:"session-closed", sessionId}` when one is gone.

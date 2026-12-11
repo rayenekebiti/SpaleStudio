@@ -25,10 +25,18 @@ export interface ChatAttachment {
   sourcePath?: string;
 }
 
+/**
+ * What a tool call ran or wrote, drawn as code when its row is opened (`components/chat/tool-code.ts`): the full
+ * command, the file's content, or an edit as a diff (`language: 'diff'`). `name` is the file's name, `cut` says the
+ * history held only the start of it.
+ */
+export interface ChatToolCode { language: string; text: string; name?: string; cut?: boolean }
+
 export interface ChatItem {
   id: string;
   kind: ChatItemKind;
   text: string;
+  code?: ChatToolCode;
   title?: string | null;
   detail?: string | null;
   status?: ChatItemStatus | null;

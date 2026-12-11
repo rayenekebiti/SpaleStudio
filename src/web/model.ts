@@ -37,9 +37,10 @@ export function chatItemsOf(items: readonly RemoteItem[]): ChatItem[] {
     if (item.role === 'tool' && item.tool) {
       const tool = item.tool;
       const status = tool.status === 'ok' ? 'completed' : tool.status === 'error' ? 'failed' : null;
-      if (COMMAND_TOOLS.has(tool.name)) { out.push({ ...base(item), kind: 'command', title: tool.title, text: tool.detail ?? '', status }); continue; }
+      const code = tool.code && typeof tool.code.text === 'string' && typeof tool.code.language === 'string' ? { code: tool.code } : {};
+      if (COMMAND_TOOLS.has(tool.name)) { out.push({ ...base(item), kind: 'command', title: tool.title, text: tool.detail ?? '', status, ...code }); continue; }
       const space = tool.title.indexOf(' ');
-      out.push({ ...base(item), kind: 'tool', title: space > 0 ? tool.title.slice(0, space) : tool.title || tool.name, detail: space > 0 ? tool.title.slice(space + 1) : '', text: tool.detail ?? '', status });
+      out.push({ ...base(item), kind: 'tool', title: space > 0 ? tool.title.slice(0, space) : tool.title || tool.name, detail: space > 0 ? tool.title.slice(space + 1) : '', text: tool.detail ?? '', status, ...code });
       continue;
     }
     const text = item.text?.trim() ?? '';

@@ -5,6 +5,10 @@ import { handoffBlock, MESSAGE_BYTES, parseHandoff, withHandoff, withoutHandoff,
 import { handoffTranscript, markTileHandoffSent, startTileHandoff, tileHandoff, tileHandoffBlock, tileHandoffWire, tileTranscript } from '../src/renderer/components/terminal/tile-handoff';
 import { observeTileConversationHook, observeTileTurnHook, settingPrompt, tileTurnRunning, TURN_QUIET_MS } from '../src/renderer/lib/tile-conversation';
 
+import { languageOfPath, looksLikeDiff, readOutputCode } from '../src/renderer/components/chat/tool-code';
+import { toolBody } from '../src/renderer/components/chat/ToolCode';
+import type { ChatItem } from '../src/shared/chat-types';
+
 const say = (id: string, role: HistoryMessage['role'], text: string, extra: Partial<HistoryMessage> = {}): HistoryMessage => ({ id, role, text, ...extra });
 const groups: string[] = [];
 
@@ -312,6 +316,53 @@ const groups: string[] = [];
   const transcript = handoffTranscript({ from: 'Claude', to: 'Codex', earlier: [say('a', 'user', 'Keep the public API stable'), say('b', 'tool', 'Tool: Bash'), say('c', 'assistant', 'Understood.')] });
   assert.ok(transcript.includes('## User\n\nKeep the public API stable\n') && transcript.includes('## Claude\n\nUnderstood.') && !transcript.includes('Tool: Bash'), 'the file holds what was said, whole');
   groups.push('A message typed into the terminal carries the same block; what does not fit is in a file the message names');
+}
+
+{
+  const shortened = '\n[Preview shortened; full content remains in the CLI history.]';
+  const items = tileChatItems([
+    say('1:0', 'tool', `Tool: Bash\n${JSON.stringify({ command: 'python -I - <<\'EOF\'\nprint("hi")\nEOF', description: 'Say hi' })}`, { callId: 't1' }),
+    say('2:0', 'tool', 'hi', { callId: 't1' }),
+    say('3:0', 'tool', `Tool: Write\n${JSON.stringify({ file_path: 'D:\\fixture\\src\\acme.ts', content: 'export const a = 1;\nexport const b = "x";\n' })}`, { callId: 't2' }),
+    say('4:0', 'tool', 'File created successfully at: D:\\fixture\\src\\acme.ts', { callId: 't2' }),
+    say('5:0', 'tool', `Tool: Edit\n${JSON.stringify({ file_path: 'D:\\fixture\\src\\acme.ts', old_string: 'keep\nold line\nend', new_string: 'keep\nnew line\nend' })}`, { callId: 't3' }),
+    say('6:0', 'tool', 'The file D:\\fixture\\src\\acme.ts has been updated successfully.', { callId: 't3' }),
+    say('7:0', 'tool', `Tool: Write\n${JSON.stringify({ file_path: 'D:\\fixture\\big.py', content: 'x = 1\n'.repeat(3000) }).slice(0, 8192)}${shortened}`, { callId: 't4' }),
+    say('8:0', 'tool', `Tool: Read\n${JSON.stringify({ file_path: 'D:\\fixture\\shot.png' })}`, { callId: 't5' }),
+    say('9:0', 'tool', '[Image: image/png]', { callId: 't5' }),
+  ], 'D:\\fixture');
+  const [run, write, edit, big, image] = items;
+  assert.deepEqual(run.code, { language: 'bash', text: 'python -I - <<\'EOF\'\nprint("hi")\nEOF' }, 'a command opens on the whole command, not only its first line');
+  assert.equal(run.text, 'hi');
+  assert.deepEqual(write.code, { language: 'typescript', text: 'export const a = 1;\nexport const b = "x";\n', name: 'acme.ts' }, 'a written file opens on what was written, coloured by its name');
+  assert.deepEqual(edit.code, { language: 'diff', text: ' keep\n-old line\n+new line\n end', name: 'acme.ts' }, 'an edit opens as a diff with the lines around it');
+  assert.equal(big.code?.language, 'python');
+  assert.equal(big.code?.cut, true, 'input the history shortened is still shown, and said to be shortened');
+  assert.ok(big.code!.text.startsWith('x = 1\nx = 1\n') && !big.code!.text.includes('Preview shortened'));
+  assert.equal(image.status, 'completed', 'a picture a tool read answers its call');
+  assert.equal(image.code, undefined);
+
+  const read = readOutputCode('Read', 'src\\acme.ts', '12\texport const a = 1;\n13\t\n14\texport const b = 2;');
+  assert.deepEqual(read, { language: 'typescript', text: 'export const a = 1;\n\nexport const b = 2;', start: 12, name: 'acme.ts' }, 'a file read is shown without the CLI\'s line numbers');
+  assert.equal(readOutputCode('Read', 'notes.txt', 'Error: file not found')?.text, undefined, 'output that is not a numbered file stays text');
+  assert.equal(readOutputCode('Grep', 'a.ts', '1\tx'), undefined);
+  assert.equal(languageOfPath('C:\\a\\Dockerfile'), 'bash');
+  assert.equal(languageOfPath('main.rs'), 'rust');
+  assert.equal(languageOfPath('README'), '');
+  assert.ok(looksLikeDiff('update src/a.rs\n\n--- src/a.rs\n@@ -1 +1 @@\n-old\n+new'));
+  assert.ok(!looksLikeDiff('- a list\n- of things'));
+
+  const body = (item: ChatItem) => toolBody(item);
+  const base = { id: 'x', createdAt: 0, seq: 0, streaming: false };
+  assert.deepEqual(body({ ...base, kind: 'tool', title: 'Edit', text: 'The file a.ts has been updated successfully.', status: 'completed', code: { language: 'diff', text: '-a\n+b' } }),
+    { code: { language: 'diff', text: '-a\n+b' }, output: '' }, 'an edit\'s own words give way to its diff');
+  assert.equal(body({ ...base, kind: 'tool', title: 'Edit', text: 'String not found', status: 'failed', code: { language: 'diff', text: '-a\n+b' } })?.output, 'String not found', 'a failed edit says why');
+  assert.equal(body({ ...base, kind: 'tool', title: 'Edit', detail: 'a.rs', text: 'update a.rs\n\n--- a.rs\n@@ -1 +1 @@\n-old\n+new', status: 'completed' })?.code?.language, 'diff', 'a diff given as output (SpaleChat, Codex) is drawn as one');
+  assert.equal(body({ ...base, kind: 'tool', title: 'Read', detail: 'a.py', text: '1\timport os', status: 'completed' })?.code?.language, 'python');
+  assert.equal(body({ ...base, kind: 'tool', title: 'Grep', text: '', status: 'completed' }), null, 'a row with nothing to show does not open');
+  assert.deepEqual(body({ ...base, kind: 'tool', title: 'Write', detail: 'D:\\fixture\\a.ts', text: JSON.stringify({ file_path: 'D:\\fixture\\a.ts', content: 'let a = 1;' }, null, 2), status: 'completed' }),
+    { code: { language: 'typescript', text: 'let a = 1;', name: 'a.ts' }, output: '' }, 'SpaleChat\'s file tool, whose text is its input, opens on the code');
+  groups.push('An opened tool row shows the command, the file written, the edit as a diff or the file read as code');
 }
 
 console.log(`PASS ${groups.length} tile chat groups:\n- ${groups.join('\n- ')}`);

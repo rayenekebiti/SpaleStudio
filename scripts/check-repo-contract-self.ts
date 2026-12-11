@@ -482,6 +482,135 @@ const tests: Array<[string, () => void]> = [
         );
       }),
   ],
+  [
+    'checkPackageAndCiContracts fails when a required CI command is commented out',
+    () =>
+      withTempDir((root) => {
+        seedPackageAndCiFixture(root, {
+          ciContent: validCiYaml().replace(
+            '      - run: cargo test --manifest-path src-tauri/Cargo.toml',
+            '      # - run: cargo test --manifest-path src-tauri/Cargo.toml',
+          ),
+        });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /\.github\/workflows\/ci\.yml must run "cargo test --manifest-path src-tauri\/Cargo\.toml"/,
+        );
+      }),
+  ],
+  [
+    'checkPackageAndCiContracts fails when top-level permissions broaden with a write scope',
+    () =>
+      withTempDir((root) => {
+        seedPackageAndCiFixture(root, {
+          ciContent: validCiYaml('permissions: { contents: read, packages: write }'),
+        });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /must not declare write or write-all permissions/,
+        );
+      }),
+  ],
+  [
+    'checkPackageAndCiContracts fails when a job-level permission grants write access',
+    () =>
+      withTempDir((root) => {
+        seedPackageAndCiFixture(root, {
+          ciContent: validCiYaml().replace(
+            '  rust:\n    runs-on: windows-latest',
+            '  rust:\n    permissions:\n      contents: write\n    runs-on: windows-latest',
+          ),
+        });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /must not declare write or write-all permissions/,
+        );
+      }),
+  ],
+  [
+    'checkPackageAndCiContracts fails when permissions: contents: read is only declared at job level',
+    () =>
+      withTempDir((root) => {
+        const jobOnly = validCiYaml('')
+          .replace('  renderer:\n    runs-on: ubuntu-latest', '  renderer:\n    permissions:\n      contents: read\n    runs-on: ubuntu-latest');
+        seedPackageAndCiFixture(root, { ciContent: jobOnly });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /\.github\/workflows\/ci\.yml must declare permissions with contents: read/,
+        );
+      }),
+  ],
+  [
+    'checkPackageAndCiContracts fails when check:ci-scripts omits check:swarm-verification',
+    () =>
+      withTempDir((root) => {
+        seedPackageAndCiFixture(root, {
+          scripts: {
+            'check:repo-contract': 'tsx scripts/check-repo-contract.ts',
+            'check:types': 'tsc --noEmit',
+            'check:i18n': 'node --test scripts/check-i18n.mjs',
+            'check:swarm-verification': 'tsx scripts/check-swarm-verification.ts',
+            'check:ci-scripts': 'npm run check:i18n',
+            'build:renderer': 'vite build',
+          },
+        });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /check:ci-scripts.*check:swarm-verification/,
+        );
+      }),
+  ],
+  [
+    'checkPackageAndCiContracts fails when check:ci-scripts invokes an unknown npm run script',
+    () =>
+      withTempDir((root) => {
+        seedPackageAndCiFixture(root, {
+          scripts: {
+            'check:repo-contract': 'tsx scripts/check-repo-contract.ts',
+            'check:types': 'tsc --noEmit',
+            'check:i18n': 'node --test scripts/check-i18n.mjs',
+            'check:swarm-verification': 'tsx scripts/check-swarm-verification.ts',
+            'check:ci-scripts': 'npm run check:swarm-verification && npm run check:missing-script',
+            'build:renderer': 'vite build',
+          },
+        });
+        assert.throws(
+          () => checkPackageAndCiContracts(root),
+          /check:ci-scripts.*npm run check:missing-script.*missing from package\.json/,
+        );
+      }),
+  ],
+  [
+    'checkAgentsMdParity rejects hyphen-prefixed false-positive shared module import',
+    () =>
+      withTempDir((root) => {
+        seedAgentsFixture(root);
+        writeFile(
+          root,
+          'src/renderer/components/terminal/TileChat.tsx',
+          [
+            "import { ChatComposer } from '../chat/old-chat-composer';",
+            "import { createTileModel } from './tile-model';",
+            "import { SlashMenu } from './slash-menu';",
+          ].join('\n'),
+        );
+        assert.throws(
+          () => checkAgentsMdParity(root),
+          /TileChat\.tsx must import shared module "chat-composer"/,
+        );
+      }),
+  ],
+  [
+    'checkSwarmSchemas rejects null permission entry cleanly',
+    () =>
+      withTempDir((root) => {
+        seedSwarmPermissionsFixture(root, [null]);
+        assert.throws(
+          () => checkSwarmSchemas(root),
+          /Permission entry in swarm-permissions\.json must be an object/,
+        );
+      }),
+  ],
 ];
 
 let passed = 0;

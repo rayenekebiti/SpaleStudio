@@ -195,7 +195,8 @@
     "check:swarm-refusal-facts": "tsx scripts/check-swarm-refusal-facts.ts",
     "check:swarm-launch-failure": "tsx scripts/check-swarm-launch-failure.ts",
     "check:repo-contract": "tsx scripts/check-repo-contract.ts",
-    "check:ci-scripts": "npm run check:swarm-verification && npm run check:swarm-branches && npm run check:swarm-helpers && npm run check:swarm-history && npm run check:swarm-launch-readiness && npm run check:swarm-scope && npm run check:surfaces && npm run check:agent-gui-model && npm run check:chat && npm run check:chat-deck && npm run check:group-chat && npm run check:permission-consent && npm run check:styles && npm run check:drag"
+    "check:repo-contract-self": "tsx scripts/check-repo-contract-self.ts",
+    "check:ci-scripts": "npm run check:repo-contract-self && npm run check:swarm-verification && npm run check:swarm-branches && npm run check:swarm-helpers && npm run check:swarm-history && npm run check:swarm-launch-readiness && npm run check:swarm-scope && npm run check:surfaces && npm run check:agent-gui-model && npm run check:chat && npm run check:chat-deck && npm run check:group-chat && npm run check:permission-consent && npm run check:styles && npm run check:drag"
   },
   "dependencies": {
     "dompurify": "^3.4.5"

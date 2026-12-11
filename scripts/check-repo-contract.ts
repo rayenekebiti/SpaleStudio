@@ -228,7 +228,7 @@ export function checkAgentsMdParity(root: string): void {
   for (const contract of GUI_IMPORT_CONTRACTS) {
     const content = readUtf8(path.join(root, contract.file));
     for (const mod of contract.imports) {
-      const importRe = new RegExp(`from\\s+['"][^'"]*\\b${escapeRegExp(mod)}(?:\\.[tj]sx?)?['"]`);
+      const importRe = new RegExp(`from\\s+['"](?:[^'"]*\\/)?${escapeRegExp(mod)}(?:\\.[tj]sx?)?['"]`);
       assert.match(
         content,
         importRe,
@@ -384,7 +384,12 @@ export function checkSwarmSchemas(root: string): void {
   assert.ok(Array.isArray(rawPerms) && rawPerms.length > 0, 'swarm-permissions.json must be a non-empty array');
 
   const seenPermKeys = new Set<string>();
-  for (const entry of rawPerms as Array<Record<string, unknown>>) {
+  for (const rawEntry of rawPerms) {
+    assert.ok(
+      typeof rawEntry === 'object' && rawEntry !== null && !Array.isArray(rawEntry),
+      'Permission entry in swarm-permissions.json must be an object',
+    );
+    const entry = rawEntry as Record<string, unknown>;
     const key = entry.key;
     assert.ok(typeof key === 'string' && key.trim().length > 0, 'Permission entry must have a non-empty key');
     assert.ok(!seenPermKeys.has(key), `Duplicate permission key in swarm-permissions.json: "${key}"`);
@@ -404,7 +409,12 @@ export function checkSwarmSchemas(root: string): void {
       `Permission "${key}" must have non-empty options`,
     );
     const values: string[] = [];
-    for (const opt of options as Array<Record<string, unknown>>) {
+    for (const rawOpt of options) {
+      assert.ok(
+        typeof rawOpt === 'object' && rawOpt !== null && !Array.isArray(rawOpt),
+        `Permission "${key}" has non-object option`,
+      );
+      const opt = rawOpt as Record<string, unknown>;
       assert.ok(
         typeof opt.value === 'string' && opt.value.trim().length > 0,
         `Permission "${key}" has option with empty value`,
@@ -423,6 +433,27 @@ export function checkSwarmSchemas(root: string): void {
   }
 }
 
+function stripYamlComments(content: string): string {
+  return content
+    .split(/\r?\n/)
+    .map((line) => {
+      let inSingle = false;
+      let inDouble = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (ch === "'" && !inDouble) {
+          inSingle = !inSingle;
+        } else if (ch === '"' && !inSingle && (i === 0 || line[i - 1] !== '\\')) {
+          inDouble = !inDouble;
+        } else if (ch === '#' && !inSingle && !inDouble && (i === 0 || /\s/.test(line[i - 1]))) {
+          return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+}
+
 export function checkPackageAndCiContracts(root: string): void {
   const pkgPath = path.join(root, 'package.json');
   const pkg = JSON.parse(readUtf8(pkgPath)) as { scripts?: Record<string, string> };
@@ -433,6 +464,19 @@ export function checkPackageAndCiContracts(root: string): void {
     assert.ok(
       typeof scripts[required] === 'string' && scripts[required].trim().length > 0,
       `package.json is missing required script "${required}"`,
+    );
+  }
+
+  const ciScriptsCmd = scripts['check:ci-scripts'];
+  const ciScriptRefs = [...ciScriptsCmd.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)].map((m) => m[1]);
+  assert.ok(
+    ciScriptRefs.includes('check:swarm-verification'),
+    'package.json script "check:ci-scripts" must include "npm run check:swarm-verification"',
+  );
+  for (const ref of ciScriptRefs) {
+    assert.ok(
+      typeof scripts[ref] === 'string' && scripts[ref].trim().length > 0,
+      `package.json script "check:ci-scripts" invokes "npm run ${ref}", which is missing from package.json`,
     );
   }
 
@@ -453,15 +497,22 @@ export function checkPackageAndCiContracts(root: string): void {
     'Missing required GitHub Actions CI workflow: .github/workflows/ci.yml',
   );
   const ci = fs.readFileSync(ciPath, 'utf8');
+  const ciNoComments = stripYamlComments(ci);
 
-  const hasInlineReadPerm = /^\s*permissions:\s*\{[^}]*\bcontents:\s*read\b[^}]*\}/m.test(ci);
-  const hasBlockReadPerm = /^\s*permissions:\s*\r?\n(?:\s+#.*\r?\n)*\s+contents:\s*read\b/m.test(ci);
+  const hasInlineReadPerm = /^permissions:\s*\{[^}]*\bcontents:\s*read\b[^}]*\}/m.test(ciNoComments);
+  const hasBlockReadPerm =
+    /^permissions:\s*\r?\n(?:(?:[ \t]*|[ \t]+\S[^\r\n]*)\r?\n)*[ \t]+contents:\s*read\b/m.test(ciNoComments);
   assert.ok(
     hasInlineReadPerm || hasBlockReadPerm,
     '.github/workflows/ci.yml must declare permissions with contents: read',
   );
+  assert.doesNotMatch(
+    ciNoComments,
+    /:\s*write\b|\bwrite-all\b/,
+    '.github/workflows/ci.yml must not declare write or write-all permissions',
+  );
 
-  for (const match of ci.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)) {
+  for (const match of ciNoComments.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)) {
     const invoked = match[1];
     assert.ok(
       typeof scripts[invoked] === 'string' && scripts[invoked].trim().length > 0,
@@ -471,7 +522,7 @@ export function checkPackageAndCiContracts(root: string): void {
 
   for (const requiredCmd of REQUIRED_CI_COMMANDS) {
     assert.ok(
-      ci.includes(requiredCmd),
+      ciNoComments.includes(requiredCmd),
       `.github/workflows/ci.yml must run "${requiredCmd}"`,
     );
   }

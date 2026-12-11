@@ -1,3 +1,210 @@
+const VERIFICATION_ENGINE = String.raw`const VERIFY_KINDS = ['test', 'typecheck', 'lint', 'build', 'check'];
+const VERIFY_ID_RE = /^[0-9a-f]{32}$/;
+const EVIDENCE_TAG_RE = /\bEVIDENCE:\s*([0-9a-f]{32})\b/g;
+const FINALIZED_TAG_RE = /\bFINALIZED:\s*([0-9a-f]{32})\b/g;
+
+function verifyDir() {
+  const osMod = require('os');
+  const raw = (process.env.SPALE_VERIFICATION_DIR || '').trim();
+  if (raw) return path.resolve(raw.startsWith('~') ? path.join(osMod.homedir(), raw.slice(1)) : raw);
+  return path.join(osMod.homedir(), '.spalestudio', 'verification');
+}
+
+function verifyRecordPath(id) {
+  if (!VERIFY_ID_RE.test(id || '')) throw new Error('Invalid evidence id: ' + String(id));
+  return path.join(verifyDir(), id + '.json');
+}
+
+function writeVerifyRecord(record) {
+  const fsMod = require('fs');
+  const dir = verifyDir();
+  fsMod.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fsMod.chmodSync(dir, 0o700); } catch {}
+  const tmp = path.join(dir, '.tmp-' + crypto.randomBytes(6).toString('hex') + '.json');
+  try {
+    fsMod.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', { mode: 0o600 });
+    fsMod.renameSync(tmp, verifyRecordPath(record.id));
+  } finally {
+    try { if (fsMod.existsSync(tmp)) fsMod.unlinkSync(tmp); } catch {}
+  }
+}
+
+function loadVerifyRecord(id) {
+  const fsMod = require('fs');
+  let rec;
+  try {
+    rec = JSON.parse(fsMod.readFileSync(verifyRecordPath(id), 'utf8'));
+  } catch (err) {
+    throw new Error('Cannot read evidence ' + id + ': ' + err.message);
+  }
+  if (!rec || rec.id !== id || rec.version !== 1) throw new Error('Evidence ' + id + ' has an invalid envelope');
+  return rec;
+}
+
+function runGitCapture(cwd, args) {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync('git', ['-C', cwd, ...args], {
+    encoding: 'buffer',
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+  });
+  if (r.error || r.status !== 0) {
+    const detail = (r.stderr ? r.stderr.toString('utf8').trim() : '') || (r.error ? r.error.message : 'git failed');
+    throw new Error('Verification requires a readable git worktree: ' + detail);
+  }
+  return r.stdout;
+}
+
+function snapshotWorktree(cwd) {
+  const fsMod = require('fs');
+  const root = fsMod.realpathSync(runGitCapture(cwd, ['rev-parse', '--show-toplevel']).toString('utf8').trim());
+  const head = runGitCapture(root, ['rev-parse', 'HEAD']).toString('utf8').trim();
+  const listed = runGitCapture(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).toString('utf8');
+  const status = runGitCapture(root, ['status', '--porcelain=v1', '--untracked-files=all']).toString('utf8');
+  const entries = listed.split('\0').filter(Boolean).sort();
+  const hash = crypto.createHash('sha256');
+  for (const rel of entries) {
+    const full = path.join(root, rel);
+    hash.update(rel + '\0', 'utf8');
+    let st;
+    try {
+      st = fsMod.lstatSync(full);
+    } catch {
+      hash.update('missing\0');
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      hash.update('symlink\0' + fsMod.readlinkSync(full) + '\0', 'utf8');
+    } else if (st.isFile()) {
+      const mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
+      hash.update('file\0' + mode + '\0');
+      hash.update(fsMod.readFileSync(full));
+    } else if (st.isDirectory()) {
+      hash.update('gitlink\0');
+    }
+  }
+  hash.update('status\0' + status, 'utf8');
+  return { root, head, clean: status.trim().length === 0, treeHash: hash.digest('hex') };
+}
+
+function runVerifiedCheck(kind, command, cwd) {
+  if (!VERIFY_KINDS.includes(kind)) throw new Error('Invalid check kind: ' + kind);
+  if (!Array.isArray(command) || !command.length) throw new Error('No command provided after --');
+  const { spawnSync } = require('child_process');
+  const before = snapshotWorktree(cwd);
+  const res = spawnSync(command[0], command.slice(1), {
+    cwd: before.root,
+    stdio: 'inherit',
+    windowsHide: true,
+    shell: false,
+  });
+  const exitCode = typeof res.status === 'number' ? res.status : 1;
+  const after = snapshotWorktree(before.root);
+  const record = {
+    version: 1,
+    recordType: 'check',
+    id: crypto.randomBytes(16).toString('hex'),
+    kind,
+    command,
+    createdAt: new Date().toISOString(),
+    root: after.root,
+    head: after.head,
+    clean: after.clean,
+    treeHash: after.treeHash,
+    exitCode,
+    worktreeChanged: before.treeHash !== after.treeHash,
+  };
+  writeVerifyRecord(record);
+  return record;
+}
+
+function validateEvidenceIds(ids, cwd, requiredHead) {
+  if (!ids || !ids.length) throw new Error('At least one passing evidence id is required');
+  const current = snapshotWorktree(cwd);
+  const records = [];
+  for (const id of ids) {
+    const rec = loadVerifyRecord(id);
+    if (rec.recordType !== 'check') throw new Error(id + ' is not a check evidence record');
+    if (rec.worktreeChanged) throw new Error(id + ' modified the worktree while the check ran');
+    if (rec.exitCode !== 0) throw new Error(id + ' recorded non-zero exit code ' + rec.exitCode);
+    if (rec.root !== current.root) throw new Error(id + ' belongs to a different worktree');
+    if (rec.treeHash !== current.treeHash) throw new Error(id + ' is stale: files changed after that check');
+    if (requiredHead && rec.head !== requiredHead) throw new Error(id + ' ran on ' + rec.head + ', not HEAD ' + requiredHead);
+    records.push(rec);
+  }
+  return { current, records };
+}
+
+function verifyGithubCi(root, head) {
+  const { spawnSync } = require('child_process');
+  const remote = runGitCapture(root, ['remote', 'get-url', 'origin']).toString('utf8').trim();
+  const match = remote.match(/github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/i);
+  if (!match) throw new Error('Cannot determine GitHub repository from origin remote');
+  const repoSlug = match[1] + '/' + match[2];
+  const r = spawnSync('gh', ['api', 'repos/' + repoSlug + '/commits/' + head + '/check-runs', '--paginate'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  if (r.error || r.status !== 0) throw new Error('Failed to query GitHub CI check-runs: ' + (r.stderr || (r.error && r.error.message) || 'gh failed'));
+  const parsed = JSON.parse(r.stdout || '{}');
+  const runs = Array.isArray(parsed.check_runs) ? parsed.check_runs : [];
+  const passed = runs.filter((c) => c.status === 'completed' && c.conclusion === 'success');
+  const bad = runs.filter((c) => c.status !== 'completed' || !['success', 'neutral', 'skipped'].includes(c.conclusion));
+  if (bad.length) throw new Error('GitHub CI has pending or failed check runs on ' + head);
+  if (!passed.length) throw new Error('No passing GitHub CI check runs found on ' + head);
+  return { sha: head, checkRuns: passed.map((c) => ({ name: c.name, conclusion: c.conclusion })) };
+}
+
+function finalizeEvidence(ids, cwd, requireCi) {
+  const current = snapshotWorktree(cwd);
+  if (requireCi && !current.clean) throw new Error('CI acceptance requires a clean worktree; commit or remove all changes');
+  const { records } = validateEvidenceIds(ids, cwd, requireCi ? current.head : undefined);
+  const ci = requireCi ? verifyGithubCi(current.root, current.head) : null;
+  const record = {
+    version: 1,
+    recordType: 'final',
+    id: crypto.randomBytes(16).toString('hex'),
+    createdAt: new Date().toISOString(),
+    evidence: records.map((r) => r.id),
+    ciRequired: !!requireCi,
+    ci,
+    root: current.root,
+    head: current.head,
+    clean: current.clean,
+    treeHash: current.treeHash,
+  };
+  writeVerifyRecord(record);
+  return record;
+}
+
+function validateFinalizedId(finalId, cwd, requireCi) {
+  const rec = loadVerifyRecord(finalId);
+  if (rec.recordType !== 'final') throw new Error(finalId + ' is not a finalization record');
+  const current = snapshotWorktree(cwd);
+  if (rec.root !== current.root || rec.treeHash !== current.treeHash) {
+    throw new Error('Finalization ' + finalId + ' is stale or belongs to another worktree');
+  }
+  validateEvidenceIds(rec.evidence || [], cwd, requireCi ? current.head : undefined);
+  if (requireCi) {
+    if (!rec.ciRequired || !rec.ci) throw new Error('CI acceptance requires finalization with --require-ci');
+    if (!current.clean || rec.head !== current.head || rec.ci.sha !== current.head) {
+      throw new Error('CI evidence is not bound to clean current HEAD');
+    }
+  }
+  return rec;
+}
+
+function extractTags(re, text) {
+  const out = [];
+  const seen = new Set();
+  for (const m of String(text || '').matchAll(re)) {
+    if (m[1] && !seen.has(m[1])) { seen.add(m[1]); out.push(m[1]); }
+  }
+  return out;
+}
+`;
+
 const LABEL_RULE = String.raw`// A label names a folder or file under the scope, so it has to stay one path
 // segment. Null means the value cannot be used as a name. The controller applies
 // the same rule to the names people type, in safeAgentLabel.
@@ -549,6 +756,7 @@ process.stderr.on('error', () => {});
 
 ${LABEL_RULE}
 ${SEAL_RULE}
+${VERIFICATION_ENGINE}
 ${STDIN_RULE}
 function refuse(message) {
   throw new Error(message);
@@ -732,6 +940,16 @@ function draftSend(flags) {
   if (to === EVERYONE && !roster) console.error('No usable agents.json: this mail reached the transcript and no inbox.');
   const targets = to === EVERYONE ? labels.filter((label) => label !== from) : [to];
   const body = type === 'escalation' ? completeEscalation(written, flags) : written;
+  const explicitFinal = flags.has('finalized') ? String(lastFlag(flags, 'finalized') || '').trim() : '';
+  if (type === 'swarm_complete' && (process.env.SPALE_REQUIRE_EVIDENCE === '1' || explicitFinal)) {
+    const ids = explicitFinal ? [explicitFinal] : extractTags(FINALIZED_TAG_RE, body);
+    if (ids.length !== 1) refuse('swarm_complete requires exactly one FINALIZED id (via --finalized <id> or FINALIZED: <id> in body).');
+    try {
+      validateFinalizedId(ids[0], process.cwd(), process.env.SPALE_REQUIRE_CI === '1');
+    } catch (problem) {
+      refuse('Verification gate blocked swarm_complete: ' + problem.message);
+    }
+  }
   return { from, to, type, body, targets };
 }
 
@@ -1100,7 +1318,11 @@ const USAGE = [
   '       sp-swarm role request --target <agent> --role <role>',
   '       sp-swarm role status --id <request>',
   '       sp-swarm merge --agent <builder>',
+  '       sp-swarm verify run --kind <test|typecheck|lint|build|check> [--cwd <dir>] -- <command...>',
+  '       sp-swarm verify finalize --evidence <id> [--cwd <dir>] [--require-ci]',
 ].join('\n');
+
+${VERIFICATION_ENGINE}
 
 function fail(message) {
   throw new Error(message);
@@ -1584,8 +1806,15 @@ const COMMANDS = new Map(Object.entries({
   'task update': {
     subject: 'task',
     required: ['id'],
-    options: { ...TASK_OPTIONS, id: said(LIMIT.storedId), note: said(LIMIT.note), blockedReason: said(LIMIT.reason), blocked: said(LIMIT.reason) },
+    options: { ...TASK_OPTIONS, id: said(LIMIT.storedId), note: said(LIMIT.note), blockedReason: said(LIMIT.reason), blocked: said(LIMIT.reason), evidence: said(LIMIT.reason) },
     steps({ input, subject, now }) {
+      if (input.status === 'done' && (process.env.SPALE_REQUIRE_EVIDENCE === '1' || input.evidence)) {
+        const fromFlag = input.evidence ? input.evidence.split(',').map((s) => s.trim()).filter(Boolean) : [];
+        const fromNote = extractTags(EVIDENCE_TAG_RE, input.note);
+        const ids = [...new Set([...fromFlag, ...fromNote])];
+        if (!ids.length) fail('Marking a task done requires passing verification evidence (--evidence <id> or EVIDENCE: <id> in --note).');
+        validateEvidenceIds(ids, process.cwd());
+      }
       const noteAsReason = input.status === 'blocked' ? input.note : undefined;
       const change = { ...storedTaskFields(input), blockedReason: input.blockedReason || input.blocked || noteAsReason };
       const steps = [];
@@ -1638,6 +1867,8 @@ const COMMANDS = new Map(Object.entries({
   'role request': { busFlags: ['--target', '--role'], busArgs: (pairs) => ['roles', 'request', pairs.get('--target'), pairs.get('--role')] },
   'role status': { busFlags: ['--id'], busArgs: (pairs) => ['roles', 'status', pairs.get('--id')] },
   'merge': { busFlags: ['--agent'], busArgs: (pairs) => ['branches', 'merge', pairs.get('--agent')], usage: 'Usage: sp-swarm merge --agent <builder>' },
+  'verify run': { verify: 'run' },
+  'verify finalize': { verify: 'finalize' },
 }));
 
 function subjectFor(row, input, plan) {
@@ -1691,13 +1922,46 @@ function runBusCommand(row, words) {
   process.exitCode = result.status;
 }
 
+function runVerifyCommand(action, words) {
+  if (action === 'run') {
+    const sep = words.indexOf('--');
+    const flagWords = sep === -1 ? words : words.slice(0, sep);
+    const cmd = sep === -1 ? [] : words.slice(sep + 1);
+    let kind = 'check';
+    let cwd = process.cwd();
+    for (let i = 0; i < flagWords.length; i += 1) {
+      if (flagWords[i] === '--kind' && flagWords[i + 1]) { kind = flagWords[++i]; }
+      else if (flagWords[i] === '--cwd' && flagWords[i + 1]) { cwd = flagWords[++i]; }
+      else fail('Unknown verify run option: ' + flagWords[i]);
+    }
+    const rec = runVerifiedCheck(kind, cmd, cwd);
+    console.log('EVIDENCE: ' + rec.id + ' (exit ' + rec.exitCode + '; tree ' + rec.treeHash.slice(0, 12) + ')');
+    process.exitCode = rec.exitCode;
+    return;
+  }
+  const ids = [];
+  let cwd = process.cwd();
+  let requireCi = false;
+  for (let i = 0; i < words.length; i += 1) {
+    if (words[i] === '--evidence' && words[i + 1]) { ids.push(words[++i]); }
+    else if (words[i] === '--cwd' && words[i + 1]) { cwd = words[++i]; }
+    else if (words[i] === '--require-ci') { requireCi = true; }
+    else fail('Unknown verify finalize option: ' + words[i]);
+  }
+  const rec = finalizeEvidence(ids, cwd, requireCi);
+  console.log('FINALIZED: ' + rec.id);
+  console.log('Commit: ' + rec.head);
+  console.log('Tree: ' + rec.treeHash);
+}
+
 function main(words) {
   const key = COMMANDS.has(words[0]) ? words[0] : words.slice(0, 2).join(' ');
   const row = COMMANDS.get(key);
   if (!row) fail(USAGE);
   row.name = key;
   const rest = words.slice(key.split(' ').length);
-  if (row.busFlags) runBusCommand(row, rest);
+  if (row.verify) runVerifyCommand(row.verify, rest);
+  else if (row.busFlags) runBusCommand(row, rest);
   else runPlanCommand(row, rest);
 }
 

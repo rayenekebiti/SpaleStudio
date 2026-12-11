@@ -1,10 +1,11 @@
 use crate::core;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const INTEGRATION: &str = "spale/integration";
 const PREFIX: &str = "spale/";
@@ -124,6 +125,155 @@ fn canonical(path: &Path) -> PathBuf {
 fn tail(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     chars[chars.len().saturating_sub(OUTPUT_KEPT)..].iter().collect()
+}
+
+struct WorktreeFingerprint {
+    root: String,
+    head: String,
+    clean: bool,
+    tree_hash: String,
+}
+
+fn verification_dir() -> PathBuf {
+    if let Ok(raw) = std::env::var("SPALE_VERIFICATION_DIR") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(".spalestudio").join("verification")
+}
+
+fn evidence_required() -> bool {
+    std::env::var("SPALE_REQUIRE_EVIDENCE").as_deref() == Ok("1")
+}
+
+fn snapshot_worktree(dir: &Path) -> Result<WorktreeFingerprint, String> {
+    let top = canonical(&PathBuf::from(line(dir, &["rev-parse", "--show-toplevel"])?));
+    let head = line(&top, &["rev-parse", "HEAD"])?;
+    let listed = git(&top, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+    let status = git(&top, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+
+    let mut entries: Vec<&str> = listed.split('\0').filter(|s| !s.is_empty()).collect();
+    entries.sort_unstable();
+
+    let mut hasher = Sha256::new();
+    for rel in entries {
+        let full = top.join(rel);
+        hasher.update(rel.as_bytes());
+        hasher.update([0u8]);
+        let Ok(meta) = std::fs::symlink_metadata(&full) else {
+            hasher.update(b"missing\0");
+            continue;
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            hasher.update(b"symlink\0");
+            if let Ok(target) = std::fs::read_link(&full) {
+                hasher.update(target.to_string_lossy().as_bytes());
+            }
+            hasher.update([0u8]);
+        } else if ft.is_file() {
+            #[cfg(unix)]
+            let mode = {
+                use std::os::unix::fs::PermissionsExt;
+                meta.permissions().mode() & 0o7777
+            };
+            #[cfg(not(unix))]
+            let mode: u32 = if meta.permissions().readonly() { 0o444 } else { 0o644 };
+            hasher.update(format!("file\0{mode:04o}\0").as_bytes());
+            if let Ok(bytes) = std::fs::read(&full) {
+                hasher.update(&bytes);
+            }
+        } else if ft.is_dir() {
+            hasher.update(b"gitlink\0");
+        }
+    }
+    hasher.update(b"status\0");
+    hasher.update(status.as_bytes());
+    let digest = hasher.finalize();
+    let mut tree_hash = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        tree_hash.push_str(&format!("{b:02x}"));
+    }
+    Ok(WorktreeFingerprint {
+        root: text(&top),
+        head,
+        clean: status.trim().is_empty(),
+        tree_hash,
+    })
+}
+
+fn write_evidence_record(snap: &WorktreeFingerprint, check: &str, exit_code: i32, worktree_changed: bool) -> Option<String> {
+    let mut raw = [0u8; 16];
+    if getrandom::fill(&mut raw).is_err() {
+        return None;
+    }
+    let mut id = String::with_capacity(32);
+    for b in raw {
+        id.push_str(&format!("{b:02x}"));
+    }
+    let dir = verification_dir();
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let record = json!({
+        "version": 1,
+        "recordType": "check",
+        "id": id,
+        "kind": "check",
+        "command": [check],
+        "createdAt": ts.to_string(),
+        "root": snap.root,
+        "head": snap.head,
+        "clean": snap.clean,
+        "treeHash": snap.tree_hash,
+        "exitCode": exit_code,
+        "worktreeChanged": worktree_changed,
+    });
+    let path = dir.join(format!("{id}.json"));
+    let Ok(bytes) = serde_json::to_vec_pretty(&record) else {
+        return None;
+    };
+    if std::fs::write(&path, bytes).is_err() {
+        return None;
+    }
+    Some(id)
+}
+
+fn has_valid_evidence_for(dir: &Path) -> Result<bool, String> {
+    let current = snapshot_worktree(dir)?;
+    let store = verification_dir();
+    let Ok(entries) = std::fs::read_dir(&store) else {
+        return Ok(false);
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        if val.get("version").and_then(Value::as_u64) == Some(1)
+            && val.get("recordType").and_then(Value::as_str) == Some("check")
+            && val.get("exitCode").and_then(Value::as_i64) == Some(0)
+            && val.get("worktreeChanged").and_then(Value::as_bool) == Some(false)
+            && val.get("root").and_then(Value::as_str) == Some(current.root.as_str())
+            && val.get("head").and_then(Value::as_str) == Some(current.head.as_str())
+            && val.get("treeHash").and_then(Value::as_str) == Some(current.tree_hash.as_str())
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn usable_branch(branch: &str) -> bool {
@@ -390,12 +540,30 @@ pub fn merge(root: &str, branch: &str, label: &str, check: &str) -> Value {
     let commit = line(&dir, &["rev-parse", "HEAD"]).unwrap_or_default();
     let files: Vec<String> = git(&dir, &["diff", "--name-only", &before, &commit]).unwrap_or_default().lines().map(str::to_string).filter(|s| !s.is_empty()).take(FILES_KEPT).collect();
     let run_in = if repo.sub.as_os_str().is_empty() { dir.clone() } else { dir.join(&repo.sub) };
-    if let Some(failed) = checked(&run_in, check) {
-        let _ = git(&dir, &["reset", "--hard", "-q", &before]);
-        return json!({"ok": true, "state": "checks_failed", "files": files, "timedOut": failed["timedOut"], "output": failed["output"],
-            "message": if failed["timedOut"] == true { "The checks did not finish within 20 minutes, so the merge was taken out again." } else { "The checks failed, so the merge was taken out again." }});
+    let mut evidence_id: Option<String> = None;
+    if !check.trim().is_empty() {
+        let before_snap = if evidence_required() { snapshot_worktree(&dir).ok() } else { None };
+        if let Some(failed) = checked(&run_in, check) {
+            if let Some((b, after_snap)) = before_snap.as_ref().and_then(|b| snapshot_worktree(&dir).ok().map(|a| (b, a))) {
+                let changed = b.tree_hash != after_snap.tree_hash;
+                let _ = write_evidence_record(&after_snap, check, 1, changed);
+            }
+            let _ = git(&dir, &["reset", "--hard", "-q", &before]);
+            return json!({"ok": true, "state": "checks_failed", "files": files, "timedOut": failed["timedOut"], "output": failed["output"],
+                "message": if failed["timedOut"] == true { "The checks did not finish within 20 minutes, so the merge was taken out again." } else { "The checks failed, so the merge was taken out again." }});
+        }
+        if let Some((b, after_snap)) = before_snap.and_then(|b| snapshot_worktree(&dir).ok().map(|a| (b, a))) {
+            let changed = b.tree_hash != after_snap.tree_hash;
+            if changed {
+                let _ = write_evidence_record(&after_snap, check, 0, true);
+                let _ = git(&dir, &["reset", "--hard", "-q", &before]);
+                return json!({"ok": true, "state": "checks_failed", "files": files, "timedOut": false, "worktreeChanged": true,
+                    "output": "", "message": "The checks modified files in the worktree while running, so the merge was taken out again."});
+            }
+            evidence_id = write_evidence_record(&after_snap, check, 0, false);
+        }
     }
-    json!({"ok": true, "state": "merged", "commit": commit, "files": files, "checked": !check.trim().is_empty()})
+    json!({"ok": true, "state": "merged", "commit": commit, "files": files, "checked": !check.trim().is_empty(), "evidenceId": evidence_id})
 }
 
 pub fn changes(root: &str, branch: &str, commit: &str) -> Value {
@@ -450,8 +618,20 @@ pub fn take_over(root: &str) -> Value {
     if !branch_exists(&repo.top, INTEGRATION) || count(&repo.top, &format!("HEAD..{INTEGRATION}")) == 0 {
         return json!({"ok": true, "state": "nothing", "message": "Nothing is waiting to be taken over."});
     }
-    if let Err(answer) = ensure_integration(&repo) {
-        return answer;
+    let integration_dir = match ensure_integration(&repo) {
+        Ok(dir) => dir,
+        Err(answer) => return answer,
+    };
+    if evidence_required() {
+        match has_valid_evidence_for(&integration_dir) {
+            Ok(true) => {}
+            Ok(false) => {
+                return json!({"ok": true, "state": "refused", "message": "Takeover requires valid, current exit-0 verification evidence on spale/integration."});
+            }
+            Err(e) => {
+                return json!({"ok": true, "state": "refused", "message": format!("Could not verify integration evidence: {e}")});
+            }
+        }
     }
     let files = count(&repo.top, &format!("HEAD..{INTEGRATION}"));
     let r = git_in(&repo.top, &["merge", "--ff-only", INTEGRATION]);

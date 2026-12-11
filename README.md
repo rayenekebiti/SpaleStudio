@@ -9,7 +9,7 @@
 Claude Code, Codex, OpenCode, Gemini and nine more CLIs side by side, each in its own terminal,<br />
 with a swarm that splits one goal between them and a chat face for every terminal.
 
-`Windows 11` · `Tauri 2 + WebView2` · `React + TypeScript` · `v1.8.65` · `MIT`
+`Windows 11` · `Tauri 2 + WebView2` · `React + TypeScript` · `v1.8.83` · `MIT`
 
 [Download](#download) · [Features](#features) · [Swarm](#swarm) · [Build](#build-and-run) · [Layout](#project-layout) · [Tests](#tests) · [Data](#where-data-lives) · [中文说明](使用说明.md)
 

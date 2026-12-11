@@ -23,7 +23,10 @@ export type ScreenCli = 'claude' | 'codex' | 'opencode';
 /** One row of a terminal as text, and optionally a style key for each UTF-16 unit of it (same key, same colour and weight). */
 export interface ScreenRow { text: string; styles?: readonly string[] }
 
-export interface ScreenSays { model?: string; effort?: string }
+/** The permission mode a CLI shows it is in: as `AgentPermissionMode` names them (`skip` is Claude Code's bypass). */
+export type ScreenMode = 'manual' | 'edits' | 'auto' | 'skip' | 'plan';
+
+export interface ScreenSays { model?: string; effort?: string; mode?: ScreenMode }
 
 const MODEL_NAME = /^[^\s·…][^·…\u0000-\u001f]{0,79}$/;
 const named = (text: string): string | undefined => {
@@ -191,6 +194,32 @@ export function readClaudeEffort(rows: readonly string[], cols: number, fullscre
   return undefined;
 }
 
+const CLAUDE_MODE_LINE = /^ {2}(?:⏸|⏵⏵) (manual mode|accept edits|auto mode|bypass permissions|plan mode) on(?: |$)/u;
+const CLAUDE_MODES: Record<string, ScreenMode> = {
+  'manual mode': 'manual', 'accept edits': 'edits', 'auto mode': 'auto', 'bypass permissions': 'skip', 'plan mode': 'plan',
+};
+
+/**
+ * Claude Code's permission mode, on the row right under its input box's lower rule. Read from real screens of
+ * Claude Code 2.1.345 (classic renderer, 120 and 60 columns), started with each mode's flag and moved through them
+ * with Shift+Tab:
+ *
+ *       ⏸ manual mode on · ? for shortcuts · ← for agents
+ *       ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents
+ *       ⏸ plan mode on (shift+tab to cycle)
+ *       ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+ *       ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents
+ *
+ * Only a box whose first row is the prompt (`❯`, `>` in older versions) counts, so a dialog drawn between rules
+ * says nothing. While Claude Code shows something else on that row (a hint, `esc to interrupt`), it says nothing.
+ */
+export function readClaudeMode(rows: readonly string[], cols: number): ScreenMode | undefined {
+  const box = claudeInputBox(rows, cols);
+  if (!box || box.lower - box.upper < 2 || !/^[❯›>]/u.test(rows[box.upper + 1] ?? '')) return undefined;
+  const said = CLAUDE_MODE_LINE.exec(rows[box.lower + 1] ?? '');
+  return said ? CLAUDE_MODES[said[1]] : undefined;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // OpenCode 2.4.1
 
@@ -267,6 +296,8 @@ export interface AgentScreen {
   cli?: string;
   model?: string;
   effort?: string;
+  /** The permission mode the CLI shows (Claude Code's line under its input box), kept while that line shows something else. */
+  mode?: ScreenMode;
   /** When what this says last changed (milliseconds, always rising): the larger `at`, the newer the statement. */
   at: number;
   /** When `model` was last read anew. Claude Code names its model once, at the start of a run; its effort hint changes later. */
@@ -302,10 +333,11 @@ function said(id: string, cli: ScreenCli, says: ScreenSays, whole: boolean): voi
   if (!had || had.cli !== cli) return;
   const model = says.model ?? (whole ? undefined : had.model);
   const effort = says.effort ?? (whole ? undefined : had.effort);
-  if (model === had.model && effort === had.effort) return;
+  const mode = says.mode ?? had.mode;
+  if (model === had.model && effort === had.effort && mode === had.mode) return;
   const at = nextAt();
   const modelAt = model ? (model === had.model ? had.modelAt ?? had.at : at) : undefined;
-  put(id, { cli, ...(model ? { model, modelAt } : {}), ...(effort ? { effort } : {}), at });
+  put(id, { cli, ...(model ? { model, modelAt } : {}), ...(effort ? { effort } : {}), ...(mode ? { mode } : {}), at });
 }
 
 /** The agent in a terminal ended: what it said is forgotten, and the next CLI to start there is learned anew. */
@@ -360,7 +392,8 @@ function readScreen(id: string, term: Terminal): void {
     // been seen, a header not found with it is gone, and any found later is not Claude Code's.
     if (header || claudeInputBox(screen, term.cols)) run.header = false;
     const effort = readClaudeEffort(screen, term.cols, buffer.type === 'alternate');
-    if (header || effort) said(id, 'claude', { ...header, ...(effort ? { effort } : {}) }, false);
+    const mode = readClaudeMode(screen, term.cols);
+    if (header || effort || mode) said(id, 'claude', { ...header, ...(effort ? { effort } : {}), ...(mode ? { mode } : {}) }, false);
   }
 }
 

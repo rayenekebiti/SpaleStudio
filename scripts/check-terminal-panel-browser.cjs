@@ -22,6 +22,7 @@ const coldStartGeometry = process.argv.includes('--cold-start-geometry');
 const pendingStartGeometry = process.argv.includes('--pending-start-geometry');
 const resizeBand = process.argv.includes('--resize-band');
 const tileFollow = process.argv.includes('--tile-follow');
+const tileMode = process.argv.includes('--tile-mode');
 const staleRetryBaseline = pendingStartGeometry && process.argv.includes('--baseline-retry');
 const originalResourceCommand = staleRetryBaseline ? execFileSync('git',['show','HEAD:src/renderer/lib/resource-command.ts'],{cwd:repo,encoding:'utf8'}) : null;
 const terminalRuntime = process.argv.includes('--terminal-runtime');
@@ -176,7 +177,7 @@ const stubs = {
   '/lib/terminal-context-transfer.ts': 'export const transferContext=()=>{},transferSummary=()=>{},pasteIntoTarget=()=>{};',
   '/lib/dropped-paths.ts': 'export const dragHasPaths=()=>false,countDraggedFiles=()=>0,readDroppedPaths=()=>[],readDroppedPathsAsync=async()=>[],formatPathsForTerminal=(paths)=>paths.map(p=>/[\\s&()\\[\\]{}^=;!+,`~]/.test(p)?String.fromCharCode(34)+p+String.fromCharCode(34):p).join(" ");',
   '/lib/session-actions.ts': 'export const renameSession=()=>{},cdSession=()=>{},restartSessionIn=()=>{},switchSessionCli=()=>{};',
-  '/lib/agent-mode.ts': 'export const setAgentMode=()=>{},supportsAgentMode=()=>false;',
+  '/lib/agent-mode.ts': 'export const setAgentMode=()=>{},supportsAgentMode=()=>false,tileAutoOn=s=>!!s.autoAccept;',
   '/lib/agent-mention.ts': 'export const resolveMentionLine=()=>null,eraseKeys=()=>"";',
   '/components/terminal/TerminalHeader.tsx': 'export const TerminalHeader=()=>null;',
   '/components/common/FolderPicker.tsx': 'export const pickFolder=async()=>null;',
@@ -205,7 +206,8 @@ if(spaceLoading){
   stubs['/stores/enhanced-workspace-store.ts']=store('useEnhancedWorkspaceStore',`{currentWorkspaceId:'space-fixture'}`);
   stubs['/stores/project-store.ts']=store('useProjectStore',`{currentProject:{metadata:{id:'project-fixture'}}}`);
 }
-if(terminalChrome||terminalLoading||spaceLoading||terminalSearch||terminalRuntime||archivedScroll){
+if(tileMode) delete stubs['/lib/agent-mode.ts'];
+if(terminalChrome||terminalLoading||spaceLoading||terminalSearch||terminalRuntime||archivedScroll||tileMode){
   delete stubs['/components/terminal/TerminalHeader.tsx'];
   delete stubs['/stores/theme-store.ts'];
   stubs['/stores/presence-store.ts']=store('usePresenceStore','{following:null,byAgent:{}}')+'\nexport const watchAgent=()=>{};';
@@ -1678,6 +1680,7 @@ async function main() {
   await client.call('Page.navigate',{url:'http://127.0.0.1:'+port+'/__terminal.html'});
   await until('!!window.__fixture?.term?.()&&__fixture.starts.length>0&&__fixture.replies.filter(r=>r.id==="terminal-fixture").length===1','fresh terminal initial cursor-query handshake');
   if(tileFollow){await runTileFollow();return;}
+  if(process.argv.includes('--tile-mode')){await require('./check-tile-mode-browser.cjs')({client,check,until,delay,results});return;}
   if(process.argv.includes('--resize-scroll')){await require('./check-resize-scroll-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
   if(process.argv.includes('--recall')){await require('./check-terminal-recall-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}
   if(process.argv.includes('--right-click')){await require('./check-terminal-right-click-browser.cjs')({client,check,until,delay,results,mountLoadingSession,screenshot});return;}

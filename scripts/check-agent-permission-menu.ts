@@ -53,6 +53,12 @@ assert.doesNotMatch(cmd('codex', 'auto'), /--dangerously-bypass/);
 assert.match(cmd('codex', 'edits'), /--ask-for-approval on-request --sandbox workspace-write/, 'Codex has no separate accept-edits step');
 assert.match(buildResumeCommand({ agentType: 'codex', nativeId: 'abc', autoApprove: false, launchMode: 'normal', approvalMode: 'auto', shell: 'powershell' })!, /resume abc.*--approve-for-me/);
 assert.match(cmd('antigravity', 'edits'), /--mode accept-edits/);
+// A Claude tile is brought back with the mode it kept (lib/agent-mode-memory.ts, App.tsx's restore).
+const claudeResume = (autoApprove: boolean, approvalMode?: 'edits' | 'auto') => buildResumeCommand({ agentType: 'claude', nativeId: 'abc', autoApprove, launchMode: 'normal', approvalMode, shell: 'powershell' })!;
+assert.match(claudeResume(true), /--resume abc.*--dangerously-skip-permissions/);
+assert.match(claudeResume(false, 'auto'), /--resume abc.*--permission-mode auto/);
+assert.match(claudeResume(false, 'edits'), /--resume abc.*--permission-mode acceptEdits/);
+assert.match(claudeResume(false), /--resume abc.*--permission-mode (manual|default)/);
 assert.match(buildAgentCommand({ ...base('antigravity', false), launchMode: 'plan' } as never).command, /--mode plan/);
 assert.match(cmd('gemini', 'edits'), /--approval-mode=auto_edit/);
 assert.match(cmd('qwen-coder', 'edits'), /--approval-mode=auto-edit/);

@@ -28,6 +28,7 @@ import { openReviewPane } from '../right-panel/right-panel-store';
 import { useNotificationStore } from '../../stores/notification-store';
 import { subscribeTileConversations, tileTurnRunning } from '../../lib/tile-conversation';
 import { terminalArchiveId } from '../../lib/terminal-io';
+import { tileAutoOn } from '../../lib/agent-mode';
 import type { TerminalSession } from '../../../shared/types';
 
 interface TerminalHeaderProps {
@@ -243,14 +244,14 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
         <span className="terminal-header-group">
           {session.type === 'agent' && onToggleAutoAccept && (
             <button
-              className={`terminal-header-btn ${session.autoAccept ? 'auto-accept-active' : ''}`}
+              className={`terminal-header-btn ${tileAutoOn(session) ? 'auto-accept-active' : ''}`}
               onClick={onToggleAutoAccept}
-              title={session.autoAccept
+              title={tileAutoOn(session)
                 ? 'Auto mode ON (click to turn off)'
                 : 'Auto mode OFF (click to turn on)'}
               aria-label="Toggle auto mode"
             >
-              {session.autoAccept ? <ShieldCheck size={14} /> : <Shield size={14} />}
+              {tileAutoOn(session) ? <ShieldCheck size={14} /> : <Shield size={14} />}
             </button>
           )}
         </span>

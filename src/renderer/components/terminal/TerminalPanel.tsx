@@ -12,7 +12,8 @@ import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent } from '../
 import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, terminalComposerAt, type AgentGuiInputPorts } from '../../lib/agent-session-input';
 import { loadRecall, recallDown, recallUp, recalledText } from '../../lib/terminal-recall';
 import { watchBusy } from '../../lib/agent-bus-hold';
-import { unwatchAgentScreen, watchAgentScreen } from '../../lib/agent-screen';
+import { unwatchAgentScreen, useAgentScreenStore, watchAgentScreen } from '../../lib/agent-screen';
+import { keepTileMode, startTileModeMemory } from '../../lib/agent-mode-memory';
 import { getAgentCli, idlePatternFor } from '../../../shared/agent-clis';
 import { useNotificationStore } from '../../stores/notification-store';
 import { useResourceStore } from '../../stores/resource-store';
@@ -53,7 +54,7 @@ import { renameSession, cdSession, restartSessionIn, switchSessionCli } from '..
 import { modelLaunchArgs } from '../../lib/agent-launch-options';
 import { noteShortcutStart } from '../../lib/agent-shortcuts';
 import type { AgentChoice } from './agent-menu';
-import { setAgentMode, supportsAgentMode } from '../../lib/agent-mode';
+import { setAgentMode, supportsAgentMode, tileAutoOn } from '../../lib/agent-mode';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useCliCapsStore } from '../../stores/cli-caps-store';
 import { useThemeStore } from '../../stores/theme-store';
@@ -571,6 +572,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     guardTerminalViewport(term, containerRef.current);
     const releaseTail = followTerminalTail(term, containerRef.current);
     terminalInstances.set(session.id, term);
+    startTileModeMemory();
     watchAgentScreen(session.id, term, { replaying: () => replayingInput.current });
     terminalSerializeAddons.set(session.id, serializeAddon);
     const searchResultsListener = searchAddon.onDidChangeResults(result => {
@@ -2014,14 +2016,18 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const handleToggleAutoMode = useCallback(async () => {
     if (permissionChangePending.current || liveSession.type !== 'agent') return;
     permissionChangePending.current = true;
-    const enabled = !liveSession.autoAccept;
+    const enabled = !tileAutoOn(liveSession);
     const want = enabled ? 'on' : 'off';
     try {
       if (supportsAgentMode(liveSession.cliId)) {
         flashStatus(enabled ? 'Switching to auto mode...' : 'Switching to manual mode...', true);
         const result = await setAgentMode(session.id, liveSession.cliId, want);
         if (result !== want) throw new Error('The CLI did not confirm its permission mode. Check its mode selector and try again.');
-        useTerminalStore.setState(state => ({sessions:state.sessions.map(row => row.id === session.id ? {...row,autoAccept:enabled} : row)}));
+        // The mode its screen shows is the one the tile keeps (lib/agent-mode-memory.ts); only a screen not read yet
+        // leaves it to this switch.
+        const shown = useAgentScreenStore.getState().byId[session.id]?.mode;
+        if (shown) keepTileMode(session.id, shown);
+        else useTerminalStore.setState(state => ({sessions:state.sessions.map(row => row.id === session.id ? {...row,autoAccept:enabled,permission:undefined} : row)}));
         flashStatus(enabled ? 'Auto mode enabled in the CLI' : 'Manual mode enabled in the CLI');
         return;
       }

@@ -158,6 +158,12 @@ the folder that agent was started in; or a plain shell, if a shell was left ther
 person typed by hand as much as for one the app launched: Claude Code left and started again in another folder,
 Codex typed into a terminal that was opened with Claude Code.
 
+The agent comes back in the permission mode it was in, also one changed in its own terminal (Shift+Tab in Claude
+Code). The tile keeps the mode Claude Code's line under its input box shows (`readClaudeMode` in
+`src/renderer/lib/agent-screen.ts`, kept by `src/renderer/lib/agent-mode-memory.ts`): `autoAccept` for bypass,
+`permission` for auto and accept edits; plan mode keeps the one before it. A Swarm agent's mode stays the Swarm's.
+`scripts/check-tile-mode-browser.cjs` holds this.
+
 Hooks are an add-on and may be off, so the conversation is not learned from them alone. For the process the app
 sees as a terminal's agent (`terminal_runtime`), the agent's own files say which conversation it holds: Claude
 Code's list of running sessions (`src-tauri/src/claude_sessions.rs`), and for a typed Codex its session files,

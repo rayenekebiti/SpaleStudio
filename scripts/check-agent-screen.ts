@@ -9,7 +9,7 @@ async function main() {
   const { Terminal } = await import('@xterm/xterm');
   const screen = await import('../src/renderer/lib/agent-screen');
   const {
-    statusSignal, claudeTitle, readCodexScreen, readClaudeHeader, readClaudeEffort, readOpenCodeLine, readOpenCodeScreen,
+    statusSignal, claudeTitle, readCodexScreen, readClaudeHeader, readClaudeEffort, readClaudeMode, readOpenCodeLine, readOpenCodeScreen,
     useAgentScreenStore, watchAgentScreen, unwatchAgentScreen, forgetAgentScreen,
   } = screen;
 
@@ -103,6 +103,25 @@ async function main() {
     readClaudeEffort([rule(120), '>  ', rule(120), '  ● high · /effort'], 120, false), undefined);
   says('Claude Code: a level it does not have says nothing',
     readClaudeEffort([rule(120), '>  ', rule(120), right(footer, '● turbo · /effort', 120)], 120, false), undefined);
+
+  // Claude Code 2.1.345's mode line, as it drew it under its box (real screens, started with each mode's flag and
+  // moved through them with Shift+Tab, 120 and 60 columns).
+  const modeBox = (under: string, cols = 120, prompt = '❯ ') => ['', '  Hello.', right('', '◐ medium · /effort', cols), rule(cols), prompt, rule(cols), under];
+  says('Claude Code: manual mode', readClaudeMode(modeBox('  ⏸ manual mode on · ? for shortcuts · ← for agents'), 120), 'manual');
+  says('Claude Code: accept edits', readClaudeMode(modeBox('  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents'), 120), 'edits');
+  says('Claude Code: plan mode', readClaudeMode(modeBox('  ⏸ plan mode on (shift+tab to cycle)'), 120), 'plan');
+  says('Claude Code: auto mode', readClaudeMode(modeBox('  ⏵⏵ auto mode on (shift+tab to cycle)'), 120), 'auto');
+  says('Claude Code: bypass permissions', readClaudeMode(modeBox('  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents'), 120), 'skip');
+  says('Claude Code: the mode line at 60 columns', readClaudeMode(modeBox('  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents', 60), 60), 'auto');
+  says('Claude Code: a mode line with the effort hint on its row', readClaudeMode(modeBox(right(footer, '● high · /effort', 120)), 120), 'auto');
+  says('Claude Code: the older prompt mark', readClaudeMode(modeBox('  ⏸ manual mode on · ? for shortcuts', 120, '>  '), 120), 'manual');
+  says('Claude Code: another hint under the box says nothing', readClaudeMode(modeBox('  esc to interrupt'), 120), undefined);
+  says('Claude Code: a mode it does not have says nothing', readClaudeMode(modeBox('  ⏵⏵ turbo mode on'), 120), undefined);
+  says('Claude Code: a mode line not where the frame puts it says nothing', readClaudeMode(modeBox('⏵⏵ bypass permissions on'), 120), undefined);
+  says('Claude Code: a row under a box that is not the prompt says nothing',
+    readClaudeMode(modeBox('  ⏵⏵ bypass permissions on (shift+tab to cycle)', 120, ' Do you want to proceed?'), 120), undefined);
+  says('Claude Code: a mode line in the conversation above the box says nothing',
+    readClaudeMode([rule(120), '  ⏵⏵ bypass permissions on (shift+tab to cycle)', '', rule(120), '❯ ', rule(120), '  esc to interrupt'], 120), undefined);
 
   // OpenCode 2.4.1: a row given in parts of one style each.
   const row = (...parts: Array<[string, string]>): ScreenRow => ({

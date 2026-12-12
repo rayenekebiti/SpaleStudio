@@ -98,6 +98,9 @@ fn put_icon(path: &std::path::Path) -> bool {
 }
 
 pub fn register_toast_identity(app: &tauri::AppHandle) {
+    // The installed SpaleStudio's name and icon in notifications are its own: another copy of it under the same
+    // identity would put its icon there. A build with an identity of its own registers that one.
+    if !installed_program() && app.config().identifier == INSTALLED_IDENTIFIER { return; }
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("app-icon.png")));
@@ -192,6 +195,30 @@ fn write_string_values(path: &str, values: &[(&str, &str)]) {
 #[cfg(not(windows))]
 fn write_string_values(_path: &str, _values: &[(&str, &str)]) {}
 
+const INSTALLED_IDENTIFIER: &str = "com.spalestudio.app";
+
+/// Whether this process is the installed SpaleStudio, the one the installer put in place, and not a build in a
+/// `target` folder or a copy started from anywhere else. Only that one registers itself at start: to start at
+/// sign-in, under App Paths, as the Open SpaleStudio task, in Claude Code's hook entries. Another copy, a build
+/// being tried or a server run from a scratch folder, so never changes what the installed one set up.
+pub fn installed_program() -> bool {
+    static INSTALLED: OnceLock<bool> = OnceLock::new();
+    *INSTALLED.get_or_init(|| std::env::current_exe()
+        .is_ok_and(|exe| is_installed_program(&exe, crate::memcfg::installed_executable().as_deref())))
+}
+
+/// `installed` is where the installer put SpaleStudio, when it was found; with none found, a SpaleStudio.exe that
+/// is not a build counts as the installed one.
+fn is_installed_program(exe: &Path, installed: Option<&Path>) -> bool {
+    let key = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy()
+        .replace('\\', "/").trim_start_matches("//?/").to_lowercase();
+    let own = key(exe);
+    let parts: Vec<&str> = own.split('/').collect();
+    let built = parts.windows(2).any(|p| (p[0] == "target" || p[0].starts_with("target-")) && matches!(p[1], "debug" | "release"));
+    exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) && !built
+        && installed.is_none_or(|installed| key(installed) == own)
+}
+
 #[cfg(windows)]
 pub fn apply_login_item(on: bool) {
     use windows::core::HSTRING;
@@ -199,6 +226,8 @@ pub fn apply_login_item(on: bool) {
         RegCloseKey, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
     };
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    // The sign-in entry is the installed SpaleStudio's: another copy neither points it at itself nor takes it away.
+    if !installed_program() { return; }
     if on {
         let Ok(exe) = std::env::current_exe() else { return };
         let quoted = format!("\"{}\"", exe.to_string_lossy());
@@ -262,12 +291,7 @@ fn route_of(route: &Value) -> Option<Route> {
 }
 
 fn activated(app: &tauri::AppHandle, route: &Option<Route>, emit: &dyn Fn(&str, Value)) {
-    use tauri::Manager;
-    if let Some(win) = app.get_window("main") {
-        let _ = win.show();
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-    }
+    crate::tray::raise(app);
     match route {
         Some(Route::News(id)) => {
             *PENDING_ROUTE.lock().unwrap() = None;
@@ -631,6 +655,22 @@ pub fn crash_save(input: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_installed_program_counts_as_installed() {
+        let installed = Path::new("C:/Users/me/AppData/Local/Programs/SpaleStudio/SpaleStudio.exe");
+        assert!(is_installed_program(installed, Some(installed)));
+        assert!(is_installed_program(Path::new("c:\\users\\me\\appdata\\local\\programs\\spalestudio\\SPALESTUDIO.EXE"), Some(installed)));
+        // A build, wherever it is, and a copy of the installed one somewhere else are not.
+        assert!(!is_installed_program(Path::new("C:/work/SpaleStudio/src-tauri/target/release/SpaleStudio.exe"), Some(installed)));
+        assert!(!is_installed_program(Path::new("C:/work/SpaleStudio/src-tauri/target/release/SpaleStudio.exe"), None));
+        assert!(!is_installed_program(Path::new("C:/work/target-x/debug/SpaleStudio.exe"), None));
+        assert!(!is_installed_program(Path::new("C:/scratch/SpaleStudio.exe"), Some(installed)));
+        // Under another name it is not SpaleStudio's own program, installed or not.
+        assert!(!is_installed_program(Path::new("C:/scratch/spale-server-test.exe"), None));
+        // With nothing installed, the program that is not a build is the one there is.
+        assert!(is_installed_program(Path::new("D:/Apps/SpaleStudio/SpaleStudio.exe"), None));
+    }
 
     #[test]
     fn crash_log_rotation_keeps_utf8_valid_and_bounded() {

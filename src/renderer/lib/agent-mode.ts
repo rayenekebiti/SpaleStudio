@@ -1,4 +1,5 @@
 import { getAgentCli } from '../../shared/agent-clis';
+import type { TerminalSession } from '../../shared/types';
 import { recentOutput } from './terminal-io';
 import { writeTerminal } from './terminal-input';
 
@@ -52,4 +53,12 @@ export async function setAgentMode(
 
 export function supportsAgentMode(cliId?: string): boolean {
   return !!getAgentCli(cliId)?.autoMode;
+}
+
+/**
+ * Whether a tile's agent runs in an automatic mode: bypass, or, for a CLI whose modes are cycled with keys
+ * (Claude Code), also auto or accept edits, which the tile keeps as `permission` (`lib/agent-mode-memory.ts`).
+ */
+export function tileAutoOn(session: Pick<TerminalSession, 'cliId' | 'autoAccept' | 'permission'>): boolean {
+  return !!session.autoAccept || (supportsAgentMode(session.cliId) && (session.permission === 'auto' || session.permission === 'edits'));
 }

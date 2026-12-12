@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const SOURCE_ROOTS = ['src/renderer', 'src/shared'].map((p) => path.join(REPO, p));
+export const SOURCE_ROOTS = ['src/renderer', 'src/shared', 'src/web'].map((p) => path.join(REPO, p));
 export const RUNTIME = path.join(REPO, 'src/renderer/lib/i18n-runtime.ts');
 export const LOCALES = path.join(REPO, 'src/renderer/locales');
 export const NATIVE_SOURCE = path.join(REPO, 'src-tauri/src');

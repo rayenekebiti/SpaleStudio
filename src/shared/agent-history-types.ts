@@ -49,7 +49,8 @@ export interface ProviderHistoryEntry {
 
 export interface ProviderHistoryResult {
   entries?: ProviderHistoryEntry[];
-  messages?: Array<{ id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string }>;
+  /** `time`: when the CLI wrote the row, in milliseconds since 1970, when its record says. */
+  messages?: Array<{ id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string; time?: number }>;
   more?: boolean;
   nextOffset?: number;
   cursor?: string;

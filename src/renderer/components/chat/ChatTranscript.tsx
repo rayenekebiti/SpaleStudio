@@ -12,6 +12,7 @@ import type { ChatPendingSend } from '../../stores/chat-store';
 import { AttachmentCard, ChatArtifacts, withoutSvgSketches } from './ChatAttachments';
 import { RetryAnswer, SourceChips, sourcesFrom } from './ChatSources';
 import { ChatImagePreview } from './ChatImagePreview';
+import { ToolBody } from './ToolCode';
 import { useTranscriptScroll } from '../../hooks/useTranscriptScroll';
 
 
@@ -146,7 +147,7 @@ const ReasoningRow: React.FC<{ item: ChatItem }> = ({ item }) => {
 
 const WorkEntry: React.FC<{ item: ChatItem; running: boolean; threadId?: string; shownInAnswer?: ReadonlySet<string> }> = ({ item, running, threadId, shownInAnswer }) => {
   const [open, setOpen] = useState(false);
-  const hasText = !!item.text;
+  const hasText = !!item.text || !!item.code;
   const command = item.kind === 'command';
   const label = command ? item.title : item.detail;
   return (
@@ -165,7 +166,7 @@ const WorkEntry: React.FC<{ item: ChatItem; running: boolean; threadId?: string;
               : null}
         {hasText && <ChevronDown size={10} className={`chat-work-entry__chevron${open ? ' chat-chevron--up' : ''}`} aria-hidden="true" />}
       </button>
-      {open && hasText && <pre>{item.text}</pre>}
+      {open && hasText && <ToolBody item={item} />}
       {threadId && !!item.attachments?.length && <ChatArtifacts threadId={threadId} item={item} hide={shownInAnswer} />}
     </div>
   );

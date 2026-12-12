@@ -147,6 +147,10 @@ fn verification_dir() -> PathBuf {
     PathBuf::from(home).join(".spalestudio").join("verification")
 }
 
+fn evidence_required() -> bool {
+    std::env::var("SPALE_REQUIRE_EVIDENCE").as_deref() == Ok("1")
+}
+
 fn snapshot_worktree(dir: &Path) -> Result<WorktreeFingerprint, String> {
     let top = canonical(&PathBuf::from(line(dir, &["rev-parse", "--show-toplevel"])?));
     let head = line(&top, &["rev-parse", "HEAD"])?;
@@ -538,17 +542,17 @@ pub fn merge(root: &str, branch: &str, label: &str, check: &str) -> Value {
     let run_in = if repo.sub.as_os_str().is_empty() { dir.clone() } else { dir.join(&repo.sub) };
     let mut evidence_id: Option<String> = None;
     if !check.trim().is_empty() {
-        let before_snap = snapshot_worktree(&dir).ok();
+        let before_snap = if evidence_required() { snapshot_worktree(&dir).ok() } else { None };
         if let Some(failed) = checked(&run_in, check) {
-            if let Ok(after_snap) = snapshot_worktree(&dir) {
-                let changed = before_snap.as_ref().is_some_and(|b| b.tree_hash != after_snap.tree_hash);
+            if let Some((b, after_snap)) = before_snap.as_ref().and_then(|b| snapshot_worktree(&dir).ok().map(|a| (b, a))) {
+                let changed = b.tree_hash != after_snap.tree_hash;
                 let _ = write_evidence_record(&after_snap, check, 1, changed);
             }
             let _ = git(&dir, &["reset", "--hard", "-q", &before]);
             return json!({"ok": true, "state": "checks_failed", "files": files, "timedOut": failed["timedOut"], "output": failed["output"],
                 "message": if failed["timedOut"] == true { "The checks did not finish within 20 minutes, so the merge was taken out again." } else { "The checks failed, so the merge was taken out again." }});
         }
-        if let (Some(b), Ok(after_snap)) = (before_snap, snapshot_worktree(&dir)) {
+        if let Some((b, after_snap)) = before_snap.and_then(|b| snapshot_worktree(&dir).ok().map(|a| (b, a))) {
             let changed = b.tree_hash != after_snap.tree_hash;
             if changed {
                 let _ = write_evidence_record(&after_snap, check, 0, true);
@@ -618,7 +622,7 @@ pub fn take_over(root: &str) -> Value {
         Ok(dir) => dir,
         Err(answer) => return answer,
     };
-    if std::env::var("SPALE_REQUIRE_EVIDENCE").as_deref() == Ok("1") {
+    if evidence_required() {
         match has_valid_evidence_for(&integration_dir) {
             Ok(true) => {}
             Ok(false) => {

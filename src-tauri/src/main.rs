@@ -154,6 +154,8 @@ mod desk;
 mod sshremote;
 mod sshtyped;
 mod remote_link;
+mod remote_paths;
+mod web_link;
 mod agent_secrets;
 mod settings_storage;
 mod setup;
@@ -2245,6 +2247,12 @@ fn bridge_sync(
         }
         "terminalSshPassword" => terms.answer_ssh_password(S(0), S(1))?,
         "terminalSshAsked" => terms.ssh_asked(S(0), S(1), S(2)),
+        "terminalSshInner" => terms.ssh_went_on(S(0), S(1), S(2)),
+        "terminalSshTyped" => terms.answer_ssh_typed(S(0))?,
+        "terminalSshReach" => terms.ssh_reach_of(S(0)),
+        // Who a typed password is kept for after a restart (`me@lab-pc`), never the password itself.
+        "sshTypedKept" => serde_json::json!(secrets::typed_ssh_questions().iter().filter_map(|question| sshtyped::asked_of(question)).collect::<Vec<_>>()),
+        "sshTypedForget" => serde_json::json!(secrets::typed_ssh_forget("")),
         "terminalSshDisconnect" => terms.disconnect_ssh(S(0))?,
         "terminalHostStart" => {
             let ev = events.clone();
@@ -2257,6 +2265,7 @@ fn bridge_sync(
         "remoteControlReply" => terminal_host::control_reply(args.get(0).and_then(|v| v.as_u64()).unwrap_or(0), A(1).clone()),
         "remoteControlNotify" => terminal_host::control_notify(A(0).clone()),
         "remoteControlInfo" => terminal_host::control_info(),
+        "remotePathsReal" => remote_paths::reals(&LIST(0)),
         "deskPrograms" => desk::programs(),
         "deskInstalled" => desk::installed(S(0)),
         "deskLaunch" => desk::launch(S(0))?,
@@ -2275,6 +2284,9 @@ fn bridge_sync(
         "terminalHostAutoStart" => terminal_host::set_auto_start(args.get(0).and_then(|v| v.as_bool()).unwrap_or(true))?,
         "phoneTrustStatus" => phone_trust::status(),
         "phoneTrustSet" => phone_trust::set(args.get(0).and_then(|v| v.as_bool()).unwrap_or(false))?,
+        "webLinkStatus" => web_link::status(),
+        "webLinkSet" => web_link::set(B(0))?,
+        "webLinkNewKey" => web_link::new_key()?,
         "sshForward" => sshremote::forward(A(0), S(1), args.get(2).and_then(|v| v.as_u64()).unwrap_or(0) as u16)?,
         "sshForwardStop" => sshremote::forward_stop(args.get(0).and_then(|v| v.as_u64()).unwrap_or(0) as u16),
         "sshForwardList" => sshremote::forward_list(),
@@ -2290,7 +2302,7 @@ fn bridge_sync(
         "sshFilesRename" => sshremote::rename(A(0), S(1), S(2))?,
         "sshFilesNewFolder" => sshremote::make_folder(A(0), S(1), S(2))?,
         "sshFilesSendOn" => sshremote::send_between(A(0), S(1), B(2), A(3), S(4))?,
-        "terminalSshUpload" => terms.ssh_upload(S(0), S(1), S(2), args.get(3).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default())?,
+        "terminalSshUpload" => terms.ssh_upload(S(0), S(1), S(2), args.get(3).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default(), A(4))?,
         "terminalHasChild" => serde_json::json!(terms.has_child(S(0))),
         "terminalDetectShells" => {
             let ev = events.clone();
@@ -2557,6 +2569,36 @@ fn call_summary(state: tauri::State<'_, Arc<CallLog>>, webview: tauri::Webview) 
 
 const INIT: &str = include_str!(concat!(env!("OUT_DIR"), "/window_init.js"));
 
+/// The WebView2 switches of every window that keeps its data in the app's own folder. WebView2 runs one browser for
+/// all of them and refuses a window that asks that browser for other switches, so each of them passes exactly these.
+/// The first three features are Tauri's own defaults, kept: no mini menu over selected text or PDFs, and no
+/// SmartScreen check of the app's own pages. The rest keep a page whose window is hidden at the pace of a shown one:
+/// SpaleStudio started with no window (`--server`, or straight to the tray) still answers its other computers, the
+/// phone and its terminals from that page, and Chromium would otherwise hold every timer of a hidden page to once a
+/// second, after five minutes to once a minute, and lower the priority of its process.
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling \
+    --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+
+#[cfg(test)]
+mod browser_args_tests {
+    #[test]
+    fn every_window_on_the_apps_own_folder_asks_webview2_for_the_same_switches() {
+        let args = super::BROWSER_ARGS;
+        assert!(args.starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,"), "Tauri's own are kept");
+        for switch in ["IntensiveWakeUpThrottling", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] {
+            assert!(args.split([' ', ',', '=']).any(|part| part == switch), "{switch}");
+        }
+        assert_eq!(args.matches("--disable-features").count(), 1, "a second list would take the place of the first");
+        // A popout is opened by WebView2 from its opener's page and runs in the opener's browser: it has no switches of its own.
+        let (built, given) = (concat!("WebviewWindowBuilder", "::new("), concat!(".additional_browser_args", "(crate::BROWSER_ARGS)"));
+        for (file, source) in [("dialogs.rs", include_str!("dialogs.rs")), ("float.rs", include_str!("float.rs")), ("overlay.rs", include_str!("overlay.rs"))] {
+            assert_eq!(source.matches(built).count(), source.matches(given).count(), "{file}");
+        }
+        let own = include_str!("main.rs");
+        assert_eq!(own.matches(built).count(), own.matches(concat!(".additional_browser_args", "(BROWSER_ARGS)")).count(), "main.rs");
+    }
+}
+
 #[cfg(windows)]
 fn set_native_window_icon(win: &tauri::WebviewWindow) {
     set_native_window_icon_bytes(win, tray::brand(&dialogs::theme_id()).ico);
@@ -2678,6 +2720,8 @@ fn main() {
 
     lifetime::bind_children_to_our_lifetime();
 
+    tray::SERVING.store(std::env::args_os().any(|arg| arg == "--server"), std::sync::atomic::Ordering::SeqCst);
+
     core::prune_webview_cache();
 
     let builder = tauri::Builder::default();
@@ -2693,7 +2737,8 @@ fn main() {
                     events.emit("spalestudio:open-addons", serde_json::json!({ "kind": "hooks" }));
                 }
             }
-            tray::raise(app);
+            // Asked to run as a server while already running: it is one, and its window stays as it is.
+            if !args.iter().any(|arg| arg == "--server") { tray::raise(app); }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -2753,7 +2798,18 @@ fn main() {
                 Ok(n) => logline(&format!("[db] schema: applied {n} migration(s)")),
                 Err(e) => logline(&format!("[db] schema: {e}")),
             }
+            // Versions before 1.8.85 wrote a line typed at ssh's password question into the command history. The
+            // passwords this app holds itself are the ones it can know, and takes out again.
+            std::thread::spawn(|| {
+                let gone = data::forget_history_lines(&secrets::ssh_passwords());
+                if gone > 0 { logline(&format!("[history] took out {gone} line(s) that were an ssh password kept here")); }
+            });
 
+            // The tray first: whether the window may start hidden depends on there being a way back to it.
+            tray::apply_settings(app.handle());
+            let hidden = tray::starts_hidden(&tray::settings(), tray::serving(), tray::exists(app.handle()));
+            if hidden { tray::started_hidden(); }
+            // A window started hidden is built hidden, never shown and hidden again; it is maximized when first shown.
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .on_navigation(|url| ipc_security::app_document(url, cfg!(debug_assertions)))
                 .on_new_window({ let app = app.handle().clone(); move |url, features| popout::handle_new_window(&app, url, features) })
@@ -2762,7 +2818,9 @@ fn main() {
                 .decorations(false)
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(900.0, 600.0)
-                .maximized(true)
+                .maximized(!hidden)
+                .visible(!hidden)
+                .additional_browser_args(BROWSER_ARGS)
                 .initialization_script(INIT)
                 .build()?;
             #[cfg(debug_assertions)]
@@ -2770,17 +2828,14 @@ fn main() {
                 win.open_devtools();
             }
 
-            let _ = win.maximize();
+            if !hidden { let _ = win.maximize(); }
             if let Some(window) = app.get_window("main") { let _ = main_viewport::sync(&window); }
             #[cfg(windows)]
             set_native_window_icon(&win);
             dropped_files::attach(&win);
             webview_recovery::attach(&win);
 
-            tray::apply_settings(app.handle());
-            if tray::settings().start_minimized && tray::exists(app.handle()) {
-                let _ = win.hide();
-            }
+            if hidden { logline(if tray::serving() { "[window] started as a server, with no window" } else { "[window] started in the tray" }); }
             system::apply_login_item(tray::settings().start_on_startup);
             logline(&format!(
                 "[window] maximized={:?} size={:?}",
@@ -2798,8 +2853,7 @@ fn main() {
                             return;
                         }
                         if !tray::QUITTING.load(std::sync::atomic::Ordering::SeqCst)
-                            && tray::settings().minimize_to_tray_on_close
-                            && tray::exists(&handle)
+                            && tray::hides_on_close(&tray::settings(), tray::serving(), tray::exists(&handle))
                         {
                             api.prevent_close();
                             events.emit("app:flush-session", serde_json::Value::Null);
@@ -2829,9 +2883,15 @@ fn main() {
                     logline(&format!("[agent-hooks] {error}"));
                 }
             } else if !addons_hooks::is_managed_bundle() && hooks::is_installed() {
-                let events = app.state::<Arc<Events>>().inner().clone();
-                let handle = app.handle().clone();
-                hooks::start_listening(move |name, payload| emit_agent_hook(&events, &handle, name, payload));
+                // Bringing them up to date writes Claude Code's own settings and the relay they call: only the
+                // installed SpaleStudio does that, so a build being tried never points them at itself.
+                if system::installed_program() {
+                    let events = app.state::<Arc<Events>>().inner().clone();
+                    let handle = app.handle().clone();
+                    hooks::start_listening(move |name, payload| emit_agent_hook(&events, &handle, name, payload));
+                } else {
+                    logline("[claude-hooks] not the installed SpaleStudio: its hook entries are left as they are");
+                }
             }
 
             {
@@ -2876,6 +2936,8 @@ fn main() {
 
             system::register_toast_identity(&app.handle().clone());
 
+            web_link::start_with_app(app.handle());
+
             let _ = win.emit("ready", ());
             Ok(())
         })
@@ -2889,6 +2951,7 @@ fn main() {
         .expect("SpaleStudio could not start")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
+                web_link::stop();
                 automation::disable();
                 agent_secrets::shutdown();
                 system::end_crash_watch();

@@ -1,8 +1,8 @@
 import type { TerminalRemote, TerminalRuntimeSnapshot } from '../src/shared/types';
 
 async function main() {
-const { remoteFromPrompt, remoteFromTitle, remoteView, remoteSummary, isAddress, remoteCommand, cliFromCommand, remoteFolderLeaf } = await import('../src/renderer/lib/terminal-remote');
-const { useTerminalRemoteStore, observeTerminalRemotes, noteRemoteSeen, terminalRemote } = await import('../src/renderer/stores/terminal-remote-store');
+const { remoteFromPrompt, remoteFromCommandLine, remoteFromTitle, remoteView, remoteSummary, isAddress, remoteCommand, cliFromCommand, remoteFolderLeaf, shellPrompt, programCli, isAgentCli } = await import('../src/renderer/lib/terminal-remote');
+const { useTerminalRemoteStore, observeTerminalRemotes, noteRemoteSeen, notePromptPlace, terminalRemote } = await import('../src/renderer/stores/terminal-remote-store');
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown): void {
@@ -50,6 +50,56 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
     && cliFromCommand('grok') === 'grok-build' && cliFromCommand('agy') === 'antigravity' && cliFromCommand('cursor-agent') === 'cursor');
   check('a path and an extension', cliFromCommand('/usr/local/bin/claude') === 'claude' && cliFromCommand(String.raw`"C:\tools\codex.cmd" exec`) === 'codex');
   check('anything else is no agent', cliFromCommand('ls -la') === null && cliFromCommand('vim claude.md') === null && cliFromCommand('') === null);
+  check('the prompt a command was typed at says where it is, as the bare prompt does',
+    same(remoteFromCommandLine('me@lab-pc:~/proj$ codex -p work'), remoteFromPrompt('me@lab-pc:~/proj$'))
+    && same(remoteFromCommandLine('me@lab-pc:~/proj$ codex -p work'), { folder: '~/proj', user: 'me', host: 'lab-pc' })
+    && same(remoteFromCommandLine('PS C:\\proj> codex'), { folder: 'C:\\proj' })
+    && remoteFromCommandLine('Build finished in 3s') === null && remoteFromCommandLine('me@lab-pc:~$') === null,
+    [remoteFromCommandLine('me@lab-pc:~/proj$ codex -p work'), remoteFromCommandLine('PS C:\\proj> codex')]);
+  check('a name an object has of its own is no agent', cliFromCommand('constructor') === null && programCli('tostring') === null && programCli('__proto__') === null);
+  check('the agents by their ids', isAgentCli('codex') && isAgentCli('grok-build') && !isAgentCli('grok') && !isAgentCli('constructor') && !isAgentCli(undefined));
+}
+
+{
+  // What stands before the place a line was begun at, at a prompt none of the patterns reads.
+  for (const prompt of ['❯ ', '➜  proj git:(main) ✗ ', 'me@box ~/proj> ', '$ ', '# ', 'box% ', 'sh-5.1$ ', '└─$ ', 'λ ', '[10:32] ~/proj » ']) {
+    check(`a shell's prompt: ${JSON.stringify(prompt)}`, shellPrompt(prompt));
+  }
+  for (const prompt of ['', '   ', '>>> ', '... ', '   ...: ', 'In [3]: ', '> ', '>> ', '› ', 'irb(main):001:0> ', 'mysql> ', 'sqlite> ', 'postgres=# ', 'postgres-> ', '(Pdb) ', '(gdb) ',
+    'Overwrite the file? ', 'Name: ', 'Password: ']) {
+    check(`not a shell's prompt: ${JSON.stringify(prompt)}`, !shellPrompt(prompt));
+  }
+}
+
+{
+  // Where the prompts of one ssh say it is: the first one is where the ssh went.
+  const row = (remote: TerminalRemote): TerminalRuntimeSnapshot => ({ id: 'p1', state: 'shell', remote });
+  const at = (processId: string) => { useTerminalRemoteStore.setState({ byId: {} }); observeTerminalRemotes([row({ kind: 'ssh', processId, host: 'lab-pc' })], ['p1']); };
+  const entry = () => terminalRemote('p1');
+  const prompts = (processId: string, shown: Array<{ host?: string; user?: string }>) => shown.map((place) => { notePromptPlace('p1', processId, place); return !!entry()?.elsewhere; });
+
+  at('1:1');
+  check('nothing is elsewhere before any prompt was read', entry()?.elsewhere === undefined && entry()?.first === undefined);
+  const linux = prompts('1:1', [{ host: 'lab-pc', user: 'me' }, { host: 'lab-pc', user: 'root' }, { host: 'LAB-PC', user: 'me' }, { host: 'inner', user: 'me' }, {}, { host: 'lab-pc', user: 'me' }]);
+  check('first prompt me@lab-pc: root there, another host, and a prompt that names neither are elsewhere; the first again is back',
+    same(linux, [false, true, false, true, true, false]), linux);
+  check('the first prompt is kept as it was', same(entry()?.first, { host: 'lab-pc', user: 'me' }), entry());
+
+  at('2:1');
+  const windows = prompts('2:1', [{}, {}, { host: 'lab-linux', user: 'me' }, {}]);
+  check('first prompt PowerShell, which names neither: another such prompt is the same, one that names a host is elsewhere, and PowerShell again is back',
+    same(windows, [false, false, true, false]), windows);
+
+  at('3:1');
+  notePromptPlace('p1', '9:9', { host: 'lab-pc', user: 'me' });
+  check('a prompt read under an ssh that has gone belongs to nobody', entry()?.first === undefined);
+  notePromptPlace('p1', '3:1', { host: 'lab-pc', user: 'me' });
+  notePromptPlace('p1', '3:1', { host: 'inner', user: 'me' });
+  observeTerminalRemotes([row({ kind: 'ssh', processId: '3:1', host: 'lab-pc', address: '10.0.0.5' })], ['p1']);
+  check('the address arriving later keeps what the prompts said', entry()?.elsewhere === true && entry()?.remote.address === '10.0.0.5');
+  observeTerminalRemotes([row({ kind: 'ssh', processId: '4:1', host: 'lab-pc' })], ['p1']);
+  check('a new ssh starts with no first prompt and nothing elsewhere', entry()?.first === undefined && !entry()?.elsewhere);
+  useTerminalRemoteStore.setState({ byId: {} });
 }
 
 {

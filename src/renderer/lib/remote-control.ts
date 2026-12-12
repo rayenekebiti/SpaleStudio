@@ -14,6 +14,11 @@ import { AGENT_CLIS } from '../../shared/agent-clis';
 import { remoteSessionMethods } from './remote-sessions';
 import { remoteStudioMethods } from './remote-studio';
 import { remoteFeatures } from './remote-studio-model';
+import { remoteGitMethods } from './remote-git';
+import { projectFolder, remoteFileMethods, type ProjectFolder } from './remote-files';
+import { remoteAgentMethods } from './remote-agent';
+import { outsideBridge, remoteBridgeMethods } from './remote-bridge';
+import { useEnhancedWorkspaceStore } from '../stores/enhanced-workspace-store';
 import { offscreenSerializer, offscreenTerminal } from './offscreen-screens';
 import { detectShellsOnce } from './detected-shells';
 import type { SwarmAgentConfig, SwarmRole } from './swarm/types';
@@ -50,11 +55,26 @@ function knownFolders(): string[] {
     return true;
   });
 }
+// chat.create, swarm.create and session.create start work in any folder the client names, a new one included,
+// as the window lets a person do; they only need one.
 async function requireFolder(path: string): Promise<string> {
   const folder = str(path, 1000).trim();
   if (!folder) throw new Error('Choose a folder on this computer.');
   return folder;
 }
+
+/** Every folder SpaleStudio has open or has had open as a project: what git.* and files.* may work in. */
+async function projectRoots(): Promise<string[]> {
+  const listed = await Promise.resolve(methods['workspaces.list']({}, 0)).catch(() => null) as { workspaces?: Array<{ path?: string | null }> } | null;
+  const { currentWorkspace, workspaceRecovery } = useEnhancedWorkspaceStore.getState();
+  return [
+    ...(listed?.workspaces ?? []).map((workspace) => workspace.path ?? ''),
+    ...knownFolders(),
+    ...Object.values(useSwarmStore.getState().swarms).map((swarm) => swarm.rootPath),
+    ...[currentWorkspace, ...Object.values(workspaceRecovery)].flatMap((space) => [space?.explorerRootPath ?? '', space?.gitRepoPath ?? '']),
+  ].filter((path) => typeof path === 'string' && !!path.trim());
+}
+const requireProjectFolder = async (value: unknown): Promise<ProjectFolder> => projectFolder(value, await projectRoots());
 async function chatProviders() {
   const chat = useChatStore.getState();
   return chat.providers.length ? chat.providers : chat.loadProviders();
@@ -64,7 +84,11 @@ interface Watcher { renewed: number; ready: boolean; queue: string[]; bytes: num
 const watchers = new Map<string, Watcher>();
 const MAX_QUEUED = 1 << 20;
 const outbox = new Map<number, Promise<unknown>>();
+/** The connection of a request made in the window itself (`window.spalestudio.request`): no socket carries it. */
+const WINDOW = -1;
+export const WINDOW_EVENT = 'spalestudio:protocol-event';
 function sendTo(conn: number, event: Record<string, unknown>): void {
+  if (conn === WINDOW) { window.dispatchEvent(new CustomEvent(WINDOW_EVENT, { detail: event })); return; }
   const next = (outbox.get(conn) ?? Promise.resolve()).then(() => window.spalestudio.remoteControlReply?.(conn, { event })).catch(() => undefined);
   outbox.set(conn, next);
 }
@@ -226,18 +250,40 @@ const methods: Record<string, (p: Params, conn: number) => Promise<unknown> | un
 
   ...remoteSessionMethods({ push: sendTo, requireFolder, features: () => remoteFeatures(Object.keys(methods)) }),
   ...remoteStudioMethods(sendTo),
+  ...remoteGitMethods({ folder: requireProjectFolder }),
+  ...remoteFileMethods({ folder: requireProjectFolder }),
+  ...remoteAgentMethods({ folder: requireProjectFolder }),
+  ...remoteBridgeMethods(),
 };
+const own = (method: unknown) => (typeof method === 'string' && Object.prototype.hasOwnProperty.call(methods, method) ? methods[method] : null);
+
+/**
+ * Answers one of the page's own methods. A request made in the window itself has no connection: what it pushes
+ * comes back as a window event.
+ */
+function answerInPage(method: string, params: Params, conn?: number): Promise<unknown> {
+  const run = own(method);
+  if (!run) return Promise.reject(new Error('This SpaleStudio does not do that.'));
+  return Promise.resolve().then(() => run(params ?? {}, typeof conn === 'number' ? conn : WINDOW));
+}
 
 let installed = false;
 export function installRemoteControl(): void {
   if (installed || !window.spalestudio.onRemoteRequest) return;
   installed = true;
+  window.spalestudio.answerRequests?.(answerInPage, Object.keys(methods));
   window.spalestudio.onRemoteRequest((message: { conn: number; request: { id: unknown; method: string; params?: Params } }) => {
     const { conn, request } = message ?? ({} as never);
-    const run = methods[request?.method];
+    // The page's own methods first; then one of the window's calls, where a client outside the window may make it.
+    // Both then go through the one `request` the window's own calls go through.
+    const through = window.spalestudio.request;
+    const page = own(request?.method);
+    const run = page
+      ? (p: Params) => (through ? through(request.method, p, conn) : page(p, conn))
+      : outsideBridge(request?.method);
     const reply = (body: Record<string, unknown>) => { void window.spalestudio.remoteControlReply?.(conn, { id: request.id, ...body }); };
     if (!run) { reply({ error: 'This SpaleStudio does not do that.' }); return; }
-    Promise.resolve().then(() => run(request.params ?? {}, conn))
+    Promise.resolve().then(() => run(request.params ?? {}))
       .then((result) => reply({ result: result ?? null }))
       .catch((error) => reply({ error: String((error as Error)?.message ?? error).replace(/^Error:\s*/, '') }));
   });

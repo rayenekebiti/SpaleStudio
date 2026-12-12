@@ -131,6 +131,8 @@ export interface SshCardNetwork {
 }
 /** Whether Claude Code here takes what the person writes from spx on their phone as their own request. */
 export interface PhoneTrustStatus { claude: boolean; on: boolean; keptOff: boolean }
+/** SpaleStudio in a browser: `link` holds the key in its fragment and is set only while the listener runs. */
+export interface WebLinkStatus { on: boolean; running: boolean; port: number | null; link: string | null; pages: number; error: string | null }
 export interface SshHostStatus {
   server: { installed: boolean; running: boolean; automatic: boolean };
   rules: Array<{ name: string; remote: string; wide?: boolean }>;
@@ -175,6 +177,9 @@ export interface TerminalRemote {
   user?: string | null;
   port?: number | null;
   address?: string | null;
+  /** The agent the command given to this ssh starts on the other computer (`ssh lab-pc -t codex -p work`), and what that command named for it. */
+  agent?: string | null;
+  launch?: AgentLaunch;
 }
 
 export interface TerminalRuntimeSnapshot {
@@ -190,9 +195,27 @@ export interface TerminalRuntimeSnapshot {
 
 /**
  * What an agent's command line named for its run, of the things a chat face shows: the Codex profile it was
- * started on (`codex -p work`), and a model or effort given to it there.
+ * started on (`codex -p work`), and a model or effort given to it there. `elsewhere`: it was started where its
+ * saved settings are not (through `sudo`, or with `HOME` or `CODEX_HOME` set for it). `started`: when the process
+ * of an agent on this computer started, in milliseconds since 1970 by this computer's clock.
  */
-export interface AgentLaunch { profile?: string; model?: string; effort?: string }
+export interface AgentLaunch { profile?: string; model?: string; effort?: string; elsewhere?: boolean; started?: number }
+
+/**
+ * An ssh a person typed by hand in a terminal, to a computer that is not saved in the app: the address, user and
+ * port it was started for, its key, jump host and config file when it named them, the folder its prompt showed and
+ * the agent running there. A terminal keeps it so it can come back into that ssh after a restart.
+ */
+export interface SshTypedReach {
+  host: string;
+  user?: string;
+  port?: number;
+  keyFile?: string;
+  jump?: string;
+  configFile?: string;
+  folder?: string;
+  cli?: string;
+}
 
 export interface TerminalSession {
   launchState?: 'starting' | 'queued' | 'failed';
@@ -206,6 +229,8 @@ export interface TerminalSession {
   guiMode?: boolean;
   chatDeck?: number;
   ssh?: { computer: string; cli?: string };
+  /** The ssh the person typed by hand in this terminal, to a computer that is not saved: how it got there. */
+  sshTyped?: SshTypedReach;
   resourceProvider?: string;
   resumeCliId?: string;
   restoringConversation?: boolean;
@@ -648,6 +673,7 @@ export interface SpvTerminalConfig {
   guiMode?: boolean;
   chatDeck?: number;
   ssh?: { computer: string; cli?: string };
+  sshTyped?: SshTypedReach;
   historyKey?: string;
   archiveId?: string;
   scrollback?: string;
@@ -1482,11 +1508,28 @@ export interface IpcApi extends WorkflowAuthorityBridge {
    * typed to it is kept on the native side for that ssh alone, so the app's own visit there gets in the same way.
    */
   terminalSshAsked?: (id: string, processId: string, line: string) => Promise<boolean>;
+  /**
+   * The terminal's own ssh, opened again by the app after a restart, asks for the password of its computer: the
+   * native side types back what the person typed there before, when they chose to keep it. False when it has
+   * nothing for that question.
+   */
+  /**
+   * An `ssh` to `host` was typed at the prompt of the computer the terminal's own ssh (`process`) went to; an
+   * empty `host` says the person is back from it.
+   */
+  terminalSshInner?: (id: string, process: string, host: string) => Promise<boolean>;
+  terminalSshTyped?: (id: string) => Promise<boolean>;
+  /** How the terminal's own ssh got to its computer, to open the same ssh again after a restart. Nothing secret. */
+  terminalSshReach?: (id: string) => Promise<SshTypedReach | null>;
+  /** Who a typed ssh password is kept for after a restart (`me@lab-pc`); the passwords never leave the native side. */
+  sshTypedKept?: () => Promise<string[]>;
+  sshTypedForget?: () => Promise<boolean>;
   terminalSshDisconnect?: (id: string) => Promise<boolean>;
   onRemoteRequest?: (cb: (message: { conn: number; request: { id: unknown; method: string; params?: Record<string, unknown> } }) => void) => () => void;
   remoteControlReply?: (conn: number, message: Record<string, unknown>) => Promise<boolean>;
   remoteControlNotify?: (event: Record<string, unknown>) => Promise<boolean>;
   remoteControlInfo?: () => Promise<{ computer: string | null; user: string | null }>;
+  remotePathsReal?: (paths: string[]) => Promise<Array<{ path: string; real: string | null; exists: boolean; directory: boolean; file: boolean; link: boolean; wide: boolean }>>;
   deskPrograms?: () => Promise<{ programs: Array<{ pid: number; name: string; title: string; windows: string[]; path: string | null; self: boolean }> }>;
   deskInstalled?: (query: string) => Promise<{ programs: Array<{ name: string; path: string }>; total: number }>;
   deskLaunch?: (target: string) => Promise<{ ok: boolean; name: string }>;
@@ -1525,7 +1568,15 @@ export interface IpcApi extends WorkflowAuthorityBridge {
   terminalHostAutoStart?: (on: boolean) => Promise<{ running: boolean; opens: boolean; admin: boolean; autoStart: boolean }>;
   phoneTrustStatus?: () => Promise<PhoneTrustStatus>;
   phoneTrustSet?: (on: boolean) => Promise<PhoneTrustStatus>;
-  terminalSshUpload?: (id: string, computerId: string, keyFile: string, paths: string[]) => Promise<{ paths: string[] }>;
+  webLinkStatus?: () => Promise<WebLinkStatus>;
+  webLinkSet?: (on: boolean) => Promise<WebLinkStatus>;
+  /** A new key: every page that is connected is dropped and the old link stops working. */
+  webLinkNewKey?: () => Promise<WebLinkStatus>;
+  /**
+   * Sends files to the computer the terminal's ssh is on. With `inner`, the computer the person went on to from
+   * there with an `ssh` typed on it, the files go to that one, through the first.
+   */
+  terminalSshUpload?: (id: string, computerId: string, keyFile: string, paths: string[], inner?: { host: string; user?: string; port?: number }) => Promise<{ paths: string[] }>;
   terminalHasChild: (id: string) => Promise<boolean>;
   terminalRuntimeStates?: () => Promise<TerminalRuntimeSnapshot[]>;
   terminalRecoverShell?: (id: string, expectedArchiveId: string, cols: number, rows: number) => Promise<TerminalSession>;

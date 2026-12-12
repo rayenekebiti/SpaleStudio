@@ -13,6 +13,9 @@ pub struct Destination {
     jump: String, config_file: String,
     /// What the person typed to that ssh's own questions, each with the question it answered (`sshtyped`).
     typed: Vec<(String, String)>,
+    /// One more file of host keys this visit trusts: a computer reached through another one is known by the key
+    /// that computer in between holds for it (`keys_known_there`).
+    known: Option<PathBuf>,
     direct: Option<PathBuf>,
 }
 
@@ -32,12 +35,25 @@ impl Destination {
             || !plain(&jump, 255) || jump.starts_with('-') { return Err("That computer's address cannot be used.".into()); }
         let asked = (cfg!(test) && value["direct"] == true) || (cfg!(debug_assertions) && std::env::var_os("SPALE_SFTP_DIRECT").is_some());
         let direct = if asked { local_sftp_server() } else { None };
-        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), jump, config_file: text("configFile"), typed: Vec::new(), direct })
+        Ok(Self { slug: text("id"), host, user: text("user"), port: value["port"].as_u64().map(|p| p as u16).filter(|p| *p > 0), key_file: text("keyFile"), jump, config_file: text("configFile"), typed: Vec::new(), known: None, direct })
     }
     fn target(&self) -> String { if self.user.is_empty() { self.host.clone() } else { format!("{}@{}", self.user, self.host) } }
     fn secret(&self) -> Option<String> {
         if self.slug.is_empty() { return None; }
         crate::secrets::ssh_password_for(&self.slug, Some(&self.host), (!self.user.is_empty()).then_some(self.user.as_str()))
+    }
+    /// What the person typed to the questions of the ssh this visit follows (`sshtyped`).
+    pub(crate) fn with_typed(mut self, typed: Vec<(String, String)>) -> Self { self.typed = typed; self }
+    pub(crate) fn with_known_hosts(mut self, file: PathBuf) -> Self { self.known = Some(file); self }
+    /// Whether this visit answers ssh with what was typed, rather than with a password saved here or not at all:
+    /// only then is a refusal a reason to drop what was typed.
+    pub(crate) fn hands_typed(&self) -> bool { !self.typed.is_empty() && self.secret().is_none() }
+    /// The sftp that visits this computer; every file visit, the chat's upload included, starts here.
+    pub(crate) fn sftp(&self) -> Result<Command, String> {
+        Ok(match &self.direct {
+            Some(server) => { let mut direct = crate::sshkey::openssh("sftp"); direct.arg("-D").arg(server); direct }
+            None => { let mut over_ssh = self.command("sftp", "-P")?; over_ssh.arg(self.target()); over_ssh }
+        })
     }
     fn command(&self, tool: &str, port_flag: &str) -> Result<Command, String> {
         let mut command = crate::sshkey::openssh(tool);
@@ -46,6 +62,10 @@ impl Destination {
         if !self.key_file.is_empty() && Path::new(&self.key_file).is_file() { command.arg("-i").arg(&self.key_file); }
         if !self.config_file.is_empty() && Path::new(&self.config_file).is_file() { command.arg("-F").arg(&self.config_file); }
         if !self.jump.is_empty() { command.arg("-J").arg(&self.jump); }
+        if let Some(known) = self.known.as_ref().map(|file| file.to_string_lossy().replace('\\', "/")).filter(|file| !file.contains('"')) {
+            // Beside the person's own files, not in place of them.
+            command.arg(format!("-oUserKnownHostsFile=~/.ssh/known_hosts ~/.ssh/known_hosts2 \"{known}\""));
+        }
         match self.secret() {
             Some(secret) => {
                 let me = askpass_helper()?;
@@ -75,7 +95,7 @@ const REFUSED: &str = "That computer did not let SpaleStudio in";
 /// Whether an error from here says the other computer turned the app away at its door.
 pub fn refused(error: &str) -> bool { error.starts_with(REFUSED) }
 
-fn last_said(stderr: &str) -> String {
+pub(crate) fn last_said(stderr: &str) -> String {
     // sftp ends on "Connection closed" whatever turned it away: the reason is on a line before that one. A
     // sign-in that was refused names the ways it tried ("Permission denied (publickey,password)."); a file that
     // may not be read says "Permission denied" with nothing after it, and is not this.
@@ -149,10 +169,7 @@ fn sftp(destination: &Destination, script: &str) -> Result<String, String> {
 }
 
 fn sftp_run(destination: &Destination, script: &str, limit: Duration) -> Result<(String, String), String> {
-    let mut command = match &destination.direct {
-        Some(server) => { let mut direct = crate::sshkey::openssh("sftp"); direct.arg("-D").arg(server); direct }
-        None => { let mut over_ssh = destination.command("sftp", "-P")?; over_ssh.arg(destination.target()); over_ssh }
-    };
+    let mut command = destination.sftp()?;
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }
@@ -263,12 +280,10 @@ pub fn cli_defaults(computer: &Value, cli: &str, profile: &str) -> Result<Value,
 /// The same on a computer that is not saved here, where ssh's own questions are answered with what the person
 /// typed to them in the terminal whose ssh is being followed there.
 pub fn cli_defaults_as_typed(computer: &Value, cli: &str, profile: &str, typed: Vec<(String, String)>) -> Result<Value, String> {
-    let mut destination = Destination::from(computer)?;
-    destination.typed = typed;
-    cli_defaults_at(&destination, cli, profile)
+    cli_defaults_at(&Destination::from(computer)?.with_typed(typed), cli, profile)
 }
 
-fn cli_defaults_at(computer: &Destination, cli: &str, profile: &str) -> Result<Value, String> {
+pub(crate) fn cli_defaults_at(computer: &Destination, cli: &str, profile: &str) -> Result<Value, String> {
     let mut files: Vec<String> = crate::clidefaults::files_there(cli).iter().map(|file| file.to_string()).collect();
     if files.is_empty() { return Err("That agent keeps no settings that can be read.".into()); }
     files.extend(crate::clidefaults::profile_file_there(cli, profile));
@@ -303,6 +318,38 @@ fn ask_there(destination: &Destination, command: &str) -> Result<(String, String
         return Err(last_said(&err));
     }
     Ok((out, err))
+}
+
+/// How a computer is named in a file of host keys: its name, or `[name]:port` when the port is not ssh's own.
+fn known_hosts_name(host: &str, port: Option<u16>) -> String {
+    match port.filter(|port| *port != 22) { Some(port) => format!("[{host}]:{port}"), None => host.to_string() }
+}
+
+/// The lines of a host-key file for `name`, from what `ssh-keygen -F` printed on another computer. A found line
+/// may name the computer by a hash; the key on it is what counts. A line that is not a key is left out, as is a
+/// revoked key and a certificate authority.
+pub(crate) fn known_hosts_lines(found: &str, name: &str) -> Vec<String> {
+    let word = |text: &str, also: &str| !text.is_empty() && text.len() <= 2048 && text.bytes().all(|b| b.is_ascii_alphanumeric() || also.as_bytes().contains(&b));
+    found.lines().filter_map(|line| {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with('@') { return None; }
+        let mut parts = line.split_whitespace();
+        let (_, kind, key) = (parts.next()?, parts.next()?, parts.next()?);
+        (word(kind, "-.@") && kind.len() <= 64 && word(key, "+/=")).then(|| format!("{name} {kind} {key}"))
+    }).collect()
+}
+
+/// The host keys the computer `through` holds for `host`: what the person's own ssh, typed on that computer,
+/// trusted when it went on to `host`. The app's visit to `host` through that computer trusts the same and no
+/// other. Empty when that computer knows none.
+pub(crate) fn keys_known_there(through: &Destination, host: &str, port: Option<u16>) -> Result<Vec<String>, String> {
+    if host.is_empty() || host.len() > 255 || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b)) || host.starts_with('-') {
+        return Err("That computer's address cannot be used.".into());
+    }
+    let name = known_hosts_name(host, port);
+    // Double quotes keep the brackets of a port away from every shell there; the name has nothing else to guard.
+    let (found, _) = ask_there(through, &format!("ssh-keygen -F \"{name}\""))?;
+    Ok(known_hosts_lines(&found, &name))
 }
 
 fn bin_name_ok(name: &str) -> bool {
@@ -544,6 +591,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_computer_reached_through_another_is_known_by_the_key_that_one_holds_for_it() {
+        // What `ssh-keygen -F` prints: a comment, then the line as the file has it, plain or hashed.
+        let found = "# Host inner-pc found: line 3\n|1|c2FsdA==|aGFzaA== ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyOnlyForThisTest\n\
+            # Host inner-pc found: line 9\ninner-pc ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY= a comment\n\
+            @revoked inner-pc ssh-rsa AAAAB3NzaC1yc2E=\n@cert-authority *.lab ssh-rsa AAAAB3NzaC1yc2E=\n\
+            inner-pc not;a;kind AAAA\ninner-pc ssh-rsa not*base64\njust-a-word\n";
+        assert_eq!(known_hosts_lines(found, "inner-pc"), vec![
+            "inner-pc ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyOnlyForThisTest".to_string(),
+            "inner-pc ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=".to_string(),
+        ]);
+        assert!(known_hosts_lines("", "inner-pc").is_empty());
+        assert_eq!(known_hosts_name("inner-pc", None), "inner-pc");
+        assert_eq!(known_hosts_name("inner-pc", Some(22)), "inner-pc");
+        assert_eq!(known_hosts_name("inner-pc", Some(2222)), "[inner-pc]:2222");
+        // A name that could be read as more than a name on the other computer is never sent there.
+        let through = Destination::from(&json!({"host":"lab-pc","user":"me"})).unwrap();
+        for bad in ["", "-oProxyCommand=calc", "inner pc", "inner;calc", "inner$(calc)", "inner\"pc", "inner`x`"] {
+            assert!(keys_known_there(&through, bad, None).is_err(), "{bad:?}");
+        }
+        // The visit trusts that file beside the person's own, and still checks the key.
+        let there = Destination::from(&json!({"host":"inner-pc","user":"me","jump":"me@lab-pc:2222"})).unwrap()
+            .with_known_hosts(PathBuf::from(r"C:\Users\me\AppData\Roaming\spalestudio\ssh-known\one.hosts"));
+        let args: Vec<String> = there.command("ssh", "-p").unwrap().get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert!(args.contains(&"-oStrictHostKeyChecking=yes".to_string()), "{args:?}");
+        assert!(args.contains(&"-oUserKnownHostsFile=~/.ssh/known_hosts ~/.ssh/known_hosts2 \"C:/Users/me/AppData/Roaming/spalestudio/ssh-known/one.hosts\"".to_string()), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair[0] == "-J" && pair[1] == "me@lab-pc:2222"), "{args:?}");
+        let plain = Destination::from(&json!({"host":"lab-pc"})).unwrap();
+        assert!(!plain.command("ssh", "-p").unwrap().get_args().any(|arg| arg.to_string_lossy().contains("UserKnownHostsFile")), "nothing added to an ordinary visit");
+    }
+
+
+    #[test]
     fn a_visit_asks_nothing_unless_a_question_was_answered_by_hand() {
         let said = |command: &Command| {
             let args: Vec<String> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
@@ -566,6 +645,15 @@ mod tests {
         let handed = handed.expect("the answers go with the call");
         assert_eq!(crate::sshtyped::answer_to(&handed, "me@lab-pc's password: ").as_deref(), Some("hunter2"));
         assert_eq!(crate::sshtyped::answer_to(&handed, "root@lab-pc's password: "), None);
+        assert!(lab.hands_typed());
+        // A file sent from the chat goes by the same sftp, with the same answers.
+        let (args, handed) = said(&lab.sftp().unwrap());
+        assert!(args.contains(&"-oBatchMode=no".to_string()), "{args:?}");
+        assert!(args.windows(2).any(|pair| pair == ["-P", "2222"]) && args.last().map(String::as_str) == Some("me@lab-pc"), "{args:?}");
+        assert!(handed.is_some_and(|handed| crate::sshtyped::answer_to(&handed, "me@lab-pc's password: ").as_deref() == Some("hunter2")));
+        let lab = lab.with_typed(Vec::new());
+        assert!(!lab.hands_typed());
+        assert!(said(&lab.sftp().unwrap()).0.contains(&"-oBatchMode=yes".to_string()));
 
         assert!(refused(&last_said("me@lab-pc: Permission denied (publickey,password).")));
         // sftp says why on the line before its last one.

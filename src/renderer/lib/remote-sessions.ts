@@ -390,7 +390,8 @@ function showInGrid(sessionId: string): void {
   });
 }
 
-async function deliver(session: TerminalSession, text: string): Promise<void> {
+/** `asCommand`: a model or effort change the chips type, which is no message of the conversation. */
+async function deliver(session: TerminalSession, text: string, asCommand = false): Promise<void> {
   await ensureRunning(session);
   if (kindOf(session) === 'terminal') { await pasteThenSubmit(session.id, text); return; }
   let typeAtIt = !tileCanSend(session.id);
@@ -403,8 +404,32 @@ async function deliver(session: TerminalSession, text: string): Promise<void> {
     }
   }
   if (typeAtIt && await typeAtAgent(session.id, text) === 'skipped') throw new Error('The message did not reach the agent: it is not ready yet, or it is asking something.');
-  if (heardOnlyByReports(session)) noteSaid(session.id, archiveOf(session), text);
+  if (!asCommand && heardOnlyByReports(session)) noteSaid(session.id, archiveOf(session), text);
 }
+
+/**
+ * What lib/remote-agent.ts needs of an agent's session: the session itself, its state, what its own conversation
+ * says it ran on (read as `session.transcript` reads it), and a way to type a chip's command to it.
+ */
+export const agentSessions = {
+  named: sessionNamed,
+  kind: kindOf,
+  state: (session: TerminalSession): RemoteSessionState => stateOf(session, pendingPrompts()),
+  /** Reads on in its own conversation, as `session.transcript` does. */
+  read: (session: TerminalSession): Promise<void> => refreshTranscript(session),
+  /**
+   * Its conversation as far as SpaleStudio has read it, for the CLI `cli`; null when it is heard only by its
+   * reports, or is not known yet.
+   */
+  messages(session: TerminalSession, cli: string): readonly HistoryMessage[] | null {
+    if (cliOf(session) !== cli || heardOnlyByReports(session)) return null;
+    const conversation = conversations.get(session.id);
+    const archive = archiveOf(session);
+    const nativeId = archive ? tileConversation(session.id, archive, cli) : null;
+    return conversation && nativeId && conversation.key === `${cli}:${nativeId}` ? conversation.messages : null;
+  },
+  command: (session: TerminalSession, text: string): Promise<void> => deliver(session, text, true),
+};
 
 async function deliverFirstPrompt(sessionId: string, text: string): Promise<void> {
   for (let attempt = 0; attempt < FIRST_PROMPT_TRIES; attempt++) {

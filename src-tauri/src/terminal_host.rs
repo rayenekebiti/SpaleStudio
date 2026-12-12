@@ -76,7 +76,7 @@ fn studio_open() -> bool { reach(false).is_some() }
 #[cfg(windows)]
 fn register_app_path() {
     let Ok(exe) = std::env::current_exe() else { return };
-    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) { return; }
+    if !crate::system::installed_program() { return; }
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\SpaleStudio.exe";
     let _ = hidden("reg.exe").args(["add", key, "/ve", "/d", &exe.to_string_lossy(), "/f"]).output();
     if let Some(dir) = exe.parent() { let _ = hidden("reg.exe").args(["add", key, "/v", "Path", "/d", &dir.to_string_lossy(), "/f"]).output(); }
@@ -109,8 +109,7 @@ fn open_task_exists() -> bool {
 
 #[cfg(windows)]
 fn ensure_open_task() {
-    let Ok(exe) = std::env::current_exe() else { return };
-    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) || !auto_start() || open_task_exists() { return; }
+    if !crate::system::installed_program() || !auto_start() || open_task_exists() { return; }
     let dir = std::env::temp_dir().join(format!("spalestudio-open-task-{}", crate::core::new_uuid()));
     if std::fs::create_dir_all(&dir).is_err() { return; }
     let (script, result) = (dir.join("open-task.ps1"), dir.join("result.txt"));
@@ -127,7 +126,7 @@ fn ensure_open_task() {
 #[cfg(windows)]
 fn write_attach_launcher() {
     let Ok(exe) = std::env::current_exe() else { return };
-    if !exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("SpaleStudio.exe")) { return; }
+    if !crate::system::installed_program() { return; }
     let file = crate::core::user_data_path().join("attach.cmd");
     let text = attach_launcher(&exe.to_string_lossy());
     if std::fs::read_to_string(&file).ok().as_deref() == Some(text.as_str()) { return; }
@@ -225,10 +224,24 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 
+static OWN: OnceLock<(u16, Arc<String>)> = OnceLock::new();
+
+/// A control connection for a client inside this process (the web link), greeted with the token held here, so
+/// the file on disk is never read for it. The host is started if it is not running yet.
+pub fn control_link() -> Result<TcpStream, String> {
+    start()?;
+    let (port, token) = OWN.get().ok_or("SpaleStudio's terminal host is not running.")?;
+    let mut stream = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], *port)), Duration::from_secs(2))
+        .map_err(|_| "SpaleStudio's terminal host could not be reached.".to_string())?;
+    if !write_line(&mut stream, &json!({ "token": token.as_str(), "mode": "control" })) { return Err("SpaleStudio's terminal host could not be reached.".into()); }
+    Ok(stream)
+}
+
 pub fn start() -> Result<Value, String> {
     static STARTED: OnceLock<Result<u16, String>> = OnceLock::new();
     let port = STARTED.get_or_init(|| {
         let (listener, token, port) = publish(false)?;
+        let _ = OWN.set((port, token.clone()));
         #[cfg(windows)]
         { register_app_path(); write_attach_launcher(); let _ = std::thread::Builder::new().name("open-task".into()).spawn(ensure_open_task); }
         std::thread::Builder::new().name("terminal-host".into()).spawn(move || {
@@ -382,7 +395,8 @@ fn controls() -> &'static Mutex<std::collections::HashMap<u64, TcpStream>> {
     CONTROLS.get_or_init(Default::default)
 }
 static NEXT_CONTROL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-const MAX_CONTROL_LINE: u64 = 1 << 20;
+/// One request line: files and Git carry up to 2 MiB of text, which JSON escaping makes larger.
+const MAX_CONTROL_LINE: u64 = 4 << 20;
 
 pub fn set_dispatch(dispatch: impl Fn(u64, Value) + Send + Sync + 'static) { let _ = DISPATCH.set(Box::new(dispatch)); }
 
@@ -964,6 +978,15 @@ mod tests {
         control_notify(json!({ "kind": "swarm" }));
         read(&mut line);
         assert_eq!(serde_json::from_str::<Value>(line.trim()).unwrap()["event"]["kind"], "swarm");
+
+        // 2 MiB of a file's text is more than 3 MiB once JSON escapes it, and it is still one request.
+        let text = "a \"b\"\n\t".repeat((2 << 20) / 7);
+        let request = format!("{}\n", json!({ "id": 8, "method": "files.write", "params": { "path": "notes.txt", "text": text } }));
+        assert!(request.len() > 3 << 20 && request.len() <= MAX_CONTROL_LINE as usize, "{}", request.len());
+        link.write_all(request.as_bytes()).unwrap();
+        read(&mut line);
+        let answer: Value = serde_json::from_str(line.trim()).unwrap();
+        assert!(answer["id"] == 8 && answer["result"]["echo"]["text"] == text.as_str(), "the whole line is read");
     }
 
     #[test]

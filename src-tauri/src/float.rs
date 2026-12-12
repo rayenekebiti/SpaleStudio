@@ -122,6 +122,7 @@ pub fn create(
     .min_inner_size(320.0, 200.0)
     .background_color(tauri::window::Color(0x13, 0x12, 0x11, 255))
     .on_navigation(|url| crate::ipc_security::app_document(url, cfg!(debug_assertions)))
+    .additional_browser_args(crate::BROWSER_ARGS)
     .initialization_script(init_script);
 
     if let (Some(x), Some(y)) = (

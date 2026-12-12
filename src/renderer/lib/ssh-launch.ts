@@ -4,11 +4,13 @@ import { useDockStore } from '../stores/dock-store';
 import { freeTerminalName } from './terminal-names';
 import { RANDOM_AGENT_NAMES } from '../../shared/constants';
 import { sshComputers } from '../stores/ssh-computers-store';
-import { observeTerminalRemotes, terminalRemote } from '../stores/terminal-remote-store';
-import { isPasswordQuestion, isQuestion, remoteCommandLine } from './ssh-computers';
-import { remoteFromPrompt } from './terminal-remote';
+import { noteRemoteSeen, observeTerminalRemotes, terminalRemote } from '../stores/terminal-remote-store';
+import type { SshTypedReach } from '../../shared/types';
+import { isPasswordQuestion, isQuestion, lineInFolder, remoteCommandLine } from './ssh-computers';
+import { remoteFromPrompt, type RemoteSeen } from './terminal-remote';
 import { writeTerminal } from './terminal-input';
 import { cliReportCode } from './cli-report-code';
+import { forgetAgentScreen } from './agent-screen';
 import { forgetRemoteLaunch, noteRemoteLaunch } from './agent-launch';
 
 export interface SshLaunch {
@@ -18,6 +20,14 @@ export interface SshLaunch {
   env?: Record<string, string>;
   fallback?: string;
   cliId?: string;
+  /**
+   * The terminal was opened again into an ssh the person had typed by hand, to a computer that is not saved
+   * (`computerId` is empty): how that ssh got there. Its password question is answered with what they typed
+   * before, when they chose to keep that; anything else it asks is theirs to answer.
+   */
+  typed?: SshTypedReach;
+  /** The folder on the far side the command is run in. */
+  folder?: string;
 }
 
 interface Pending extends SshLaunch {
@@ -67,6 +77,53 @@ function setTileSsh(id: string, next: { computer: string; cli?: string } | undef
   if ((session.ssh?.computer ?? '') === (next?.computer ?? '') && (session.ssh?.cli ?? '') === (next?.cli ?? '')) return;
   useTerminalStore.setState((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? { ...s, ssh: next } : s)) }));
 }
+const sameReach = (a: SshTypedReach | undefined, b: SshTypedReach | undefined) =>
+  (['host', 'user', 'port', 'keyFile', 'jump', 'configFile', 'folder', 'cli'] as const).every((key) => (a?.[key] ?? '') === (b?.[key] ?? '')) && !a === !b;
+function setTileTyped(id: string, next: SshTypedReach | undefined): void {
+  const session = useTerminalStore.getState().sessions.find((s) => s.id === id);
+  if (!session || sameReach(session.sshTyped, next)) return;
+  useTerminalStore.setState((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? { ...s, sshTyped: next } : s)) }));
+}
+
+/** How each terminal's own ssh got to its computer, as the native side read it from that ssh process, asked once. */
+const reachOf = new Map<string, { processId: string; reach: SshTypedReach | null }>();
+const word = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/**
+ * Keeps on the tile how its hand-typed ssh got to a computer that is not saved, the folder its prompt showed last
+ * and the agent running there: what the tile needs to come back into that ssh after a restart. The folder is the
+ * one shown before the agent started, and an agent that is not where the ssh went (another ssh, su) is not kept.
+ */
+function keepTypedReach(id: string): void {
+  const entry = terminalRemote(id);
+  const known = reachOf.get(id);
+  if (!entry || !known || known.processId !== entry.remote.processId || !known.reach) return;
+  const session = useTerminalStore.getState().sessions.find((s) => s.id === id);
+  if (!session || session.ssh?.computer) return;
+  const cli = useSshLaunchStore.getState().cliBySession[id];
+  const before = session.sshTyped;
+  const folder = !cli && !entry.elsewhere ? entry.seen.folder ?? before?.folder : before?.folder;
+  setTileTyped(id, { ...known.reach, ...(folder ? { folder } : {}), ...(cli && !entry.elsewhere ? { cli } : {}) });
+}
+function readTypedReach(id: string): void {
+  const entry = terminalRemote(id);
+  if (!entry) return;
+  const known = reachOf.get(id);
+  if (known?.processId === entry.remote.processId) { keepTypedReach(id); return; }
+  const asked = { processId: entry.remote.processId, reach: null as SshTypedReach | null };
+  reachOf.set(id, asked);
+  void Promise.resolve(window.spalestudio.terminalSshReach?.(id)).then((reach) => {
+    if (reachOf.get(id) !== asked || !reach || !word(reach.host)) return;
+    const port = typeof reach.port === 'number' && reach.port > 0 ? reach.port : undefined;
+    asked.reach = {
+      host: word(reach.host)!, ...(word(reach.user) ? { user: word(reach.user) } : {}), ...(port ? { port } : {}),
+      ...(word(reach.keyFile) ? { keyFile: word(reach.keyFile) } : {}), ...(word(reach.jump) ? { jump: word(reach.jump) } : {}),
+      ...(word(reach.configFile) ? { configFile: word(reach.configFile) } : {}),
+    };
+    keepTypedReach(id);
+  }).catch(() => { });
+}
+
 function savedComputerOf(id: string) {
   const remote = terminalRemote(id)?.remote;
   const host = (remote?.host ?? '').toLowerCase();
@@ -79,6 +136,7 @@ export function noteRemoteAgent(id: string, cli: string): void {
   }
   const computer = useTerminalStore.getState().sessions.find((s) => s.id === id)?.ssh?.computer ?? savedComputerOf(id)?.id;
   if (computer) setTileSsh(id, { computer, cli });
+  else keepTypedReach(id);
   const name = useTerminalStore.getState().sessions.find((s) => s.id === id)?.name?.trim() ?? '';
   const ours = remoteNamed.get(id);
   if (ours && name === ours && RANDOM_AGENT_NAMES.includes(withoutNumber(ours))) return;
@@ -93,6 +151,8 @@ export function nameTileForRemote(id: string): void {
   const saved = savedComputerOf(id);
   const agent = useSshLaunchStore.getState().cliBySession[id];
   setTileSsh(id, saved ? { computer: saved.id, ...(agent ? { cli: agent } : {}) } : undefined);
+  if (saved) setTileTyped(id, undefined);
+  else readTypedReach(id);
   if (agent) return;
   const label = saved?.name ?? seen.host ?? (seen.folder ? remote.host : undefined);
   if (!label) return;
@@ -113,6 +173,8 @@ export function sshLaunchLostSight(id: string): void {
     if (terminalRemote(id)) return;
     forget(id);
     setTileSsh(id, undefined);
+    setTileTyped(id, undefined);
+    reachOf.delete(id);
     const name = useTerminalStore.getState().sessions.find((s) => s.id === id)?.name?.trim() ?? '';
     const ours = remoteNamed.get(id);
     if (ours && withoutNumber(name) === withoutNumber(ours) || (name && savedComputerNamed(name))) {
@@ -122,16 +184,31 @@ export function sshLaunchLostSight(id: string): void {
   }, BACK_HERE_MS));
 }
 
+// The folder a launch line took its agent to, while that agent runs. No prompt shows it, and a prompt read just
+// before the line was typed is noted after it: that one must not put the earlier folder back.
+const wentTo = new Map<string, string>();
+
+/** Notes what a prompt showed of where the terminal is; the folder an agent was just started in stays. */
+export function notePromptSeen(id: string, processId: string, seen: RemoteSeen): void {
+  const went = wentTo.get(id);
+  noteRemoteSeen(id, processId, went ? { ...seen, folder: went } : seen);
+}
+
 export function remoteAgentEnded(id: string): void {
+  wentTo.delete(id);
   forgetRemoteLaunch(id);
   const ssh = useTerminalStore.getState().sessions.find((s) => s.id === id)?.ssh;
   if (ssh?.cli) setTileSsh(id, { computer: ssh.computer });
-  if (!(id in useSshLaunchStore.getState().cliBySession)) return;
-  useSshLaunchStore.setState((state) => {
-    const next = { ...state.cliBySession };
-    delete next[id];
-    return { cliBySession: next };
-  });
+  if (id in useSshLaunchStore.getState().cliBySession) {
+    useSshLaunchStore.setState((state) => {
+      const next = { ...state.cliBySession };
+      delete next[id];
+      return { cliBySession: next };
+    });
+  }
+  keepTypedReach(id);
+  // Last, once the tile no longer holds the agent: what its screen said was that agent's.
+  forgetAgentScreen(id);
 }
 
 export function sshLaunchPending(id: string): boolean {
@@ -147,7 +224,10 @@ const forget = (id: string) => {
 export function expectSshLaunch(id: string, launch: SshLaunch): void {
   forget(id);
   pending.set(id, { ...launch, answered: false, at: Date.now(), patience: null, retries: RETRIES });
-  setTileSsh(id, { computer: launch.computerId, ...(launch.cliId ? { cli: launch.cliId } : {}) });
+  // A hand-typed ssh has no saved computer: the tile keeps how to reach it, so it comes back again if the app
+  // is closed before this sign-in is over.
+  if (launch.typed) setTileTyped(id, launch.typed);
+  else setTileSsh(id, { computer: launch.computerId, ...(launch.cliId ? { cli: launch.cliId } : {}) });
   if (launch.cliId && useSshLaunchStore.getState().cliBySession[id] !== launch.cliId) {
     useSshLaunchStore.setState((state) => ({ cliBySession: { ...state.cliBySession, [id]: launch.cliId! } }));
   }
@@ -198,7 +278,13 @@ async function run(id: string, launch: Pending, prompt: string): Promise<void> {
     }
     if (pending.get(id) !== launch) return;
     pending.delete(id);
-    writeTerminal(id, `${remoteCommandLine(launch.command, launch.env, prompt, launch.fallback)}\r`);
+    writeTerminal(id, `${lineInFolder(remoteCommandLine(launch.command, launch.env, prompt, launch.fallback), launch.folder, prompt)}\r`);
+    // No prompt will show the folder that line went to: the agent draws over it.
+    const entry = launch.folder ? terminalRemote(id) : undefined;
+    if (entry && launch.folder) {
+      wentTo.set(id, launch.folder);
+      noteRemoteSeen(id, entry.remote.processId, { folder: launch.folder });
+    }
     if (launch.cliId) { noteRemoteAgent(id, launch.cliId); noteRemoteLaunch(id, launch.cliId, launch.command); }
   } finally { running.delete(id); }
 }
@@ -217,7 +303,7 @@ export function sshLaunchSettled(id: string, line: string): void {
     launch.asked = true;
     if (launch.password && !launch.answered) {
       launch.answered = true;
-      void window.spalestudio.terminalSshPassword?.(id, launch.computerId)?.catch(() => { });
+      void (launch.typed ? window.spalestudio.terminalSshTyped?.(id) : window.spalestudio.terminalSshPassword?.(id, launch.computerId))?.catch(() => { });
     }
     return;
   }

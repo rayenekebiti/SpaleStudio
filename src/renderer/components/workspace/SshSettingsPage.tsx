@@ -15,6 +15,8 @@ import { useRemoteStudio } from './RemoteStudio';
 import { SshSidePanel } from './SshSidePanel';
 import { AdminChoices, SshSessions } from './SshSessions';
 import { LOOKING, sameComputer, useSshDiscovery } from './SshFinder';
+import { WebLinkSection } from './WebLinkSection';
+import { TypedPasswordsSection } from './TypedPasswordsSection';
 import './ssh-settings.css';
 
 const reason = (failure: unknown) => String((failure as Error)?.message ?? failure).replace(/^Error:\s*/, '');
@@ -126,6 +128,9 @@ export const SshSettingsPage: React.FC = () => {
         <header className="sss-sec-hd"><h3>Real terminals here</h3></header>
         <RealTerminals />
       </section>
+
+      <TypedPasswordsSection />
+      <WebLinkSection />
 
       <PhoneMessages />
 

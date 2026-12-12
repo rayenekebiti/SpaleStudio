@@ -58,7 +58,7 @@ import { TerminalPanel } from './components/terminal/TerminalPanel';
 import { workspaceTerminals } from './stores/sidebar-rows';
 import { registerTerminalArchive } from './lib/terminal-history';
 import { resolveSavedTerminal, savedAgentContinuation, applySavedTerminalIdentity, savedAgentFallbackNeedsWarning, continuationFacts } from './lib/saved-terminal-continuation';
-import { openSshSession } from './lib/ssh-open';
+import { openSshSession, openTypedSshSession } from './lib/ssh-open';
 import { installRemoteControl } from './lib/remote-control';
 import { RemoteStudio } from './components/workspace/RemoteStudio';
 import { SSH_PLAIN } from './lib/ssh-computers';
@@ -1609,6 +1609,27 @@ const MainApp: React.FC = () => {
           launchSession(restored);
           createdSessions.push(restored.id);
           continue;
+        }
+
+        if (config.sshTyped && !config.ssh) {
+          // An ssh typed by hand, to a computer that is not saved: the terminal comes back into it the way it got there.
+          const typedHistory = await resolveSavedTerminal(config);
+          if (signal?.aborted) break;
+          const session = await openTypedSshSession(config.sshTyped, {
+            cwd: config.cwd || undefined, signal, onPreparationProgress: preparationProgress, name: config.name || undefined,
+            historyKey: typedHistory?.historyKey, historyArchiveId: typedHistory?.latestArchiveId || undefined,
+          }, config.autoAccept ? 'skip' : config.permission ?? 'ask');
+          if (signal?.aborted) break;
+          if (session) {
+            const restored = { ...(useTerminalStore.getState().sessions.find(s => s.id === session.id) ?? session) };
+            applySavedTerminalIdentity(restored, config, typedHistory, useEnhancedWorkspaceStore.getState().currentWorkspaceId);
+            restored.name = config.name || session.name;
+            useTerminalStore.setState(state => ({ sessions: state.sessions.map(s => (s.id === restored.id ? restored : s)) }));
+            if (!typedHistory?.archiveIds.length && config.scrollback) pendingScrollback.set(restored.id, config.scrollback);
+            launchSession(restored);
+            createdSessions.push(restored.id);
+            continue;
+          }
         }
 
         const history = await resolveSavedTerminal(config);

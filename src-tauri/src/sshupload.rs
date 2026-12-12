@@ -112,7 +112,9 @@ pub fn remote_path(home: &str, name: &str) -> String {
     }
 }
 
-pub fn upload(host: &str, user: Option<&str>, port: Option<u16>, key_file: &str, secret: Option<String>, paths: &[String]) -> Result<Value, String> {
+/// Sends files from this computer to the one a terminal's ssh is on, into a folder of their own there. The visit
+/// goes the way `computer` says (`sshremote::Destination`), and answers ssh as that says too.
+pub fn upload(computer: &crate::sshremote::Destination, paths: &[String]) -> Result<Value, String> {
     if paths.is_empty() { return Err("Nothing to send.".into()); }
     if paths.len() > MAX_FILES { return Err(format!("Send at most {MAX_FILES} files at a time.")); }
     let prefix = crate::core::new_uuid().replace('-', "");
@@ -127,22 +129,8 @@ pub fn upload(host: &str, user: Option<&str>, port: Option<u16>, key_file: &str,
         let name = safe_name(&local, &format!("{prefix}{}", files.len()));
         files.push((local, name));
     }
-    let destination = match user.filter(|u| !u.is_empty()) { Some(user) => format!("{user}@{host}"), None => host.to_string() };
-    let mut command = crate::sshkey::openssh("sftp");
-    command.arg("-oStrictHostKeyChecking=yes").arg("-oNumberOfPasswordPrompts=1").arg("-oConnectTimeout=15");
-    if let Some(port) = port { command.arg("-P").arg(port.to_string()); }
-    let key = key_file.trim();
-    if !key.is_empty() && Path::new(key).is_file() { command.arg("-i").arg(key); }
-    match secret.filter(|s| !s.is_empty()) {
-        Some(secret) => {
-            let me = std::env::current_exe().map_err(|_| "SpaleStudio could not find itself to answer ssh.".to_string())?;
-            command.arg("-oBatchMode=no")
-                .env("SSH_ASKPASS", me).env("SSH_ASKPASS_REQUIRE", "force").env("DISPLAY", ":0")
-                .env(ASKPASS_FLAG, "1").env(ASKPASS_SECRET, secret);
-        }
-        None => { command.arg("-oBatchMode=yes"); }
-    }
-    command.arg(&destination).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut command = computer.sftp()?;
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|_| "sftp is not on this computer. Add the OpenSSH Client in Windows optional features.".to_string())?;
     if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(sftp_script(&files).as_bytes()); }
     let read = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
@@ -164,14 +152,23 @@ pub fn upload(host: &str, user: Option<&str>, port: Option<u16>, key_file: &str,
     if let Some(home) = home.filter(|_| files.iter().all(|(_, name)| listed(name))) {
         return Ok(json!({ "paths": files.iter().map(|(_, name)| remote_path(&home, name)).collect::<Vec<_>>() }));
     }
-    let said = stderr.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("**")).last().unwrap_or("").to_string();
-    if said.contains("Permission denied") {
-        return Err("That computer did not let SpaleStudio in for the file: its key needs a passphrase, or the computer a password, that is not saved with it. Save it with the computer, or add the key to ssh-agent.".into());
+    Err(why_not_sent(&stderr, status))
+}
+
+/// Why sftp sent nothing, from what it said on its way out.
+fn why_not_sent(stderr: &str, status: impl std::fmt::Display) -> String {
+    // A question nobody typed an answer to was not tried at all.
+    if stderr.contains(NOBODY_ANSWERED) { return crate::sshremote::last_said(stderr); }
+    // sftp ends on "Connection closed" whatever turned it away: the reason is on a line before that one.
+    let said = stderr.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("**") && *line != "Connection closed")
+        .last().unwrap_or("").to_string();
+    if said.contains("Permission denied") || stderr.lines().any(|line| line.contains("Permission denied (")) {
+        return "That computer did not let SpaleStudio in for the file: its key needs a passphrase, or the computer a password, that is not saved with it. Save it with the computer, or add the key to ssh-agent.".into();
     }
-    if said.contains("Host key verification failed") {
-        return Err("That computer's host key is not known yet. Connect to it once with ssh in a terminal and accept it.".into());
+    if stderr.contains("Host key verification failed") {
+        return "That computer's host key is not known yet. Connect to it once with ssh in a terminal and accept it.".into();
     }
-    Err(if said.is_empty() { format!("The file could not be sent (sftp ended with {status}).") } else { format!("The file could not be sent: {said}") })
+    if said.is_empty() { format!("The file could not be sent (sftp ended with {status}).") } else { format!("The file could not be sent: {said}") }
 }
 
 #[cfg(test)]
@@ -194,9 +191,18 @@ mod tests {
 
     #[test]
     fn nothing_that_is_not_a_file_is_sent() {
-        assert!(upload("box", Some("me"), None, "", None, &[]).unwrap_err().contains("Nothing"));
-        assert!(upload("box", Some("me"), None, "", None, &["C:/definitely/missing.png".into()]).unwrap_err().contains("not a file"));
+        let lab = crate::sshremote::Destination::from(&json!({"host": "lab-pc", "user": "me"})).unwrap();
+        assert!(upload(&lab, &[]).unwrap_err().contains("Nothing"));
+        assert!(upload(&lab, &["C:/definitely/missing.png".into()]).unwrap_err().contains("not a file"));
         let dir = std::env::temp_dir();
-        assert!(upload("box", Some("me"), None, "", None, &[dir.to_string_lossy().into_owned()]).unwrap_err().contains("folder"));
+        assert!(upload(&lab, &[dir.to_string_lossy().into_owned()]).unwrap_err().contains("folder"));
+    }
+
+    #[test]
+    fn what_sftp_said_last_is_not_taken_for_why() {
+        assert!(crate::sshremote::refused(&why_not_sent("me@lab-pc: Permission denied (publickey,password).\r\nConnection closed\r\n", "1")));
+        assert!(crate::sshremote::refused(&why_not_sent(&format!("{}\r\nConnection closed\r\n", NOBODY_ANSWERED), "1")));
+        assert!(why_not_sent("Host key verification failed.\r\nConnection closed\r\n", "1").contains("host key is not known"));
+        assert!(!crate::sshremote::refused(&why_not_sent("ssh: Could not resolve hostname lab-pc: No such host is known.\r\nConnection closed\r\n", "1")));
     }
 }

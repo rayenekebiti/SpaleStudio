@@ -3,6 +3,7 @@ import { useSpaleSettingsStore } from '../../stores/spale-settings-store';
 import { useSettingsStore } from '../../stores/settings-store';
 import { chatFolder, chooseChatFolder } from '../../lib/chat-folder';
 import { useChatPreferencesStore } from '../../lib/chat-preferences';
+import { keepsRunningAsServer, serverSwitch } from '../../lib/server-switch';
 
 
 const ToggleRow: React.FC<{
@@ -66,6 +67,12 @@ export const SystemSection: React.FC = () => {
         desc="Open straight to the tray on startup. Needs the tray enabled."
         on={tray.startMinimized}
         onToggle={() => void setTray({ startMinimized: !tray.startMinimized })}
+      />
+      <ToggleRow
+        label="Keep running as a server"
+        desc="Start when you sign in, with no window, and keep running when the window is closed, so your other computers can reach it. The same as turning on the tray and the three switches above."
+        on={keepsRunningAsServer(tray)}
+        onToggle={() => void setTray(serverSwitch(!keepsRunningAsServer(tray)))}
       />
 
       <div className="settings-group-label">Chats</div>

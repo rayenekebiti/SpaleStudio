@@ -1,13 +1,15 @@
 import type { ChatItem } from '../../../shared/chat-types';
 import { parseHandoff } from './tile-handoff-format';
+import { toolInputCode } from '../chat/tool-code';
 
 
 /**
  * `set` is on a row with no text: what a `/model` or `/effort` typed to the CLI set, in the CLI's own reply to it.
- * The effort is a level's id; the model is the name the CLI gave it, which is not always an id.
+ * The effort is a level's id; the model is the name the CLI gave it, which is not always an id. `time` is when
+ * the CLI wrote the row (milliseconds since 1970), when its record says.
  */
 export type HistoryMessage = { id: string; role: 'user' | 'assistant' | 'tool' | 'system'; text: string; callId?: string; failed?: boolean; model?: string; effort?: string;
-  set?: { model?: string; effort?: string; saved?: boolean } };
+  set?: { model?: string; effort?: string; saved?: boolean }; time?: number };
 
 const INJECTED = new Set([
   'environment_context', 'user_instructions', 'INSTRUCTIONS', 'permissions instructions', 'permissions_instructions',
@@ -83,15 +85,23 @@ const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'shell', 'shell_command', '
 
 interface ToolRow { kind: 'command' | 'tool'; title: string; detail: string }
 
+const inputOf = (body: string): Record<string, unknown> | null => {
+  try { const parsed = JSON.parse(body); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>; } catch { }
+  return null;
+};
+
+/** The whole command line a command tool ran, from its input. */
+function toolCommand(name: string, body: string, input = inputOf(body)): string | undefined {
+  if (!COMMAND_TOOLS.has(name)) return undefined;
+  return commandLine(inputField(body, input, 'command')) ?? commandLine(inputField(body, input, 'cmd'));
+}
+
 export function describeTool(name: string, body: string, cwd: string | undefined): ToolRow {
-  let input: Record<string, unknown> | null = null;
-  try { const parsed = JSON.parse(body); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed as Record<string, unknown>; } catch { }
+  const input = inputOf(body);
   const text = (key: string): string | undefined => { const value = inputField(body, input, key); return typeof value === 'string' && value.trim() ? value : undefined; };
   const firstLine = (value: string) => value.split(/\r?\n/)[0].slice(0, 160);
-  if (COMMAND_TOOLS.has(name)) {
-    const command = commandLine(inputField(body, input, 'command')) ?? commandLine(inputField(body, input, 'cmd'));
-    if (command) return { kind: 'command', title: firstLine(command), detail: '' };
-  }
+  const command = toolCommand(name, body, input);
+  if (command) return { kind: 'command', title: firstLine(command), detail: '' };
   if (name === 'apply_patch') {
     const files = [...body.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)].map(match => match[1].trim());
     return { kind: 'tool', title: 'Edit', detail: files.length === 1 ? relative(files[0], cwd) : files.length ? `${files.length} files` : '' };
@@ -134,12 +144,26 @@ export function modelNamed(models: readonly { id: string; label: string }[], nam
   return found?.id ?? name.trim();
 }
 
-export function modelInUse(messages: readonly HistoryMessage[]): ModelInUse | null {
+/**
+ * `started` is when the agent's process now running started (`AgentLaunch.started`). A row written before it says
+ * what an earlier run was on: a CLI started again, on the same conversation or not, runs on what its command line
+ * and its saved settings say. Rows are in the order the CLI wrote them, so a row that says no time of its own is
+ * older too when a row after it was written before the start; otherwise it counts, as every row does when the
+ * start is not known.
+ */
+export function modelInUse(messages: readonly HistoryMessage[], started?: number): ModelInUse | null {
   let setModel: string | undefined;
   let setEffort: string | undefined;
   let newest: string | undefined;
   const since = (): Pick<ModelInUse, 'setModel' | 'setEffort'> => ({ ...(setModel ? { setModel } : {}), ...(setEffort ? { setEffort } : {}) });
-  for (let index = messages.length - 1; index >= 0; index--) {
+  let from = 0;
+  if (started && Number.isFinite(started)) {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const time = messages[index].time;
+      if (typeof time === 'number' && time < started) { from = index + 1; break; }
+    }
+  }
+  for (let index = messages.length - 1; index >= from; index--) {
     const { model, effort, id, set } = messages[index];
     if (set && !model) {
       if (!set.model && !set.effort) continue;
@@ -232,8 +256,10 @@ function buildItems(messages: readonly HistoryMessage[], cwd: string | undefined
       const call = /^Tool: ([^\n]+)(?:\n([\s\S]*))?$/.exec(message.text);
       const owner = message.callId ? calls.get(message.callId) : undefined;
       if (call && !owner) {
-        const row = describeTool(call[1].trim(), call[2] ?? '', cwd);
-        openTool = { ...base, kind: row.kind, title: row.kind === 'command' ? row.title : row.title || 'Tool', detail: row.detail, text: '', status: null };
+        const name = call[1].trim();
+        const row = describeTool(name, call[2] ?? '', cwd);
+        const code = toolInputCode(name, call[2] ?? '', row.kind === 'command' ? toolCommand(name, call[2] ?? '') : undefined);
+        openTool = { ...base, kind: row.kind, title: row.kind === 'command' ? row.title : row.title || 'Tool', detail: row.detail, text: '', status: null, ...(code ? { code } : {}) };
         items.push(openTool);
         if (message.callId) calls.set(message.callId, openTool);
         return;

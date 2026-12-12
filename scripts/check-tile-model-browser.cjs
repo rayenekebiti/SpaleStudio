@@ -45,12 +45,18 @@ const {useSettingsStore}=await import('/stores/settings-store.ts');
 useSettingsStore.setState({settings:{...useSettingsStore.getState().settings,sshComputers:[{id:'box',name:'Box',host:'box.example',user:'me'}],sshKeyFile:''}});
 const {useSshLaunchStore}=await import('/lib/ssh-launch.ts');
 f.remote=(session,cli)=>{useSshLaunchStore.setState(s=>({cliBySession:{...s.cliBySession,[session]:cli}}));return true;};
-const {useTerminalRemoteStore}=await import('/stores/terminal-remote-store.ts');
+const {useTerminalRemoteStore,notePromptPlace}=await import('/stores/terminal-remote-store.ts');
 f.sshTyped=(session,remote)=>{useTerminalRemoteStore.setState(s=>({byId:{...s.byId,[session]:{remote:{kind:'ssh',processId:'ssh-'+session,...remote},seen:{}}}}));return true;};
+// A prompt read in that terminal's ssh, showing a host and a user.
+f.prompt=(session,place)=>{notePromptPlace(session,'ssh-'+session,place);return true;};
 // What an agent was started with: read from its process on this computer, from the command typed over ssh elsewhere.
 const {useAgentLaunchStore,noteRemoteLaunch}=await import('/lib/agent-launch.ts');
 f.launch=(session,launch)=>{useAgentLaunchStore.setState(s=>({here:{...s.here,[session]:launch}}));return true;};
 f.typedCommand=(session,cli,command)=>{noteRemoteLaunch(session,cli,command);return true;};
+// What the agent in that terminal shows on its own screen (lib/agent-screen.ts fills this from the terminal).
+const {useAgentScreenStore}=await import('/lib/agent-screen.ts');
+let screenAt=0;
+f.screen=(session,says)=>{useAgentScreenStore.setState(s=>{const byId={...s.byId};if(says){const at=Math.max(Date.now(),screenAt+1);screenAt=at;byId[session]={...says,at,...(says.model?{modelAt:at}:{})};}else delete byId[session];return{byId};});return true;};
 const {emitTerminalInput}=await import('/lib/swarm/terminal-feed.ts');
 f.keys=(session,data)=>{emitTerminalInput(session,data);return true;};
 const tracker=await import('/lib/tile-conversation.ts');tracker.watchTileConversations();
@@ -123,6 +129,8 @@ const bind = (archive, terminal, provider, native) => client.evaluate(`(__fixtur
 const mount = (id, cli, archive, extra = {}) => client.evaluate(`__fixture.mount(${js(id)},__fixture.session(${js(id)},${js(cli)},${js(archive)},${js(extra)}))`);
 const saved = (key, value) => client.evaluate(`(__fixture.defaults[${js(key)}]=${js(value)},true)`);
 const keys = (session, data) => client.evaluate(`__fixture.keys(${js(session)},${js(data)})`);
+// Waits until a tile shows a text of its conversation, and a moment more for its chips to follow what it read.
+const shown = async (tile, text) => { await settle(`document.getElementById(${js('tile-' + tile)})?.textContent.includes(${js(text)})`); await delay(300); };
 
 async function main() {
   const { createServer } = await import(pathToFileURL(path.join(repo, 'node_modules/vite/dist/node/index.js')).href);
@@ -303,7 +311,116 @@ async function main() {
   await check('A visit to a saved computer names the terminal whose own ssh is on it, for a password typed there by hand',
     `${chips('r2', 'Opus 5.5', 'High')}&&__fixture.asked('there',{cli:'claude',computer:'box',terminal:'r2'})>0`);
 
-  await check('No chat face started, resumed or wrote anything', `!__fixture.unexpected.some(name=>/create|start|resume|spawn|launch|restore|continu|recover|write|send/i.test(name))&&__fixture.sends.length===0`);
+  // A CLI started again, on the same conversation or not, runs on what its command line and its saved settings
+  // say now: an answer written before its process started was another run's.
+  const T = 1_793_527_200_000;
+  await saved('codex|arch-s1', { model: 'gpt-6.1-sol', effort: 'low', efforts: {} });
+  await client.evaluate(`__fixture.launch('s1',{started:${T}})`);
+  await bind('arch-s1', 's1', 'codex', 'conv-s1');
+  const before = [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh', time: T - 60_000 }), say('2:0', 'user', 'Plan', { time: T - 60_000 }), say('3:0', 'assistant', 'Planned.', { time: T - 59_000 })];
+  await converse('conv-s1', before);
+  await mount('s1', 'codex', 'arch-s1');
+  await shown('s1', 'Planned.');
+  await check('A conversation continued by a new run shows what that run starts on, not the answer an earlier run gave', chips('s1', 'GPT-6.1 Sol', 'Low'));
+  await converse('conv-s1', [...before, say('4:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'medium', time: T + 5_000 }), say('5:0', 'user', 'Go', { time: T + 5_000 }), say('6:0', 'assistant', 'Done.', { time: T + 9_000 })]);
+  await client.evaluate(`__fixture.hook('s1',{hook_event_name:'Stop',session_id:'conv-s1',cli:'codex',agent:'codex',spale_archive_id:'arch-s1'})`);
+  await settle(chips('s1', 'GPT-6.2 Astra', 'Medium'), 4000);
+  await check('The first answer of the new run is what it answers with', chips('s1', 'GPT-6.2 Astra', 'Medium'));
+  // The owner's case: continued with another model named on the command line.
+  await saved('codex|arch-s2', { model: 'gpt-6.2-astra', effort: 'medium', efforts: {} });
+  await client.evaluate(`__fixture.launch('s2',{model:'gpt-6.1-sol',started:${T}})`);
+  await bind('arch-s2', 's2', 'codex', 'conv-s2');
+  await converse('conv-s2', [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh', time: T - 1_000 }), say('2:0', 'user', 'Plan', { time: T - 1_000 }), say('3:0', 'assistant', 'Planned.', { time: T - 500 })]);
+  await mount('s2', 'codex', 'arch-s2');
+  await shown('s2', 'Planned.');
+  await check('Continued with another -m, it shows that model until it answers, not the one its last answer was given by', chips('s2', 'GPT-6.1 Sol', 'Medium'));
+  // A row that says no time of its own is told by the rows around it.
+  await saved('codex|arch-s3', { model: 'gpt-6.2-astra', effort: 'low', efforts: {} });
+  await client.evaluate(`__fixture.launch('s3',{started:${T}})`);
+  await bind('arch-s3', 's3', 'codex', 'conv-s3');
+  await converse('conv-s3', [say('1:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh', time: T - 1_000 }), say('2:0', 'system', '', { model: 'gpt-6.1-sol', effort: 'high' }), say('3:0', 'assistant', 'Done.')]);
+  await mount('s3', 'codex', 'arch-s3');
+  await shown('s3', 'Done.');
+  await check('An answer with no time after the last one written before the start cannot be told older: it counts', chips('s3', 'GPT-6.1 Sol', 'High'));
+  await saved('codex|arch-s4', { model: 'gpt-6.2-astra', effort: 'low', efforts: {} });
+  await client.evaluate(`__fixture.launch('s4',{started:${T}})`);
+  await bind('arch-s4', 's4', 'codex', 'conv-s4');
+  await converse('conv-s4', [say('1:0', 'system', '', { model: 'gpt-6.1-sol', effort: 'high' }), say('2:0', 'system', '', { model: 'gpt-6.2-astra', effort: 'xhigh', time: T - 1_000 }), say('3:0', 'assistant', 'Done.', { time: T - 900 })]);
+  await mount('s4', 'codex', 'arch-s4');
+  await shown('s4', 'Done.');
+  await check('One with no time before a row written before the start is older too', chips('s4', 'GPT-6.2 Astra', 'Low'));
+
+  // An agent that is not where its terminal's ssh went: nothing saved anywhere is read for it.
+  await client.evaluate(`(__fixture.typed['e1|codex']={model:'gpt-6.1-sol',effort:'medium',efforts:{}},__fixture.sshTyped('e1',{host:'build-pc',user:'dev'}),__fixture.remote('e1','codex'),__fixture.prompt('e1',{host:'build-pc',user:'dev'}))`);
+  await bind('arch-e1', 'e1', 'codex');
+  await mount('e1', 'codex', 'arch-e1');
+  await settle(chips('e1', 'GPT-6.1 Sol', 'Medium'));
+  await check('At the first prompt of its ssh, a tile names what its CLI has saved there', chips('e1', 'GPT-6.1 Sol', 'Medium'));
+  await client.evaluate(`__fixture.prompt('e1',{host:'inner',user:'dev'})`);
+  await settle(`__fixture.model('e1')==='Model'`);
+  const visitsE1 = await client.evaluate(`__fixture.asked('typed',{session:'e1'})`);
+  await keys('e1', '/model\r');
+  await delay(3600);
+  await check('Once a prompt there shows another host, it names no saved model or effort, and nothing is read for it',
+    `__fixture.model('e1')==='Model'&&__fixture.effort('e1')===null&&__fixture.asked('typed',{session:'e1'})===${visitsE1}`);
+  await client.evaluate(`__fixture.prompt('e1',{host:'build-pc',user:'dev'})`);
+  await settle(chips('e1', 'GPT-6.1 Sol', 'Medium'));
+  await check('Back at the first host and user, what its CLI has saved there shows again', chips('e1', 'GPT-6.1 Sol', 'Medium'));
+  await client.evaluate(`(__fixture.typed['e2|codex']={model:'gpt-6.2-astra',effort:'high',efforts:{}},__fixture.sshTyped('e2',{host:'lab-pc',user:'dev',port:2200}),__fixture.remote('e2','codex'),__fixture.typedCommand('e2','codex','sudo -u bob codex -m gpt-6.1-sol'))`);
+  await bind('arch-e2', 'e2', 'codex');
+  await mount('e2', 'codex', 'arch-e2');
+  await settle(`__fixture.model('e2')==='GPT-6.1 Sol'`);
+  await delay(300);
+  await check('Started as another user (sudo -u), it names what its command line named, and the ssh\'s user\'s saved settings are not read',
+    `${chips('e2', 'GPT-6.1 Sol', 'Effort')}&&__fixture.asked('typed',{session:'e2'})===0`);
+
+  // What the agent's own screen says: read with no visit to the computer it is on.
+  await client.evaluate(`(__fixture.typed['g1|codex']={model:'gpt-6.2-astra',effort:'low',efforts:{}},__fixture.sshTyped('g1',{host:'build-pc',user:'dev'}),__fixture.remote('g1','codex'),__fixture.prompt('g1',{host:'build-pc',user:'dev'}),__fixture.prompt('g1',{host:'inner',user:'root'}))`);
+  await bind('arch-g1', 'g1', 'codex');
+  await mount('g1', 'codex', 'arch-g1');
+  await settle(`__fixture.model('g1')==='Model'`);
+  await delay(300);
+  const visitsG1 = await client.evaluate(`__fixture.asked('typed',{session:'g1'})`);
+  await check('An agent a second hop away, where nothing saved can be read, names no model before its screen says one', `__fixture.model('g1')==='Model'&&__fixture.effort('g1')===null`);
+  await client.evaluate(`__fixture.screen('g1',{cli:'codex',model:'gpt-6.1-sol',effort:'high'})`);
+  await settle(chips('g1', 'GPT-6.1 Sol', 'High'));
+  await check('It names the model and effort its own screen shows, and nothing is read over ssh for that',
+    `${chips('g1', 'GPT-6.1 Sol', 'High')}&&__fixture.asked('typed',{session:'g1'})===${visitsG1}`);
+  await client.evaluate(`__fixture.screen('g1',{cli:'codex',model:'gpt-6.2-astra',effort:'xhigh'})`);
+  await settle(chips('g1', 'GPT-6.2 Astra', 'Extra High'));
+  await check('A model picked in that agent\'s own list shows as soon as its screen shows it', chips('g1', 'GPT-6.2 Astra', 'Extra High'));
+  await client.evaluate(`__fixture.screen('g1',{cli:'claude',model:'Fable 5.2',effort:'max'})`);
+  await settle(`__fixture.model('g1')==='Model'`);
+  await check('What the screen of another CLI says is not this agent\'s', `__fixture.model('g1')==='Model'&&__fixture.effort('g1')===null`);
+  await client.evaluate(`__fixture.screen('g1',null)`);
+
+  await client.evaluate(`__fixture.launch('g2',{cli:'codex',model:'gpt-6.1-sol',effort:'high'})`);
+  await bind('arch-g2', 'g2', 'codex', 'conv-g2');
+  await converse('conv-g2', []);
+  await mount('g2', 'codex', 'arch-g2');
+  await settle(chips('g2', 'GPT-6.1 Sol', 'High'));
+  await client.evaluate(`__fixture.screen('g2',{cli:'codex',model:'gpt-6.2-astra',effort:'low'})`);
+  await settle(chips('g2', 'GPT-6.2 Astra', 'Low'));
+  await check('What the agent shows on its screen counts before what its command line asked for', chips('g2', 'GPT-6.2 Astra', 'Low'));
+  await converse('conv-g2', [say('1:0', 'system', '', { model: 'gpt-6.1-sol', effort: 'medium' }), say('2:0', 'user', 'Go'), say('3:0', 'assistant', 'Done.')]);
+  await client.evaluate(`__fixture.hook('g2',{hook_event_name:'Stop',session_id:'conv-g2',cli:'codex',agent:'codex',spale_archive_id:'arch-g2'})`);
+  await settle(chips('g2', 'GPT-6.1 Sol', 'Medium'), 4000);
+  await check('Its answer counts before its screen', chips('g2', 'GPT-6.1 Sol', 'Medium'));
+
+  await saved('claude|', { cli: 'claude', cwd: '', model: 'claude-opus-5-5', effort: 'low', efforts: {} });
+  await bind('arch-g3', 'g3', 'claude', 'conv-g3');
+  await converse('conv-g3', []);
+  await mount('g3', 'claude', 'arch-g3');
+  await settle(`__fixture.model('g3')!==null`);
+  await client.evaluate(`__fixture.screen('g3',{cli:'claude',model:'Fable 5.2',effort:'max'})`);
+  await settle(chips('g3', 'Fable 5.2', 'Max'));
+  await check('Claude Code\'s header names the model its run started on, by the name its list gives that model', chips('g3', 'Fable 5.2', 'Max'));
+  await delay(20);
+  await keys('g3', '/model\r');
+  await settle(`__fixture.model('g3')!=='Fable 5.2'`, 4000);
+  await check('After its model list was opened in its terminal, a header drawn before that no longer names its model', `__fixture.model('g3')!=='Fable 5.2'`);
+
+  await check('No chat face started, resumed or wrote anything',`!__fixture.unexpected.some(name=>/create|start|resume|spawn|launch|restore|continu|recover|write|send/i.test(name))&&__fixture.sends.length===0`);
   results.unexpected = await client.evaluate('__fixture.unexpected');
   assert.deepEqual(results.errors, [], 'Page errors');
   assert.deepEqual(results.failures, [], results.failures.length + ' check(s) failed');

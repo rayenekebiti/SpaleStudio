@@ -12,6 +12,8 @@ import { awaitTerminalExecutionIntent, cancelTerminalExecutionIntent } from '../
 import { studioTerminalDraft, subscribeStudioTerminalDraft, editStudioTerminalDraft, draftDisplay, sendAgentGuiInput, sendStudioTerminalInput, terminalComposerHasDraft, terminalComposerText, terminalComposerAt, type AgentGuiInputPorts } from '../../lib/agent-session-input';
 import { loadRecall, recallDown, recallUp, recalledText } from '../../lib/terminal-recall';
 import { watchBusy } from '../../lib/agent-bus-hold';
+import { unwatchAgentScreen, useAgentScreenStore, watchAgentScreen } from '../../lib/agent-screen';
+import { keepTileMode, startTileModeMemory } from '../../lib/agent-mode-memory';
 import { getAgentCli, idlePatternFor } from '../../../shared/agent-clis';
 import { useNotificationStore } from '../../stores/notification-store';
 import { useResourceStore } from '../../stores/resource-store';
@@ -52,7 +54,7 @@ import { renameSession, cdSession, restartSessionIn, switchSessionCli } from '..
 import { modelLaunchArgs } from '../../lib/agent-launch-options';
 import { noteShortcutStart } from '../../lib/agent-shortcuts';
 import type { AgentChoice } from './agent-menu';
-import { setAgentMode, supportsAgentMode } from '../../lib/agent-mode';
+import { setAgentMode, supportsAgentMode, tileAutoOn } from '../../lib/agent-mode';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useCliCapsStore } from '../../stores/cli-caps-store';
 import { useThemeStore } from '../../stores/theme-store';
@@ -76,6 +78,7 @@ import { agentWithModel, markTileHandoffSent, readTileConversation, saveTileHand
 import { terminalRemote } from '../../stores/terminal-remote-store';
 import { useSshLaunchStore } from '../../lib/ssh-launch';
 import { pasteOverSsh } from '../../lib/ssh-upload';
+import { cursorPlace, typedLineVerdict, type LineStart } from '../../lib/typed-secret';
 
 const REMOTE_RESIZE_SETTLE_MS = 350;
 
@@ -415,6 +418,8 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const { resolved: theme } = useThemeStore();
   const historyAddEntry = useHistoryStore((s) => s.addEntry);
   const cmdBufferRef = useRef<string>('');
+  /** Where the cursor stood when the line in `cmdBufferRef` was begun (`lib/typed-secret.ts`). */
+  const lineStartRef = useRef<LineStart | null>(null);
   const operatorDraftRef = useRef<ReturnType<typeof studioTerminalDraft>>();
   if (!operatorDraftRef.current) operatorDraftRef.current = { text: '', cursor: 0, status: '', sending: false };
   const operatorDraft = operatorContext ? swarmTerminalDraft(operatorContext) : liveSession.isActive
@@ -567,6 +572,8 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
     guardTerminalViewport(term, containerRef.current);
     const releaseTail = followTerminalTail(term, containerRef.current);
     terminalInstances.set(session.id, term);
+    startTileModeMemory();
+    watchAgentScreen(session.id, term, { replaying: () => replayingInput.current });
     terminalSerializeAddons.set(session.id, serializeAddon);
     const searchResultsListener = searchAddon.onDidChangeResults(result => {
       setSearchResults(result);
@@ -979,6 +986,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         if (resolved && (resolved.ok || resolved.reason !== 'unknown')) {
           writeTerminal(session.id, eraseKeys(line));
           cmdBufferRef.current = '';
+          lineStartRef.current = null;
 
           if (resolved.ok) {
             void window.spalestudio.agentBusSend?.(resolved.target.id, resolved.text)
@@ -1009,23 +1017,36 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       if (data === '\r') {
         const cmd = cmdBufferRef.current.trim();
         if (cmd) {
-          historyAddEntry({
+          const entry = {
             command: cmd,
             cwd: session.cwd,
             terminalId: currentSession().historyKey || session.id,
             timestamp: Date.now(),
             pinned: false,
-            source: session.type === 'agent' ? 'agent' : 'terminal',
-          });
+            source: session.type === 'agent' ? 'agent' as const : 'terminal' as const,
+          };
+          // A password, a passphrase or a code typed to a program is not a command: such a line is never kept.
+          const start = lineStartRef.current;
+          const verdict = typedLineVerdict(term, cmd, start, !!provider());
+          if (verdict === 'keep') historyAddEntry(entry);
+          else if (verdict === 'unseen') {
+            setTimeout(() => {
+              if (termRef.current === term && typedLineVerdict(term, cmd, start, false) === 'keep') historyAddEntry(entry);
+            }, 300);
+          }
         }
         cmdBufferRef.current = '';
+        lineStartRef.current = null;
       } else if (data === '\x7f' || data === '\b') {
         cmdBufferRef.current = cmdBufferRef.current.slice(0, -1);
       } else if (data === '\x03') {
         cmdBufferRef.current = '';
+        lineStartRef.current = null;
       } else if (data.length === 1 && data >= ' ') {
+        if (!cmdBufferRef.current) lineStartRef.current = cursorPlace(term);
         cmdBufferRef.current += data;
       } else if (data.length > 1 && !data.startsWith('\x1b')) {
+        if (!cmdBufferRef.current) lineStartRef.current = cursorPlace(term);
         cmdBufferRef.current += data.replace(/\r?\n/g, '');
       }
     });
@@ -1087,6 +1108,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
       term.input('\x1b[200~' + text + '\x1b[201~', true);
       studioInput = false;
       cmdBufferRef.current = text.replace(/\r?\n/g, '');
+      lineStartRef.current = null;
     };
     const sendRecalled = (text: string) => {
       takeRecalled(text);
@@ -1498,6 +1520,7 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
         xtermScreen.removeEventListener('touchend', onTouchEnd);
         xtermScreen.removeEventListener('touchcancel', onTouchEnd);
       }
+      unwatchAgentScreen(session.id, term);
       if (terminalInstances.get(session.id) === term) terminalInstances.delete(session.id);
       if (terminalSerializeAddons.get(session.id) === serializeAddon) terminalSerializeAddons.delete(session.id);
       if (termRef.current === term) { termRef.current = null; fitAddonRef.current = null; searchAddonRef.current = null; }
@@ -1993,14 +2016,18 @@ const TerminalPanelContent: React.FC<TerminalPanelProps> = ({
   const handleToggleAutoMode = useCallback(async () => {
     if (permissionChangePending.current || liveSession.type !== 'agent') return;
     permissionChangePending.current = true;
-    const enabled = !liveSession.autoAccept;
+    const enabled = !tileAutoOn(liveSession);
     const want = enabled ? 'on' : 'off';
     try {
       if (supportsAgentMode(liveSession.cliId)) {
         flashStatus(enabled ? 'Switching to auto mode...' : 'Switching to manual mode...', true);
         const result = await setAgentMode(session.id, liveSession.cliId, want);
         if (result !== want) throw new Error('The CLI did not confirm its permission mode. Check its mode selector and try again.');
-        useTerminalStore.setState(state => ({sessions:state.sessions.map(row => row.id === session.id ? {...row,autoAccept:enabled} : row)}));
+        // The mode its screen shows is the one the tile keeps (lib/agent-mode-memory.ts); only a screen not read yet
+        // leaves it to this switch.
+        const shown = useAgentScreenStore.getState().byId[session.id]?.mode;
+        if (shown) keepTileMode(session.id, shown);
+        else useTerminalStore.setState(state => ({sessions:state.sessions.map(row => row.id === session.id ? {...row,autoAccept:enabled,permission:undefined} : row)}));
         flashStatus(enabled ? 'Auto mode enabled in the CLI' : 'Manual mode enabled in the CLI');
         return;
       }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, KeyRound, Pencil, Plus, Star, Trash2, UserRound } from 'lucide-react';
 import { Popover } from '../common/Popover';
-import { accountName, chosenAccount, useCliAccountsStore, type AccountCli } from '../../stores/cli-accounts-store';
+import { accountName, chosenAccount, pickAccount, useCliAccountsStore, type AccountCli } from '../../stores/cli-accounts-store';
 import { AGENT_CLI_BY_ID } from '../../../shared/agent-clis';
 import { AccountLimits } from './UsageLimits';
 import './account-chip.css';
@@ -42,10 +42,7 @@ export const AccountChip: React.FC<AccountChipProps> = ({ cli, scope, where, ico
   const nameOf = (accountId: string) => accountName(store, cli, accountId);
   const run = (work: Promise<void>) => { setError(''); return work.catch(failure => { setError(errorText(failure)); throw failure; }); };
   const pick = (accountId: string) => {
-    const work = scope
-      ? store.assign(scope, accountId === fallback ? null : accountId)
-      : store.activate(id, accountId === OWN ? null : accountId);
-    void run(work).then(close).catch(() => {});
+    void run(pickAccount(store, id, scope, accountId)).then(close).catch(() => {});
   };
   const heading = where === 'chat' ? 'This chat runs on' : where === 'tile' ? 'This tile, from its next start' : where === 'agent' ? 'This agent, from its next start' : 'New agents start on';
 

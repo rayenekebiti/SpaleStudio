@@ -21,9 +21,18 @@ pub struct Remote {
     pub jump: Option<String>,
     #[serde(skip)]
     pub config: Option<String>,
+    /// The agent the command given to that ssh starts on the other computer (`ssh lab-pc -t codex -p work`), and
+    /// what that command named for its run: the tile knows it without anything being typed at a prompt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
 }
 /// What an agent's own command line named for this one run, of the things a chat face shows: the Codex profile
-/// it was started on, and a model or effort given to it there. Nothing else of the command line is kept.
+/// it was started on, and a model or effort given to it there. Nothing else of the command line is kept, but
+/// whether it was started where its saved settings are not (`elsewhere`: through `sudo`, or with a variable set
+/// that moves them). `started` is when the process of an agent on this computer started, in milliseconds since
+/// 1970 by this computer's clock: an answer written before it says what an earlier run was on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Launch {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,6 +41,10 @@ pub struct Launch {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started: Option<u64>,
 }
 #[derive(Clone, Debug)]
 pub struct Process {
@@ -72,7 +85,11 @@ impl Tracker {
         if next.state=="agent" {
             next.launch = next.process_id.as_deref().and_then(|id| processes.rows.iter()
                 .find(|p| p.generation.is_some_and(|generation| format!("{}:{generation}",p.pid)==id)))
-                .and_then(|p| p.launch.clone());
+                .and_then(|p| {
+                    let mut launch=p.launch.clone().unwrap_or_default();
+                    launch.started=p.generation.and_then(unix_ms);
+                    (launch!=Launch::default()).then_some(launch)
+                });
         }
         self.last = Some(next.clone());
         next
@@ -208,8 +225,193 @@ fn names_its_run(cli: &str) -> bool { matches!(cli,"codex"|"claude") }
 
 /// What an agent's command line names for its run. Codex: `-p`/`--profile`, `-m`/`--model`, and `-c`/`--config`
 /// with `model=` or `model_reasoning_effort=`. Claude Code: `--model` and `--effort`. The last one of each wins,
-/// as it does for the CLI, and nothing after a lone `--` is an option.
-pub fn launch_of(cli: &str, line: &str) -> Option<Launch> {
+/// as it does for the CLI, and nothing after a lone `--` is an option. `line` is a process's own command line.
+pub fn launch_of(cli: &str, line: &str) -> Option<Launch> { launch_in(cli, &words(line, 512)?) }
+
+/// The CLIs a package runner starts (`npx @openai/codex`), by the package names they are installed as.
+const PACKAGES: &[(&str, &str)] = &[
+    ("@anthropic-ai/claude-code","claude"), ("@openai/codex","codex"), ("opencode-ai","opencode"),
+    ("@google/gemini-cli","gemini"), ("@qwen-code/qwen-code","qwen-coder"), ("cline","cline"), ("@cline/cli","cline"),
+    ("@github/copilot","copilot"), ("@vibe-kit/grok-cli","grok-build"),
+];
+/// The variables that move where a CLI keeps its saved settings (`clidefaults.rs` reads them): an agent started
+/// with one of them set keeps its settings where a visit does not look.
+const SETTINGS_HOMES: &[&str] = &["HOME","USERPROFILE","CLAUDE_CONFIG_DIR","CODEX_HOME","OPENCODE_CONFIG_DIR","XDG_CONFIG_HOME"];
+
+/// A command line as a shell splits it: its commands, split at `;`, `&&`, `||`, `|`, `&` (not the one of a
+/// redirection such as `2>&1`) and line ends, each as its words. Quotes group and are not part of a word, a `#`
+/// that starts a word starts a comment, and nothing else is special: a backslash stays, for Windows paths. None
+/// when a quote is left open. `src/renderer/lib/agent-launch.ts` splits the same way.
+fn shell_commands(line: &str) -> Option<Vec<Vec<String>>> {
+    let chars: Vec<char>=line.chars().collect();
+    if chars.len()>8192 { return None; }
+    let (mut commands, mut words, mut word)=(Vec::new(), Vec::<String>::new(), String::new());
+    let (mut quote, mut started)=(None::<char>, false);
+    let end_word=|words:&mut Vec<String>,word:&mut String,started:&mut bool| { if !word.is_empty() || *started { words.push(std::mem::take(word)); } *started=false; };
+    let mut at=0;
+    while at<chars.len() {
+        let ch=chars[at];
+        if let Some(open)=quote { if ch==open { quote=None; } else { word.push(ch); } at+=1; continue; }
+        let joined=ch=='&' && (at>0 && matches!(chars[at-1],'>'|'<') || chars.get(at+1)==Some(&'>'));
+        if ch=='"' || ch=='\'' { quote=Some(ch); started=true; }
+        else if matches!(ch,';'|'|'|'&'|'\n') && !joined {
+            end_word(&mut words,&mut word,&mut started);
+            if !words.is_empty() { commands.push(std::mem::take(&mut words)); }
+        }
+        else if ch.is_whitespace() { end_word(&mut words,&mut word,&mut started); }
+        else if ch=='#' && word.is_empty() && !started { while at+1<chars.len() && chars[at+1]!='\n' { at+=1; } }
+        else { word.push(ch); }
+        at+=1;
+    }
+    if quote.is_some() { return None; }
+    end_word(&mut words,&mut word,&mut started);
+    if !words.is_empty() { commands.push(words); }
+    Some(commands)
+}
+
+/// The name a word runs as a program: its last path part, in lower case, without a Windows program's extension.
+/// A variable or an assignment (`$env:X=C:\tools\codex`) runs nothing.
+fn program(word: &str) -> String {
+    if word.starts_with('$') || word.contains('=') { return String::new(); }
+    let name=word.rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
+    for extension in [".exe",".cmd",".bat",".ps1"] { if let Some(stem)=name.strip_suffix(extension) { return stem.to_string(); } }
+    name
+}
+/// The variable a word sets, when it is an assignment (`NAME=value`).
+fn assigned(word: &str) -> Option<&str> {
+    let (name,_)=word.split_once('=')?;
+    let mut chars=name.chars();
+    (chars.next().is_some_and(|c|c.is_ascii_alphabetic()||c=='_') && chars.all(|c|c.is_ascii_alphanumeric()||c=='_')).then_some(name)
+}
+fn settings_home(name: &str) -> bool { SETTINGS_HOMES.contains(&name.to_ascii_uppercase().as_str()) }
+
+/// Past the options of a program that runs another (`sudo -u bob`), to where that other one is named. `long` and
+/// `short` are the options that take a value; one of `stop_short` or `stop_long` means nothing is run at all
+/// (`sudo -l`, `command -v`).
+fn past_options(words: &[String], mut at: usize, long: &[&str], short: &str, stop_short: &str, stop_long: &[&str]) -> Option<usize> {
+    while let Some(word)=words.get(at) {
+        if word=="--" { return Some(at+1); }
+        if !word.starts_with('-') { break; }
+        at+=1;
+        if let Some(rest)=word.strip_prefix("--") {
+            let (name,joined)=rest.split_once('=').map_or((rest,false),|(name,_)|(name,true));
+            if stop_long.contains(&name) { return None; }
+            if !joined && long.contains(&name) { at+=1; }
+            continue;
+        }
+        let flags: Vec<char>=word[1..].chars().collect();
+        for (index,flag) in flags.iter().enumerate() {
+            if stop_short.contains(*flag) { return None; }
+            if short.contains(*flag) { if index+1==flags.len() { at+=1; } break; }
+        }
+    }
+    Some(at)
+}
+/// Past a package runner's own options: where the package it runs is named, and whether `-p`/`--package` named it
+/// already (then what follows is the program of that package).
+fn past_runner(words: &[String], mut at: usize, long: &[&str], short: &str) -> Option<(usize, bool)> {
+    let mut packaged=false;
+    while let Some(word)=words.get(at) {
+        if word=="--" { at+=1; break; }
+        if !word.starts_with('-') { break; }
+        at+=1;
+        if let Some(rest)=word.strip_prefix("--") {
+            let (name,joined)=rest.split_once('=').map_or((rest,false),|(name,_)|(name,true));
+            if long.contains(&name) { packaged|=name=="package"; if !joined { at+=1; } }
+            continue;
+        }
+        let flags: Vec<char>=word[1..].chars().collect();
+        for (index,flag) in flags.iter().enumerate() {
+            if short.contains(*flag) { packaged|=*flag=='p'; if index+1==flags.len() { at+=1; } break; }
+        }
+    }
+    (at<words.len()).then_some((at,packaged))
+}
+/// The CLI a package runner's package is: by its package name with any `@version` taken off, or by its program's
+/// name when it is not a scoped package.
+fn package_cli(word: &str) -> Option<&'static str> {
+    let from=usize::from(word.starts_with('@'));
+    let name=match word[from..].find('@') { Some(at)=>&word[..from+at], None=>word };
+    PACKAGES.iter().find(|(package,_)|name.eq_ignore_ascii_case(package)).map(|(_,cli)|*cli)
+        .or_else(|| if name.contains(['/', '\\']) { None } else { binary(&program(name)) })
+}
+
+/// The agent one command starts, the place of its program among the words, and whether it was started where its
+/// saved settings are not.
+fn agent_in(words: &[String]) -> Option<(&'static str, usize, bool)> {
+    let mut at=0;
+    let mut elsewhere=false;
+    loop {
+        let word=words.get(at)?;
+        if let Some(name)=assigned(word) { elsewhere|=settings_home(name); at+=1; continue; }
+        let name=program(word);
+        if let Some(cli)=binary(&name) { return Some((cli,at,elsewhere)); }
+        at=match name.as_str() {
+            "env" => past_options(words,at+1,&["unset","chdir","split-string"],"uCS","",&[])?,
+            "sudo" => {
+                elsewhere=true;
+                past_options(words,at+1,&["user","group","prompt","chdir","close-from","role","type","command-timeout","other-user","login-class","host"],
+                    "ugpCDrtTU","elvVKh",&["help","list","edit","validate","version","remove-timestamp"])?
+            }
+            "command" => past_options(words,at+1,&[],"","vV",&[])?,
+            "exec" => past_options(words,at+1,&[],"a","",&[])?,
+            "nohup" | "winpty" => past_options(words,at+1,&[],"","",&[])?,
+            "time" => past_options(words,at+1,&["format","output"],"fo","",&[])?,
+            "nice" => past_options(words,at+1,&["adjustment"],"n","",&[])?,
+            "npx" | "bunx" | "pnpm" | "yarn" => {
+                let (long,short): (&[&str],&str)=match name.as_str() {
+                    "npx" => (&["package","call","workspace"],"pcw"),
+                    "bunx" => (&["package"],"p"),
+                    _ => {
+                        let sub=past_options(words,at+1,&["dir","filter","cwd"],"CF","",&[])?;
+                        match (name.as_str(),words.get(sub)?.as_str()) {
+                            ("pnpm","exec") => { at=past_options(words,sub+1,&["resume-from","filter","dir"],"CF","",&[])?; continue; }
+                            ("pnpm","dlx") => { at=sub; (&["package","allow-build"],"") }
+                            ("yarn","dlx") => { at=sub; (&["package"],"p") }
+                            _ => return None,
+                        }
+                    }
+                };
+                let (next,packaged)=past_runner(words,at+1,long,short)?;
+                if packaged { next } else { return package_cli(&words[next]).map(|cli|(cli,next,elsewhere)); }
+            }
+            _ => return None,
+        };
+    }
+}
+/// A command that sets, for the commands after it on the line, a variable that moves where saved settings are:
+/// `export HOME=…`, `set CODEX_HOME=…` (cmd), `$env:CODEX_HOME=…` (PowerShell), or assignments alone.
+fn sets_settings_home(words: &[String]) -> bool {
+    let Some(first)=words.first() else { return false };
+    let first=first.to_ascii_lowercase();
+    if words.iter().all(|word|assigned(word).is_some()) { return words.iter().filter_map(|word|assigned(word)).any(settings_home); }
+    if first=="export" || first=="set" { return words[1..].iter().filter_map(|word|assigned(word)).any(settings_home); }
+    first.strip_prefix("$env:").is_some_and(|rest|settings_home(rest.split('=').next().unwrap_or("")))
+}
+
+/// What a command line given to a shell starts, when that is an agent: the CLI, and what its command line named
+/// for its run. The agent is the last command of the line that starts one. Words in front of its program that
+/// only run it are read past: assignments (`A=b`), `env`, `sudo`, `command`, `exec`, `nohup`, `time`, `nice` and
+/// `winpty` with their options, and the package runners `npx`, `bunx`, `pnpm dlx`/`exec` and `yarn dlx`. An agent
+/// started through `sudo`, or with a variable set that moves its settings, is `elsewhere`. Typed commands are read
+/// by the same rules in `agentOfCommand` (`src/renderer/lib/agent-launch.ts`); both walk
+/// `scripts/agent-command-cases.json`.
+pub fn command_agent(line: &str) -> Option<(&'static str, Option<Launch>)> {
+    let mut found=None;
+    let mut moved=false;
+    for words in shell_commands(line)? {
+        if let Some((cli,at,elsewhere))=agent_in(&words) {
+            let mut launch=launch_in(cli,&words[at..]).unwrap_or_default();
+            launch.elsewhere=elsewhere || moved;
+            found=Some((cli,(launch!=Launch::default()).then_some(launch)));
+        }
+        moved|=sets_settings_home(&words);
+    }
+    found
+}
+
+/// What the words of one command, its program first, name for the run they start.
+fn launch_in(cli: &str, words: &[String]) -> Option<Launch> {
     #[derive(Clone, Copy)]
     enum Says { Profile, Model, Effort, Config }
     const NAME: &str = "._:/@[]+-";
@@ -218,11 +420,10 @@ pub fn launch_of(cli: &str, line: &str) -> Option<Launch> {
         "claude" => &[("--model",Says::Model),("--effort",Says::Effort)],
         _ => return None,
     };
-    let words=words(line, 512)?;
     let clean=|text:&str| text.trim().trim_matches(['"','\'','\\']).trim().to_string();
     let named=|text:&str,most:usize,extra:&str| {
         let text=clean(text);
-        (!text.is_empty() && text.len()<=most && !text.starts_with(['-','.'])
+        (text.len()<=most && text.chars().next().is_some_and(|c|c.is_ascii_alphanumeric())
             && text.chars().all(|c|c.is_ascii_alphanumeric()||extra.contains(c))).then_some(text)
     };
     let mut found=Launch::default();
@@ -259,14 +460,19 @@ fn ssh_remote(line: &str) -> Option<Remote> {
     const TAKES_VALUE: &str = "bceilmopBDEFIJLOPQRSwW";
     let words=words(line, 256)?;
     let mut remote=Remote { kind:"ssh", ..Default::default() };
+    // Where the command ssh is given to run there starts, after the destination.
+    let mut command=None;
     let mut at=1;
     while at<words.len() {
         let word=&words[at]; at+=1;
         let Some(flags)=word.strip_prefix('-').filter(|flags|!flags.is_empty()) else {
-            if remote.host.is_some() { break; }
+            if remote.host.is_some() { command=Some(at-1); break; }
             ssh_destination(&mut remote,word)?; continue;
         };
-        if flags=="-" { if remote.host.is_none() { ssh_destination(&mut remote,words.get(at)?)?; } break; }
+        if flags=="-" {
+            if remote.host.is_none() { ssh_destination(&mut remote,words.get(at)?)?; at+=1; }
+            command=Some(at); break;
+        }
         for (index,flag) in flags.char_indices() {
             if !TAKES_VALUE.contains(flag) { continue; }
             let attached=&flags[index+flag.len_utf8()..];
@@ -296,8 +502,17 @@ fn ssh_remote(line: &str) -> Option<Remote> {
     remote.identity=remote.identity.filter(file);
     remote.config=remote.config.filter(file);
     remote.jump=remote.jump.filter(|jump|!jump.is_empty() && jump.len()<=255 && !jump.starts_with('-') && !jump.chars().any(|c|c.is_control()||c.is_whitespace()||c=='"'));
+    // ssh joins the words of its command with spaces and the other computer's shell runs that line.
+    if let Some((agent,launch))=command.filter(|from|*from<words.len()).and_then(|from|command_agent(&words[from..].join(" "))) {
+        remote.agent=Some(agent.to_string());
+        remote.launch=launch;
+    }
     Some(remote)
 }
+
+/// When a process started, in milliseconds since 1970, from its creation time in 100 ns steps since 1601 (what a
+/// generation is on Windows). None for a time before 1970, which no process here started at.
+fn unix_ms(created: u64) -> Option<u64> { (created/10_000).checked_sub(11_644_473_600_000).filter(|ms|*ms>0) }
 fn ssh_destination(remote: &mut Remote, word: &str) -> Option<()> {
     let mut rest=word.strip_prefix("ssh://").unwrap_or(word);
     let uri=rest.len()!=word.len();
@@ -498,7 +713,7 @@ mod tests {
     fn remote_host(state:&State)->Option<Option<String>> { state.remote.as_ref().map(|remote|remote.as_ref().and_then(|remote|remote.host.clone())) }
     #[test] fn an_agents_command_line_says_the_profile_model_and_effort_of_its_run() {
         let says=|profile:Option<&str>,model:Option<&str>,effort:Option<&str>| Some(Launch {
-            profile:profile.map(str::to_string),model:model.map(str::to_string),effort:effort.map(str::to_string) });
+            profile:profile.map(str::to_string),model:model.map(str::to_string),effort:effort.map(str::to_string),..Default::default() });
         assert_eq!(launch_of("codex","codex.exe -p work"),says(Some("work"),None,None));
         assert_eq!(launch_of("codex","codex.exe resume --last --profile=deep"),says(Some("deep"),None,None));
         assert_eq!(launch_of("codex","codex.exe -pfast -m=gpt-5.2-codex"),says(Some("fast"),Some("gpt-5.2-codex"),None));
@@ -519,6 +734,18 @@ mod tests {
         // Only the three names leave this side.
         assert_eq!(serde_json::to_value(says(Some("work"),None,None)).unwrap(),serde_json::json!({"profile":"work"}));
     }
+    /// The cases both readers of a typed command line hold; the interface's check walks the same file.
+    #[test] fn a_command_line_typed_to_a_shell_is_read_as_the_interface_reads_it() {
+        let cases: Vec<serde_json::Value>=serde_json::from_str(include_str!("../../scripts/agent-command-cases.json")).unwrap();
+        assert!(cases.len()>40);
+        for case in cases {
+            let line=case["command"].as_str().unwrap();
+            let got=command_agent(line);
+            let want_launch=case.get("launch").cloned().unwrap_or(serde_json::Value::Null);
+            assert_eq!(got.as_ref().map(|(cli,_)|*cli),case["cli"].as_str(),"the agent of {line}");
+            assert_eq!(got.and_then(|(_,launch)|launch).map(|launch|serde_json::to_value(launch).unwrap()).unwrap_or(serde_json::Value::Null),want_launch,"the launch of {line}");
+        }
+    }
     #[test] fn the_agent_a_terminal_runs_carries_what_its_command_line_named() {
         let mut agent=p(2,1,Some("codex"));
         agent.launch=launch_of("codex","codex.exe -p work");
@@ -528,6 +755,37 @@ mod tests {
         assert_eq!(state.launch.and_then(|launch|launch.profile).as_deref(),Some("work"));
         let plain=Processes { complete:true, rows:vec![p(1,0,None),p(2,1,Some("codex"))] };
         assert!(Tracker::default().observe(Some(1),false,Some("codex"),&plain).launch.is_none());
+    }
+    #[test] fn an_agent_on_this_computer_says_when_its_process_started() {
+        // 2026-01-01T00:00:00.001Z, as Windows keeps a process's creation time.
+        let created=(1_767_225_600_000u64+11_644_473_600_000)*10_000+12_345;
+        assert_eq!(unix_ms(created),Some(1_767_225_600_001));
+        assert_eq!(unix_ms(102),None,"a time before 1970 is no start");
+        let mut agent=p(2,1,Some("claude"));
+        agent.generation=Some(created);
+        let state=Tracker::default().observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None),agent.clone()]));
+        assert_eq!(state.launch.as_ref().and_then(|launch|launch.started),Some(1_767_225_600_001));
+        assert_eq!(serde_json::to_value(state.launch).unwrap(),serde_json::json!({"started":1_767_225_600_001u64}));
+        agent.launch=launch_of("claude","claude.exe --model opus");
+        let state=Tracker::default().observe(Some(1),false,Some("claude"),&ps(vec![p(1,0,None),agent]));
+        assert_eq!(serde_json::to_value(state.launch).unwrap(),serde_json::json!({"model":"opus","started":1_767_225_600_001u64}));
+    }
+    #[test] fn the_command_given_to_ssh_says_the_agent_it_starts_there() {
+        let r=ssh_remote("ssh lab-pc -t codex -p work").unwrap();
+        assert_eq!((r.host.as_deref(),r.agent.as_deref()),(Some("lab-pc"),Some("codex")));
+        assert_eq!(r.launch.and_then(|launch|launch.profile).as_deref(),Some("work"));
+        let r=ssh_remote(r#"ssh.exe me@lab-pc "cd proj && codex -m gpt-5.2""#).unwrap();
+        assert_eq!((r.user.as_deref(),r.agent.as_deref()),(Some("me"),Some("codex")));
+        assert_eq!(r.launch.and_then(|launch|launch.model).as_deref(),Some("gpt-5.2"));
+        let r=ssh_remote("ssh -t lab-pc sudo -u bob claude --model opus").unwrap();
+        assert_eq!(serde_json::to_value(&r).unwrap()["launch"],serde_json::json!({"model":"opus","elsewhere":true}));
+        assert_eq!(serde_json::to_value(&r).unwrap()["agent"],"claude");
+        let r=ssh_remote("ssh -- lab-pc npx -y @anthropic-ai/claude-code").unwrap();
+        assert_eq!((r.agent.as_deref(),r.launch),(Some("claude"),None));
+        // A command that starts no agent, and an ssh given no command, say nothing of one.
+        assert_eq!(ssh_remote("ssh lab-pc ls -l codex").unwrap().agent,None);
+        assert_eq!(ssh_remote("ssh -p 2222 lab-pc").unwrap().agent,None);
+        assert_eq!(ssh_remote("ssh -p 2222 lab-pc").unwrap().port,Some(2222));
     }
     #[test] fn ssh_line_keeps_how_it_got_there_on_this_side_only() {
         let r=ssh_remote(r#"ssh -i "C:\Users\me\my key" -J hop@jump.example:2200 -F C:\Users\me\.ssh\other box"#).unwrap();

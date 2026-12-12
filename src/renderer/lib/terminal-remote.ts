@@ -20,18 +20,32 @@ const PROMPTS: Array<{ re: RegExp; user?: number; host?: number; folder: number 
 export function remoteFromPrompt(line: string): RemoteSeen | null {
   const text = line.replace(/\s+$/, '');
   if (!text || text.length > 400) return null;
-  for (const { re, user, host, folder } of PROMPTS) {
-    const m = re.exec(text);
-    if (!m) continue;
-    const seen: RemoteSeen = { folder: m[folder].trim() };
-    if (user && m[user]) seen.user = m[user];
-    if (host && m[host]) seen.host = m[host];
-    return seen.folder ? seen : null;
+  for (const prompt of PROMPTS) {
+    const m = prompt.re.exec(text);
+    if (m) return seenIn(m, prompt);
   }
   return null;
 }
 
+function seenIn(m: RegExpExecArray, { user, host, folder }: (typeof PROMPTS)[number]): RemoteSeen | null {
+  const seen: RemoteSeen = { folder: m[folder].trim() };
+  if (user && m[user]) seen.user = m[user];
+  if (host && m[host]) seen.host = m[host];
+  return seen.folder ? seen : null;
+}
+
 const COMMAND_PROMPTS = PROMPTS.map(({ re }) => new RegExp(re.source.replace(/\$$/, '') + '\\s*(\\S.*)$'));
+
+/** What the prompt a command was typed at shows of where it is (`me@lab-pc:~$ codex`), as `remoteFromPrompt` reads a bare one. */
+export function remoteFromCommandLine(line: string): RemoteSeen | null {
+  const text = line.replace(/\s+$/, '');
+  if (!text || text.length > 600) return null;
+  for (let index = 0; index < PROMPTS.length; index++) {
+    const m = COMMAND_PROMPTS[index].exec(text);
+    if (m) return seenIn(m, PROMPTS[index]);
+  }
+  return null;
+}
 
 export function remoteCommand(line: string): string | null {
   const text = line.replace(/\s+$/, '');
@@ -48,11 +62,34 @@ const AGENT_PROGRAMS: Record<string, string> = {
   gemini: 'gemini', aider: 'aider', cline: 'cline', qwen: 'qwen-coder', 'qwen-coder': 'qwen-coder',
   'cursor-agent': 'cursor', droid: 'droid', copilot: 'copilot',
 };
+const AGENT_CLIS = new Set(Object.values(AGENT_PROGRAMS));
+
+/** The agent a program name (`codex`, already without its path and extension) starts. */
+export const programCli = (name: string): string | null =>
+  (Object.prototype.hasOwnProperty.call(AGENT_PROGRAMS, name) ? AGENT_PROGRAMS[name] : null);
+
+/** One of the agents a command typed over ssh can start, by its id. */
+export const isAgentCli = (cli: unknown): cli is string => typeof cli === 'string' && AGENT_CLIS.has(cli);
 
 export function cliFromCommand(command: string): string | null {
   const first = command.trim().split(/\s+/)[0]?.replace(/^["']|["']$/g, '') ?? '';
-  const name = first.split(/[\\/]/).pop()!.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
-  return AGENT_PROGRAMS[name] ?? null;
+  return programCli(first.split(/[\\/]/).pop()!.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, ''));
+}
+
+// What stands before the place a line was begun at and is still not a shell's prompt: a REPL's (`>>>`, `...:`,
+// `In [1]:`, `irb(main):001:0>`, `mysql>`, `postgres=#`), a continuation line, an agent's own input line (`>`,
+// `›`), a debugger's.
+const NOT_A_SHELL = /^(?:>{1,3}|\.{3}:?|›|In \[\d*\]:|irb\([^)]*\)[\d:]*[>*]|\((?:Pdb|gdb|lldb)\)|[\w.:-]+(?:[=-][#>]|>))$/i;
+
+/**
+ * Whether the text before the place the person began typing a line is a shell's prompt that none of the known
+ * patterns reads (`❯`, `➜  dir git:(main)`, fish's `me@box ~/dir>`, a bare `$`). Not when it is empty (a line
+ * begun at the start of a row answers a program, not a shell), a program's question (it ends in `:` or `?`), or
+ * a REPL's, a debugger's or an agent's own input line.
+ */
+export function shellPrompt(prompt: string): boolean {
+  const text = prompt.trim();
+  return !!text && text.length <= 400 && !NOT_A_SHELL.test(text) && !/[:?]$/.test(text);
 }
 
 export function remoteFromTitle(title: string): RemoteSeen | null {

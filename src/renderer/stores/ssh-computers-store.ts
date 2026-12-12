@@ -95,5 +95,7 @@ declare module '../../shared/types' {
     sshComputers?: SshComputer[];
     sshKeyFile?: string;
     sshAdminChoices?: Record<string, 'allow' | 'deny'>;
+    /** Whether a password typed at ssh's own question in a terminal is kept after the app is closed. Off unless turned on. */
+    sshKeepTyped?: boolean;
   }
 }

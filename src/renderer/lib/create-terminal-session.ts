@@ -459,6 +459,9 @@ async function commandSessionUntraced(
         resumeNativeSessionId: options.resumeNativeSessionId,
         requireExistingCwd: options.requireExistingCwd,
         cliId: options.cli ? provider : options.cliId,
+        // An agent this command starts (a resumed conversation, a permission restart) gets its folder pre-trusted
+        // like a fresh launch, so Claude does not ask again on every reopen (the home folder's trust is never saved).
+        autoConfirmTrust: options.cli ? true : undefined,
         background: background || undefined, resourceProfile: profile },
       provider, owner: options.resourceOwner ?? 'workspace:' + (workspace ?? cwd ?? 'default'),
       priority: background ? 'background' : 'interactive', signal: controller.signal,
